@@ -334,4 +334,16 @@
 2. Calculez 1/2 + 1/3.
 3. Lequel est le plus grand : 3/4 ou 5/7 ? Expliquez.
 4. Dessinez un rectangle et coloriez-en les 2/5.</string>
+    <string name="updates">Mises à jour</string>
+    <string name="settings_update_auto">Rechercher une nouvelle version une fois par jour</string>
+    <string name="updates_explain">Désactivé par défaut. La recherche demande à GitHub, où Kahie est publié, quelle est la version la plus récente. Rien sur vous ni sur vos notes n\'est envoyé. Kahie n\'installe jamais rien lui-même : vous téléchargez la nouvelle version et Android met l\'app à jour en gardant vos notes.</string>
+    <string name="update_check_now">Rechercher maintenant</string>
+    <string name="update_checking">Recherche d\'une nouvelle version…</string>
+    <string name="update_none">Vous avez la dernière version.</string>
+    <string name="update_failed">Impossible de rechercher une nouvelle version. Êtes-vous connecté ?</string>
+    <string name="update_available_title">Kahie %1$s est disponible</string>
+    <string name="update_available_message">Une version plus récente (%1$s) est prête. Téléchargez-la depuis la page de publication et ouvrez le fichier : Android l\'installe comme une mise à jour et vos notes restent.</string>
+    <string name="update_download">Télécharger</string>
+    <string name="update_skip">Ignorer cette version</string>
+    <string name="update_later">Plus tard</string>
 </resources>
