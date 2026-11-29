@@ -192,7 +192,10 @@ class MainActivity : Activity() {
             prefs.edit().putBoolean("firstRunDone", true).apply()
         }
         updateToolbar()
-        if (savedInstanceState == null) handleIncoming(intent)
+        if (savedInstanceState == null) {
+            handleIncoming(intent)
+            Updates.maybeCheck(this, prefs) // only if the user turned it on (Settings → Updates)
+        }
     }
 
     override fun onPause() {
