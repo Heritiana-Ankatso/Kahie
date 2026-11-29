@@ -83,12 +83,16 @@ fn scale(f: &Expr, a: f64, b: f64) -> f64 {
     vals[vals.len() / 2].max(1.0)
 }
 
-/// Whether f is continuous around x (no pole): values near x stay bounded.
+/// Whether f is continuous at x (no pole): f(x) is defined and values near x stay bounded.
+/// One side may be outside the domain (√x at 0).
 fn continuous_at(f: &Expr, x: f64, scale: f64) -> bool {
     let h = 1e-6 * (1.0 + x.abs());
-    [x - h, x, x + h]
-        .iter()
-        .all(|&t| finite(f.eval(t)) && f.eval(t).abs() < 1e4 * scale)
+    let bounded = |v: f64| finite(v) && v.abs() < 1e4 * scale;
+    let near = |t: f64| {
+        let v = f.eval(t);
+        v.is_nan() || bounded(v)
+    };
+    bounded(f.eval(x)) && near(x - h) && near(x + h)
 }
 
 fn push_unique(out: &mut Vec<f64>, x: f64, tol: f64) {
@@ -105,6 +109,25 @@ fn zeros(g: &dyn Fn(f64) -> f64, a: f64, b: f64, tol_y: f64) -> Vec<f64> {
     let mut out = vec![];
     for i in 0..xs.len() {
         let y = ys[i];
+        // Edge of the domain between two samples: g may vanish right there (√(x − π) at π).
+        if i + 1 < xs.len() && finite(y) != finite(ys[i + 1]) {
+            let (mut inside, mut outside) = if finite(y) {
+                (xs[i], xs[i + 1])
+            } else {
+                (xs[i + 1], xs[i])
+            };
+            for _ in 0..100 {
+                let mid = 0.5 * (inside + outside);
+                if finite(g(mid)) {
+                    inside = mid;
+                } else {
+                    outside = mid;
+                }
+            }
+            if g(inside).abs() < tol_y {
+                push_unique(&mut out, inside, tol_x);
+            }
+        }
         if !finite(y) {
             continue;
         }
@@ -431,6 +454,11 @@ mod tests {
         close(&roots(&f("sin(x)"), -7.0, 7.0), &[-2.0 * pi, -pi, 0.0, pi, 2.0 * pi]);
         close(&roots(&f("ln(x)"), -1.0, 5.0), &[1.0]);
         close(&roots(&f("x^3 - x"), -2.0, 2.0), &[-1.0, 0.0, 1.0]);
+        // Roots on the edge of the domain, on a sample or between two.
+        close(&roots(&f("sqrt(x) - x"), 0.0, 5.0), &[0.0, 1.0]);
+        close(&roots(&f("sqrt(x)"), -3.0, 3.0), &[0.0]);
+        close(&roots(&f("sqrt(x - pi)"), 0.0, 5.0), &[pi]);
+        close(&roots(&f("sqrt(4 - x^2)"), -5.0, 5.3), &[-2.0, 2.0]);
     }
 
     #[test]

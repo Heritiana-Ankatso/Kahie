@@ -15,12 +15,22 @@
 //!   or circle radius), `"undefined"`, or `{ "c": [x, y], "r": r }` for circles;
 //! - `constraints: [lines…]` (points `A = (x, y)` as starting positions, `constrain …` lines):
 //!   solved, then `expect` as for constructions, evaluated on the solved positions
-//!   (`"conflict": true` expects the solver to report a conflict).
+//!   (`"conflict": true` expects the solver to report a conflict);
+//! - sequences, with the term written in `x`: `recurrence: f, "u0", "n"` is uₙ for u₀ = u0 and
+//!   uₖ₊₁ = f(uₖ); `threshold: f, "u0"` and `"above"` or `"below"` expects the first n with uₙ
+//!   past the bound; `sum: f, "from", "to"` is Σ f(k). The engine has no sequence object, so
+//!   the test does the iteration and the engine parses and evaluates each term;
+//! - `cas: command` + `mode`: a symbolic task, evaluated and compared inside the CAS:
+//!   `"expr"` (default): `simplify(command − expect)` is 0; `"list"`: the same values in any
+//!   order; `"str"`: the same printed form (inequalities). These need the `giac` feature
+//!   (`cargo test -p nb-math --features giac --test curriculum`). Without it they are checked
+//!   for form only and counted as **not run**, never as passed.
 //!
 //! A task with `"gap": "reason"` is a known gap: it is run and counted but may fail; if it
 //! passes, the test asks for the `gap` to be removed.
 
 use nb_math::analysis::{self, Extremum};
+use nb_math::cas;
 use nb_math::geo::{self, Def, Value};
 use nb_math::{parse, solve};
 use serde_json::Value as J;
@@ -69,6 +79,98 @@ fn lines(c: &J, key: &str) -> Result<Vec<String>, String> {
         .collect()
 }
 
+fn text<'a>(c: &'a J, key: &str) -> Result<&'a str, String> {
+    c.get(key).and_then(J::as_str).ok_or(format!("missing \"{key}\""))
+}
+
+fn field(c: &J, key: &str) -> Result<f64, String> {
+    num(c.get(key).ok_or(format!("missing \"{key}\""))?)
+}
+
+fn whole(c: &J, key: &str) -> Result<u32, String> {
+    c.get(key)
+        .and_then(J::as_u64)
+        .and_then(|v| u32::try_from(v).ok())
+        .ok_or(format!("\"{key}\" is a natural number"))
+}
+
+fn same_number(got: f64, want: &J) -> Result<(), String> {
+    let want = num(want)?;
+    close(got, want)
+        .then_some(())
+        .ok_or(format!("got {got}, expected {want}"))
+}
+
+/// The command and expected result of a CAS task, checked for form (also without a CAS).
+fn cas_task(c: &J) -> Result<(&str, &str, &str), String> {
+    let (cmd, want) = (text(c, "cas")?, text(c, "expect")?);
+    let mode = c.get("mode").map_or(Some("expr"), J::as_str);
+    let mode = mode
+        .filter(|m| matches!(*m, "expr" | "list" | "str"))
+        .ok_or("\"mode\" is expr, list or str")?;
+    for s in [cmd, want] {
+        cas::check_brackets(s).map_err(|e| format!("{s}: {e}"))?;
+    }
+    Ok((cmd, want, mode))
+}
+
+/// "0", "[0,0]", "list[0]" or tiny floats count as zero.
+fn all_zero(s: &str) -> bool {
+    let t = s.trim().trim_start_matches("list");
+    let t = t.trim_start_matches('[').trim_end_matches(']');
+    !t.is_empty()
+        && t.split(',')
+            .all(|v| v.trim().parse::<f64>().is_ok_and(|x| x.abs() < 1e-9))
+}
+
+/// Evaluate and compare inside the CAS (printed lists do not always parse back).
+fn run_cas(c: &J) -> Result<(), String> {
+    let (cmd, want, mode) = cas_task(c)?;
+    let backend = cas::default_backend();
+    let eval = |s: &str| backend.eval(s).map(|r| r.text).map_err(|e| format!("{s}: {e}"));
+    let got = eval(cmd)?;
+    let ok = match mode {
+        "str" => got.trim_start_matches("list").replace(' ', "") == want.replace(' ', ""),
+        "list" => {
+            let a = format!("sort(evalf(flatten([{cmd}]),12))");
+            let b = format!("sort(evalf(flatten({want}),12))");
+            eval(&format!("size({a})"))? == eval(&format!("size({b})"))?
+                && (want == "[]" || all_zero(&eval(&format!("({a})-({b})"))?))
+        }
+        _ => all_zero(&eval(&format!("simplify(({cmd})-({want}))"))?),
+    };
+    ok.then_some(()).ok_or(format!("got {got}, expected {want}"))
+}
+
+/// Terms a threshold search may go through.
+const MAX_TERMS: u32 = 10_000;
+
+fn run_sequence(c: &J, expect: &J) -> Result<(), String> {
+    if c.get("sum").is_some() {
+        let f = expr(c, "sum")?;
+        let (a, b) = (whole(c, "from")?, whole(c, "to")?);
+        return same_number((a..=b).map(|k| f.eval(f64::from(k))).sum(), expect);
+    }
+    if c.get("recurrence").is_some() {
+        let f = expr(c, "recurrence")?;
+        let u = (0..whole(c, "n")?).fold(field(c, "u0")?, |u, _| f.eval(u));
+        return same_number(u, expect);
+    }
+    let f = expr(c, "threshold")?;
+    let (above, bound) = match c.get("above") {
+        Some(b) => (true, num(b)?),
+        None => (false, field(c, "below")?),
+    };
+    let mut u = field(c, "u0")?;
+    for n in 0..MAX_TERMS {
+        if (above && u > bound) || (!above && u < bound) {
+            return same_number(f64::from(n), expect);
+        }
+        u = f.eval(u);
+    }
+    Err(format!("bound {bound} not passed after {MAX_TERMS} terms"))
+}
+
 /// Compare the evaluated objects with `expect`.
 fn check_values(defs: &[(String, Def)], expect: &J) -> Result<(), String> {
     let vals = geo::evaluate(defs);
@@ -113,6 +215,12 @@ fn parse_defs(ls: &[String]) -> Result<Vec<(String, Def)>, String> {
 
 fn run(c: &J) -> Result<(), String> {
     let expect = c.get("expect").ok_or("missing \"expect\"")?;
+    if c.get("cas").is_some() {
+        return run_cas(c);
+    }
+    if ["sum", "recurrence", "threshold"].iter().any(|k| c.get(k).is_some()) {
+        return run_sequence(c, expect);
+    }
     if c.get("eval").is_some() {
         let f = expr(c, "eval")?;
         let (got, want) = (f.eval(num(c.get("x").ok_or("missing x")?)?), num(expect)?);
@@ -236,19 +344,27 @@ fn curriculum() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/curriculum");
     let mut files: Vec<_> = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).collect();
     files.sort();
-    let (mut total, mut passed, mut gaps) = (0, 0, 0);
+    let (mut total, mut passed, mut gaps, mut not_run) = (0, 0, 0, 0);
+    let have_cas = cfg!(feature = "giac");
     let mut failures = vec![];
     let mut fixed_gaps = vec![];
     let mut ids = std::collections::HashSet::new();
     for path in files.iter().filter(|p| p.extension().is_some_and(|e| e == "json")) {
         let tasks: Vec<J> = serde_json::from_str(&fs::read_to_string(path).unwrap())
             .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        let mut file_pass = 0;
+        let (mut file_pass, mut file_not_run) = (0, 0);
         for t in &tasks {
             let id = t["id"].as_str().expect("every task has an id").to_string();
             assert!(ids.insert(id.clone()), "duplicate id {id}");
             total += 1;
             let gap = t.get("gap").and_then(J::as_str);
+            if !have_cas && t["check"].get("cas").is_some() {
+                match cas_task(&t["check"]) {
+                    Ok(_) => file_not_run += 1,
+                    Err(e) => failures.push(format!("{id}: {e}")),
+                }
+                continue;
+            }
             match run(&t["check"]) {
                 Ok(()) => {
                     passed += 1;
@@ -264,13 +380,17 @@ fn curriculum() {
                 Err(e) => failures.push(format!("{id}: {e}")),
             }
         }
+        not_run += file_not_run;
         eprintln!(
-            "{}: {file_pass}/{} passed",
+            "{}: {file_pass}/{} passed, {file_not_run} not run",
             path.file_name().unwrap().to_string_lossy(),
             tasks.len()
         );
     }
-    eprintln!("curriculum: {passed}/{total} passed ({gaps} known gaps)");
+    eprintln!("curriculum: {passed}/{total} passed ({gaps} known gaps, {not_run} not run)");
+    if not_run > 0 {
+        eprintln!("  {not_run} symbolic tasks need the CAS: build with --features giac");
+    }
     assert!(total > 0, "no curriculum tasks found");
     assert!(failures.is_empty(), "failing tasks:\n{}", failures.join("\n"));
     assert!(

@@ -1,6 +1,7 @@
 //! Safe maths expression parser for function plots. Port of `app/web/src/expr.js`.
 //! Grammar: expr := term (('+'|'-') term)* ; term := unary (('*'|'/'|implicit) unary)*
-//! unary := ('-'|'+') unary | power ; power := atom ('^' unary)?
+//! unary := ('-'|'+') unary | power ; power := postfix ('^' unary)? ; postfix := atom '!'*
+//! `binom(n, k)` (or `comb`) is the binomial coefficient.
 
 pub mod analysis;
 pub mod cas;
@@ -41,6 +42,36 @@ pub enum Func {
     Ceil,
     Sign,
     Cbrt,
+    /// Factorial, written after its argument: `n!`.
+    Fact,
+}
+
+/// n! for a natural number n (NaN otherwise, infinite past 170).
+fn factorial(n: f64) -> f64 {
+    if n < 0.0 || n.fract() != 0.0 {
+        return f64::NAN;
+    }
+    if n > 170.0 {
+        return f64::INFINITY;
+    }
+    (2..=n as u32).map(f64::from).product()
+}
+
+/// Number of ways to choose k among n (0 outside 0..=n, NaN unless both are integers).
+fn binomial(n: f64, k: f64) -> f64 {
+    if n < 0.0 || n.fract() != 0.0 || k.fract() != 0.0 {
+        return f64::NAN;
+    }
+    if k < 0.0 || k > n {
+        return 0.0;
+    }
+    let k = k.min(n - k);
+    let (mut r, mut i) = (1.0_f64, 1.0);
+    while i <= k && r.is_finite() {
+        r = r * (n - k + i) / i;
+        i += 1.0;
+    }
+    r.round()
 }
 
 const FUNCS: &[(&str, Func)] = &[
@@ -94,6 +125,7 @@ impl Func {
                 }
             }
             Func::Cbrt => v.cbrt(),
+            Func::Fact => factorial(v),
         }
     }
 }
@@ -115,6 +147,7 @@ enum Tok {
     X,
     Const(f64),
     Fn(Func),
+    Binom,
     Op(char),
 }
 
@@ -164,7 +197,8 @@ fn tokenize(src: &str, var: char) -> Result<Vec<Tok>, ParseError> {
             i = j;
         } else {
             match ch {
-                '+' | '-' | '*' | '/' | '^' | '(' | ')' => toks.push(Tok::Op(ch)),
+                '+' | '-' | '*' | '/' | '^' | '(' | ')' | '!' | ',' => toks.push(Tok::Op(ch)),
+                ';' => toks.push(Tok::Op(',')),
                 '×' | '·' => toks.push(Tok::Op('*')),
                 '÷' => toks.push(Tok::Op('/')),
                 '²' => toks.extend([Tok::Op('^'), Tok::Num(2.0)]),
@@ -184,6 +218,9 @@ fn split_ident(word: &str, var: char, out: &mut Vec<Tok>) -> Result<(), ParseErr
         if let Some((name, f)) = FUNCS.iter().find(|(n, _)| rest.starts_with(n)) {
             out.push(Tok::Fn(*f));
             rest = &rest[name.len()..];
+        } else if let Some(r) = rest.strip_prefix("binom").or_else(|| rest.strip_prefix("comb")) {
+            out.push(Tok::Binom);
+            rest = r;
         } else if let Some(r) = rest.strip_prefix("pi") {
             out.push(Tok::Const(std::f64::consts::PI));
             rest = r;
@@ -222,7 +259,7 @@ impl Parser {
     fn starts_atom(&self) -> bool {
         matches!(
             self.peek(),
-            Some(Tok::Num(_) | Tok::X | Tok::Const(_) | Tok::Fn(_) | Tok::Op('('))
+            Some(Tok::Num(_) | Tok::X | Tok::Const(_) | Tok::Fn(_) | Tok::Binom | Tok::Op('('))
         )
     }
     fn expr(&mut self) -> Result<Expr, ParseError> {
@@ -260,7 +297,11 @@ impl Parser {
         self.power()
     }
     fn power(&mut self) -> Result<Expr, ParseError> {
-        let base = self.atom()?;
+        let mut base = self.atom()?;
+        while self.peek_op('!') {
+            self.k += 1;
+            base = Expr::Call(Func::Fact, Box::new(base));
+        }
         if self.peek_op('^') {
             self.k += 1;
             return Ok(Expr::Bin('^', Box::new(base), Box::new(self.unary()?)));
@@ -297,6 +338,14 @@ impl Parser {
                     None => call,
                 })
             }
+            Tok::Binom => {
+                self.expect('(')?;
+                let n = self.expr()?;
+                self.expect(',')?;
+                let k = self.expr()?;
+                self.close()?;
+                Ok(Expr::Bin('C', Box::new(n), Box::new(k)))
+            }
             Tok::Op('(') => {
                 let e = self.expr()?;
                 self.close()?;
@@ -306,11 +355,14 @@ impl Parser {
         }
     }
     fn close(&mut self) -> Result<(), ParseError> {
-        if self.peek_op(')') {
+        self.expect(')')
+    }
+    fn expect(&mut self, c: char) -> Result<(), ParseError> {
+        if self.peek_op(c) {
             self.k += 1;
             Ok(())
         } else {
-            err("expected )")
+            err(format!("expected {c}"))
         }
     }
 }
@@ -374,6 +426,7 @@ impl Expr {
                     '-' => a - b,
                     '*' => a * b,
                     '/' => a / b,
+                    'C' => binomial(a, b),
                     _ => a.powf(b),
                 }
             }
@@ -451,8 +504,35 @@ mod tests {
     }
 
     #[test]
+    fn factorials_and_binomial_coefficients() {
+        near(at("x!", 5.0), 120.0);
+        near(at("0!", 0.0), 1.0);
+        near(at("2^3!", 0.0), 64.0);
+        near(at("-3!", 0.0), -6.0);
+        near(at("(x+1)!/x!", 7.0), 8.0);
+        near(at("binom(5, 2)", 0.0), 10.0);
+        near(at("comb(49; 6)", 0.0), 13_983_816.0);
+        near(at("2binom(x, 2)", 4.0), 12.0);
+        near(at("binom(3, 5)", 0.0), 0.0);
+        assert!(at("x!", 2.5).is_nan() && at("x!", -1.0).is_nan());
+        assert!(at("binom(x, 2)", 2.5).is_nan());
+        assert!(at("x!", 1e9).is_infinite() && at("binom(10^9, 10^8)", 0.0).is_infinite());
+    }
+
+    #[test]
     fn rejects_bad_input() {
-        for s in ["2+", "foo(x)", "alert(1)", "", "(x", "z = x"] {
+        for s in [
+            "2+",
+            "foo(x)",
+            "alert(1)",
+            "",
+            "(x",
+            "z = x",
+            "1,5",
+            "!x",
+            "binom(3)",
+            "binom 3, 2",
+        ] {
             assert!(parse(s).is_err(), "{s} should fail");
         }
     }

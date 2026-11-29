@@ -665,5 +665,917 @@
     ]
    }
   }
+ },
+ {
+  "id": "2de-cas-001",
+  "level": "seconde",
+  "topic": "symbolic",
+  "statement": "Expand (x+3)^2",
+  "check": {
+   "cas": "expand((x+3)^2)",
+   "expect": "x^2+6*x+9",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "2de-cas-002",
+  "level": "seconde",
+  "topic": "symbolic",
+  "statement": "Expand (2x-5)^2",
+  "check": {
+   "cas": "expand((2*x-5)^2)",
+   "expect": "4*x^2-20*x+25",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "2de-cas-003",
+  "level": "seconde",
+  "topic": "symbolic",
+  "statement": "Expand (x-4)(x+4)",
+  "check": {
+   "cas": "expand((x-4)*(x+4))",
+   "expect": "x^2-16",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "2de-cas-004",
+  "level": "seconde",
+  "topic": "symbolic",
+  "statement": "Factor x^2 - 49",
+  "check": {
+   "cas": "factor(x^2-49)",
+   "expect": "(x-7)*(x+7)",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "2de-cas-005",
+  "level": "seconde",
+  "topic": "symbolic",
+  "statement": "Factor 4x^2 + 12x + 9",
+  "check": {
+   "cas": "factor(4*x^2+12*x+9)",
+   "expect": "(2*x+3)^2",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "2de-cas-006",
+  "level": "seconde",
+  "topic": "symbolic",
+  "statement": "Factor 3x^2 - 12x",
+  "check": {
+   "cas": "factor(3*x^2-12*x)",
+   "expect": "3*x*(x-4)",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "2de-cas-007",
+  "level": "seconde",
+  "topic": "symbolic",
+  "statement": "Factor (x+1)^2 - 4",
+  "check": {
+   "cas": "factor((x+1)^2-4)",
+   "expect": "(x-1)*(x+3)",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "2de-cas-008",
+  "level": "seconde",
+  "topic": "symbolic",
+  "statement": "Simplify sqrt(50) + sqrt(18)",
+  "check": {
+   "cas": "simplify(sqrt(50)+sqrt(18))",
+   "expect": "8*sqrt(2)",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "2de-cas-009",
+  "level": "seconde",
+  "topic": "symbolic",
+  "statement": "Write 1/x - 1/(x+1) as one fraction",
+  "check": {
+   "cas": "simplify(1/x-1/(x+1))",
+   "expect": "1/(x*(x+1))",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "2de-cas-010",
+  "level": "seconde",
+  "topic": "symbolic",
+  "statement": "Solve 3x - 7 = 2x + 5",
+  "check": {
+   "cas": "solve(3*x-7=2*x+5,x)",
+   "expect": "[12]",
+   "mode": "list"
+  }
+ },
+ {
+  "id": "2de-cas-011",
+  "level": "seconde",
+  "topic": "symbolic",
+  "statement": "Solve (x-2)(x+5) = 0",
+  "check": {
+   "cas": "solve((x-2)*(x+5)=0,x)",
+   "expect": "[-5,2]",
+   "mode": "list"
+  }
+ },
+ {
+  "id": "2de-cas-012",
+  "level": "seconde",
+  "topic": "symbolic",
+  "statement": "Solve 3x - 6 > 0",
+  "check": {
+   "cas": "solve(3*x-6>0,x)",
+   "expect": "[x>2]",
+   "mode": "str"
+  }
+ },
+ {
+  "id": "2de-ref-001",
+  "level": "seconde",
+  "topic": "functions",
+  "statement": "Image of 4 by the inverse function",
+  "check": {
+   "eval": "1/x",
+   "x": 4,
+   "expect": 0.25
+  }
+ },
+ {
+  "id": "2de-ref-002",
+  "level": "seconde",
+  "topic": "functions",
+  "statement": "Image of 49 by the square root function",
+  "check": {
+   "eval": "sqrt(x)",
+   "x": 49,
+   "expect": 7
+  }
+ },
+ {
+  "id": "2de-ref-003",
+  "level": "seconde",
+  "topic": "functions",
+  "statement": "Image of -2 by the cube function",
+  "check": {
+   "eval": "x^3",
+   "x": -2,
+   "expect": -8
+  }
+ },
+ {
+  "id": "2de-ref-004",
+  "level": "seconde",
+  "topic": "functions",
+  "statement": "Image of 1 by x -> |2x - 7|",
+  "check": {
+   "eval": "abs(2x-7)",
+   "x": 1,
+   "expect": 5
+  }
+ },
+ {
+  "id": "2de-ref-005",
+  "level": "seconde",
+  "topic": "functions",
+  "statement": "Image of 5 by x -> (3x - 1)/2",
+  "check": {
+   "eval": "(3x-1)/2",
+   "x": 5,
+   "expect": 7
+  }
+ },
+ {
+  "id": "2de-ref-006",
+  "level": "seconde",
+  "topic": "functions",
+  "statement": "Image of 4 by x -> sqrt(x^2 + 9)",
+  "check": {
+   "eval": "sqrt(x^2+9)",
+   "x": 4,
+   "expect": 5
+  }
+ },
+ {
+  "id": "2de-sol-001",
+  "level": "seconde",
+  "topic": "equations",
+  "statement": "Solve x^3 = 8",
+  "check": {
+   "roots": "x^3-8",
+   "on": [
+    -10,
+    10
+   ],
+   "expect": [
+    2
+   ]
+  }
+ },
+ {
+  "id": "2de-sol-002",
+  "level": "seconde",
+  "topic": "equations",
+  "statement": "Solve sqrt(x) = 3",
+  "check": {
+   "roots": "sqrt(x)-3",
+   "on": [
+    0,
+    20
+   ],
+   "expect": [
+    9
+   ]
+  }
+ },
+ {
+  "id": "2de-sol-003",
+  "level": "seconde",
+  "topic": "equations",
+  "statement": "Solve 1/x = 4",
+  "check": {
+   "roots": "1/x-4",
+   "on": [
+    0.01,
+    5
+   ],
+   "expect": [
+    0.25
+   ]
+  }
+ },
+ {
+  "id": "2de-sol-004",
+  "level": "seconde",
+  "topic": "equations",
+  "statement": "Solve |2x - 1| = 5",
+  "check": {
+   "roots": "abs(2x-1)-5",
+   "on": [
+    -10,
+    10
+   ],
+   "expect": [
+    -2,
+    3
+   ]
+  }
+ },
+ {
+  "id": "2de-sol-005",
+  "level": "seconde",
+  "topic": "equations",
+  "statement": "Quotient equation (x+3)/(x-1) = 0",
+  "check": {
+   "roots": "(x+3)/(x-1)",
+   "on": [
+    -10,
+    10
+   ],
+   "expect": [
+    -3
+   ]
+  }
+ },
+ {
+  "id": "2de-sol-006",
+  "level": "seconde",
+  "topic": "equations",
+  "statement": "(x^2-4)/(x-2) = 0, excluding x = 2",
+  "check": {
+   "roots": "(x^2-4)/(x-2)",
+   "on": [
+    -10,
+    10
+   ],
+   "expect": [
+    -2
+   ]
+  }
+ },
+ {
+  "id": "2de-sol-007",
+  "level": "seconde",
+  "topic": "equations",
+  "statement": "x^2 + 4 = 0 has no real solution",
+  "check": {
+   "roots": "x^2+4",
+   "on": [
+    -10,
+    10
+   ],
+   "expect": []
+  }
+ },
+ {
+  "id": "2de-sol-008",
+  "level": "seconde",
+  "topic": "equations",
+  "statement": "Solve x^2 = 3x",
+  "check": {
+   "roots": "x^2-3x",
+   "on": [
+    -10,
+    10
+   ],
+   "expect": [
+    0,
+    3
+   ]
+  }
+ },
+ {
+  "id": "2de-sol-009",
+  "level": "seconde",
+  "topic": "equations",
+  "statement": "Where x^3 meets x",
+  "check": {
+   "intersections": [
+    "x^3",
+    "x"
+   ],
+   "on": [
+    -5,
+    5
+   ],
+   "expect": [
+    -1,
+    0,
+    1
+   ]
+  }
+ },
+ {
+  "id": "2de-sol-010",
+  "level": "seconde",
+  "topic": "equations",
+  "statement": "Where sqrt(x) meets x",
+  "check": {
+   "intersections": [
+    "sqrt(x)",
+    "x"
+   ],
+   "on": [
+    0,
+    5
+   ],
+   "expect": [
+    0,
+    1
+   ]
+  }
+ },
+ {
+  "id": "2de-sol-011",
+  "level": "seconde",
+  "topic": "equations",
+  "statement": "Where 1/x meets x",
+  "check": {
+   "intersections": [
+    "1/x",
+    "x"
+   ],
+   "on": [
+    -5,
+    5
+   ],
+   "expect": [
+    -1,
+    1
+   ]
+  }
+ },
+ {
+  "id": "2de-sol-012",
+  "level": "seconde",
+  "topic": "equations",
+  "statement": "Two affine functions: 2x+3 and -x+9",
+  "check": {
+   "intersections": [
+    "2x+3",
+    "-x+9"
+   ],
+   "on": [
+    -10,
+    10
+   ],
+   "expect": [
+    2
+   ]
+  }
+ },
+ {
+  "id": "2de-sol-013",
+  "level": "seconde",
+  "topic": "equations",
+  "statement": "Solve x^2 = 9 graphically",
+  "check": {
+   "intersections": [
+    "x^2",
+    "9"
+   ],
+   "on": [
+    -10,
+    10
+   ],
+   "expect": [
+    -3,
+    3
+   ]
+  }
+ },
+ {
+  "id": "2de-sol-014",
+  "level": "seconde",
+  "topic": "equations",
+  "statement": "Solve |x| = 2 - x",
+  "check": {
+   "intersections": [
+    "abs(x)",
+    "2-x"
+   ],
+   "on": [
+    -10,
+    10
+   ],
+   "expect": [
+    1
+   ]
+  }
+ },
+ {
+  "id": "2de-ext-001",
+  "level": "seconde",
+  "topic": "variations",
+  "statement": "Minimum of (x-2)^2 + 1",
+  "check": {
+   "extrema": "(x-2)^2+1",
+   "on": [
+    -5,
+    5
+   ],
+   "expect": [
+    [
+     2,
+     "min"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "2de-ext-002",
+  "level": "seconde",
+  "topic": "variations",
+  "statement": "Maximum of -x^2 + 6x",
+  "check": {
+   "extrema": "-x^2+6x",
+   "on": [
+    -2,
+    8
+   ],
+   "expect": [
+    [
+     3,
+     "max"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "2de-ext-003",
+  "level": "seconde",
+  "topic": "variations",
+  "statement": "Minimum of |x + 1|",
+  "check": {
+   "extrema": "abs(x+1)",
+   "on": [
+    -5,
+    4
+   ],
+   "expect": [
+    [
+     -1,
+     "min"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "2de-ext-004",
+  "level": "seconde",
+  "topic": "variations",
+  "statement": "The cube function has no extremum",
+  "check": {
+   "extrema": "x^3",
+   "on": [
+    -3,
+    3
+   ],
+   "expect": []
+  }
+ },
+ {
+  "id": "2de-ext-005",
+  "level": "seconde",
+  "topic": "variations",
+  "statement": "Minimum of x + 4/x for x > 0",
+  "check": {
+   "extrema": "x+4/x",
+   "on": [
+    0.5,
+    6
+   ],
+   "expect": [
+    [
+     2,
+     "min"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "2de-ext-006",
+  "level": "seconde",
+  "topic": "variations",
+  "statement": "The inverse function has no extremum on ]0, 5[",
+  "check": {
+   "extrema": "1/x",
+   "on": [
+    0.1,
+    5
+   ],
+   "expect": []
+  }
+ },
+ {
+  "id": "2de-stat-001",
+  "level": "seconde",
+  "topic": "statistics",
+  "statement": "Mean of 8, 12, 15, 9, 11",
+  "check": {
+   "eval": "(8+12+15+9+11)/5",
+   "x": 0,
+   "expect": 11
+  }
+ },
+ {
+  "id": "2de-stat-002",
+  "level": "seconde",
+  "topic": "statistics",
+  "statement": "Weighted mean: 12 (coef 2), 15 (coef 3), 8 (coef 1)",
+  "check": {
+   "eval": "(2*12+3*15+8)/(2+3+1)",
+   "x": 0,
+   "expect": 12.833333333333334
+  }
+ },
+ {
+  "id": "2de-stat-003",
+  "level": "seconde",
+  "topic": "statistics",
+  "statement": "Standard deviation of 2,4,4,4,5,5,7,9",
+  "check": {
+   "eval": "sqrt(((2-5)^2+3(4-5)^2+2(5-5)^2+(7-5)^2+(9-5)^2)/8)",
+   "x": 0,
+   "expect": 2
+  }
+ },
+ {
+  "id": "2de-stat-004",
+  "level": "seconde",
+  "topic": "statistics",
+  "statement": "A rise of 20% then a fall of 20%",
+  "check": {
+   "eval": "(1+20/100)(1-20/100)",
+   "x": 0,
+   "expect": 0.96
+  }
+ },
+ {
+  "id": "2de-stat-005",
+  "level": "seconde",
+  "topic": "statistics",
+  "statement": "Reciprocal rate of a 25% rise",
+  "check": {
+   "eval": "1/1.25-1",
+   "x": 0,
+   "expect": -0.2
+  }
+ },
+ {
+  "id": "2de-stat-006",
+  "level": "seconde",
+  "topic": "statistics",
+  "statement": "Overall rate of three 5% rises",
+  "check": {
+   "eval": "1.05^3-1",
+   "x": 0,
+   "expect": 0.157625
+  }
+ },
+ {
+  "id": "2de-proba-001",
+  "level": "seconde",
+  "topic": "probability",
+  "statement": "P(A or B) with P(A)=0.5, P(B)=0.4, P(A and B)=0.2",
+  "check": {
+   "eval": "0.5+0.4-0.2",
+   "x": 0,
+   "expect": 0.7
+  }
+ },
+ {
+  "id": "2de-proba-002",
+  "level": "seconde",
+  "topic": "probability",
+  "statement": "Two dice: probability that the sum is 7 (six favourable pairs)",
+  "check": {
+   "sum": "1/36",
+   "from": 1,
+   "to": 6,
+   "expect": 0.16666666666666666
+  }
+ },
+ {
+  "id": "2de-proba-003",
+  "level": "seconde",
+  "topic": "probability",
+  "statement": "At least one head in three tosses",
+  "check": {
+   "eval": "1-(1/2)^3",
+   "x": 0,
+   "expect": 0.875
+  }
+ },
+ {
+  "id": "2de-vec-001",
+  "level": "seconde",
+  "topic": "geometry",
+  "statement": "D such that vector CD = vector AB",
+  "check": {
+   "construction": [
+    "A = (1, 1)",
+    "B = (4, 3)",
+    "C = (2, 5)",
+    "D = translate(C, A, B)"
+   ],
+   "expect": {
+    "D": [
+     5,
+     7
+    ]
+   }
+  }
+ },
+ {
+  "id": "2de-vec-002",
+  "level": "seconde",
+  "topic": "geometry",
+  "statement": "Distance between (-2, 1) and (4, 9)",
+  "check": {
+   "construction": [
+    "A = (-2, 1)",
+    "B = (4, 9)",
+    "d = distance(A, B)"
+   ],
+   "expect": {
+    "d": 10
+   }
+  }
+ },
+ {
+  "id": "2de-vec-003",
+  "level": "seconde",
+  "topic": "geometry",
+  "statement": "Midpoint of (-3, 5) and (7, -1)",
+  "check": {
+   "construction": [
+    "A = (-3, 5)",
+    "B = (7, -1)",
+    "M = midpoint(A, B)"
+   ],
+   "expect": {
+    "M": [
+     2,
+     2
+    ]
+   }
+  }
+ },
+ {
+  "id": "2de-vec-004",
+  "level": "seconde",
+  "topic": "geometry",
+  "statement": "Fourth vertex of parallelogram ABCD",
+  "check": {
+   "construction": [
+    "A = (0, 0)",
+    "B = (4, 1)",
+    "C = (6, 5)",
+    "D = translate(A, B, C)"
+   ],
+   "expect": {
+    "D": [
+     2,
+     4
+    ]
+   }
+  }
+ },
+ {
+  "id": "2de-vec-005",
+  "level": "seconde",
+  "topic": "geometry",
+  "statement": "Image of (3, 1) by the homothety of centre O, ratio -2",
+  "check": {
+   "construction": [
+    "O = (0, 0)",
+    "A = (3, 1)",
+    "B = dilate(A, O, -2)"
+   ],
+   "expect": {
+    "B": [
+     -6,
+     -2
+    ]
+   }
+  }
+ },
+ {
+  "id": "2de-vec-006",
+  "level": "seconde",
+  "topic": "geometry",
+  "statement": "Symmetric of (2, -3) about the point (1, 1)",
+  "check": {
+   "construction": [
+    "O = (1, 1)",
+    "A = (2, -3)",
+    "B = reflect(A, O)"
+   ],
+   "expect": {
+    "B": [
+     0,
+     5
+    ]
+   }
+  }
+ },
+ {
+  "id": "2de-vec-007",
+  "level": "seconde",
+  "topic": "geometry",
+  "statement": "Symmetric of (3, 4) in the x-axis",
+  "check": {
+   "construction": [
+    "O = (0, 0)",
+    "I = (1, 0)",
+    "d = line(O, I)",
+    "A = (3, 4)",
+    "B = reflect(A, d)"
+   ],
+   "expect": {
+    "B": [
+     3,
+     -4
+    ]
+   }
+  }
+ },
+ {
+  "id": "2de-vec-008",
+  "level": "seconde",
+  "topic": "geometry",
+  "statement": "Quarter turn of (1, 0) about O",
+  "check": {
+   "construction": [
+    "O = (0, 0)",
+    "A = (1, 0)",
+    "B = rotate(A, O, 90)"
+   ],
+   "expect": {
+    "B": [
+     0,
+     1
+    ]
+   }
+  }
+ },
+ {
+  "id": "2de-vec-009",
+  "level": "seconde",
+  "topic": "geometry",
+  "statement": "Intersection of y = x with the line through (0,4) and (4,0)",
+  "check": {
+   "construction": [
+    "O = (0, 0)",
+    "I = (1, 1)",
+    "A = (0, 4)",
+    "B = (4, 0)",
+    "d = line(O, I)",
+    "e = line(A, B)",
+    "P = intersect(d, e)"
+   ],
+   "expect": {
+    "P": [
+     2,
+     2
+    ]
+   }
+  }
+ },
+ {
+  "id": "2de-vec-010",
+  "level": "seconde",
+  "topic": "geometry",
+  "statement": "Foot of the perpendicular from (3, 5) to the x-axis",
+  "check": {
+   "construction": [
+    "O = (0, 0)",
+    "A = (4, 0)",
+    "d = line(O, A)",
+    "P = (3, 5)",
+    "p = perpendicular(d, P)",
+    "H = intersect(d, p)"
+   ],
+   "expect": {
+    "H": [
+     3,
+     0
+    ]
+   }
+  }
+ },
+ {
+  "id": "2de-vec-011",
+  "level": "seconde",
+  "topic": "geometry",
+  "statement": "Circumcircle of the triangle (0,0), (6,0), (0,8)",
+  "check": {
+   "construction": [
+    "A = (0, 0)",
+    "B = (6, 0)",
+    "C = (0, 8)",
+    "m = bisector(A, B)",
+    "n = bisector(A, C)",
+    "O = intersect(m, n)",
+    "c = circle(O, A)"
+   ],
+   "expect": {
+    "O": [
+     3,
+     4
+    ],
+    "c": 5
+   }
+  }
+ },
+ {
+  "id": "2de-vec-012",
+  "level": "seconde",
+  "topic": "geometry",
+  "statement": "Centroid of the triangle (0,0), (6,0), (0,9)",
+  "check": {
+   "construction": [
+    "A = (0, 0)",
+    "B = (6, 0)",
+    "C = (0, 9)",
+    "I = midpoint(B, C)",
+    "J = midpoint(A, C)",
+    "d = line(A, I)",
+    "e = line(B, J)",
+    "G = intersect(d, e)"
+   ],
+   "expect": {
+    "G": [
+     2,
+     3
+    ]
+   }
+  }
+ },
+ {
+  "id": "2de-vec-013",
+  "level": "seconde",
+  "topic": "geometry",
+  "statement": "Angle of an equilateral triangle",
+  "check": {
+   "construction": [
+    "A = (0, 0)",
+    "B = (4, 0)",
+    "C = rotate(B, A, 60)",
+    "a = angle(A, B, C)"
+   ],
+   "expect": {
+    "a": 60
+   }
+  }
  }
 ]
