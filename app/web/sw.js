@@ -1,5 +1,5 @@
 // Offline cache for the app shell. Bump VERSION on every release.
-const VERSION = 'kahie-v0.1.1';
+const VERSION = 'kahie-v0.2.0';
 const SHELL = [
   './', 'index.html', 'collect.html', 'styles.css', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-192.png', 'icons/maskable-512.png',
@@ -7,6 +7,7 @@ const SHELL = [
   'src/mathtex.js', 'src/model.js', 'src/render.js', 'src/search.js', 'src/shapes.js', 'src/store.js', 'src/ui.js',
   'vendor/mathjax/tex-svg-full.js',
   'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs',
+  'vendor/fonts/inter/inter-latin-wght-normal.woff2', 'vendor/fonts/inter/inter-latin-ext-wght-normal.woff2',
 ];
 
 self.addEventListener('install', (e) => {
