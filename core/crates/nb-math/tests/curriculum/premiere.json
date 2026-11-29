@@ -624,5 +624,856 @@
     "a": 90
    }
   }
+ },
+ {
+  "id": "1re-cas-001",
+  "level": "premiere",
+  "topic": "symbolic",
+  "statement": "Expand (x-1)(x^2+x+1)",
+  "check": {
+   "cas": "expand((x-1)*(x^2+x+1))",
+   "expect": "x^3-1",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "1re-cas-002",
+  "level": "premiere",
+  "topic": "symbolic",
+  "statement": "Factor 2x^2 - 4x - 6",
+  "check": {
+   "cas": "factor(2*x^2-4*x-6)",
+   "expect": "2*(x+1)*(x-3)",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "1re-cas-003",
+  "level": "premiere",
+  "topic": "symbolic",
+  "statement": "Exact roots of x^2 - x - 1",
+  "check": {
+   "cas": "solve(x^2-x-1=0,x)",
+   "expect": "[(1-sqrt(5))/2,(1+sqrt(5))/2]",
+   "mode": "list"
+  }
+ },
+ {
+  "id": "1re-cas-004",
+  "level": "premiere",
+  "topic": "symbolic",
+  "statement": "Solve x^2 - 5x + 4 <= 0",
+  "check": {
+   "cas": "solve(x^2-5*x+4<=0,x)",
+   "expect": "[((x>=1) and (x<=4))]",
+   "mode": "str"
+  }
+ },
+ {
+  "id": "1re-cas-005",
+  "level": "premiere",
+  "topic": "symbolic",
+  "statement": "Derivative of (2x+1)/(x-3)",
+  "check": {
+   "cas": "diff((2*x+1)/(x-3),x)",
+   "expect": "-7/(x-3)^2",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "1re-cas-006",
+  "level": "premiere",
+  "topic": "symbolic",
+  "statement": "Derivative of (3x-1)^4",
+  "check": {
+   "cas": "diff((3*x-1)^4,x)",
+   "expect": "12*(3*x-1)^3",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "1re-cas-007",
+  "level": "premiere",
+  "topic": "symbolic",
+  "statement": "Derivative of x e^(-x)",
+  "check": {
+   "cas": "diff(x*exp(-x),x)",
+   "expect": "(1-x)*exp(-x)",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "1re-cas-008",
+  "level": "premiere",
+  "topic": "symbolic",
+  "statement": "Derivative of sqrt(x^2+1)",
+  "check": {
+   "cas": "diff(sqrt(x^2+1),x)",
+   "expect": "x/sqrt(x^2+1)",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "1re-cas-009",
+  "level": "premiere",
+  "topic": "symbolic",
+  "statement": "Simplify e^(2x) e^3 / e^x",
+  "check": {
+   "cas": "simplify(exp(2*x)*exp(3)/exp(x))",
+   "expect": "exp(x+3)",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "1re-cas-010",
+  "level": "premiere",
+  "topic": "symbolic",
+  "statement": "Solve e^(2x-1) = 1",
+  "check": {
+   "cas": "solve(exp(2*x-1)=1,x)",
+   "expect": "[1/2]",
+   "mode": "list"
+  }
+ },
+ {
+  "id": "1re-cas-011",
+  "level": "premiere",
+  "topic": "symbolic",
+  "statement": "cos(pi/3) + sin(pi/6)",
+  "check": {
+   "cas": "simplify(cos(pi/3)+sin(pi/6))",
+   "expect": "1",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "1re-cas-012",
+  "level": "premiere",
+  "topic": "symbolic",
+  "statement": "Closed form of 1 + 2 + ... + 2^n",
+  "check": {
+   "cas": "sum(2^k,k,0,n)",
+   "expect": "2^(n+1)-1",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "1re-seq-001",
+  "level": "premiere",
+  "topic": "sequences",
+  "statement": "u_n = 3n + 2: u_10",
+  "check": {
+   "eval": "3x+2",
+   "x": 10,
+   "expect": 32
+  }
+ },
+ {
+  "id": "1re-seq-002",
+  "level": "premiere",
+  "topic": "sequences",
+  "statement": "u_n = 5 x 2^n: u_6",
+  "check": {
+   "eval": "5*2^x",
+   "x": 6,
+   "expect": 320
+  }
+ },
+ {
+  "id": "1re-seq-003",
+  "level": "premiere",
+  "topic": "sequences",
+  "statement": "Arithmetic: u_0 = 3, u_(n+1) = u_n + 4: u_12",
+  "check": {
+   "recurrence": "x+4",
+   "u0": 3,
+   "n": 12,
+   "expect": 51
+  }
+ },
+ {
+  "id": "1re-seq-004",
+  "level": "premiere",
+  "topic": "sequences",
+  "statement": "Geometric: u_0 = 2, u_(n+1) = 3u_n: u_5",
+  "check": {
+   "recurrence": "3x",
+   "u0": 2,
+   "n": 5,
+   "expect": 486
+  }
+ },
+ {
+  "id": "1re-seq-005",
+  "level": "premiere",
+  "topic": "sequences",
+  "statement": "u_0 = 10, u_(n+1) = u_n/2 + 3: u_4",
+  "check": {
+   "recurrence": "0.5x+3",
+   "u0": 10,
+   "n": 4,
+   "expect": 6.25
+  }
+ },
+ {
+  "id": "1re-seq-006",
+  "level": "premiere",
+  "topic": "sequences",
+  "statement": "u_0 = 2, u_(n+1) = 2u_n - 1: u_6",
+  "check": {
+   "recurrence": "2x-1",
+   "u0": 2,
+   "n": 6,
+   "expect": 65
+  }
+ },
+ {
+  "id": "1re-seq-007",
+  "level": "premiere",
+  "topic": "sequences",
+  "statement": "u_0 = 3, u_(n+1) = u_n^2 - 2: u_3",
+  "check": {
+   "recurrence": "x^2-2",
+   "u0": 3,
+   "n": 3,
+   "expect": 2207
+  }
+ },
+ {
+  "id": "1re-seq-008",
+  "level": "premiere",
+  "topic": "sequences",
+  "statement": "u_0 = 1, u_(n+1) = 1 + 1/u_n: u_5",
+  "check": {
+   "recurrence": "1+1/x",
+   "u0": 1,
+   "n": 5,
+   "expect": 1.625
+  }
+ },
+ {
+  "id": "1re-seq-009",
+  "level": "premiere",
+  "topic": "sequences",
+  "statement": "Sum of the odd numbers 1 + 3 + ... + 19",
+  "check": {
+   "sum": "2x+1",
+   "from": 0,
+   "to": 9,
+   "expect": 100
+  }
+ },
+ {
+  "id": "1re-seq-010",
+  "level": "premiere",
+  "topic": "sequences",
+  "statement": "1 + 2 + 4 + ... + 2^10",
+  "check": {
+   "sum": "2^x",
+   "from": 0,
+   "to": 10,
+   "expect": 2047
+  }
+ },
+ {
+  "id": "1re-seq-011",
+  "level": "premiere",
+  "topic": "sequences",
+  "statement": "Five yearly deposits of 100 at 2%",
+  "check": {
+   "sum": "100*1.02^x",
+   "from": 0,
+   "to": 4,
+   "expect": 520.4040160000001
+  }
+ },
+ {
+  "id": "1re-seq-012",
+  "level": "premiere",
+  "topic": "sequences",
+  "statement": "Sum of u_n = 7 + 3n for n from 0 to 20",
+  "check": {
+   "sum": "7+3x",
+   "from": 0,
+   "to": 20,
+   "expect": 777
+  }
+ },
+ {
+  "id": "1re-seq-013",
+  "level": "premiere",
+  "topic": "sequences",
+  "statement": "Capital 1000 at 5%: first year above 2000",
+  "check": {
+   "threshold": "1.05x",
+   "u0": 1000,
+   "above": 2000,
+   "expect": 15
+  }
+ },
+ {
+  "id": "1re-seq-014",
+  "level": "premiere",
+  "topic": "sequences",
+  "statement": "100 falling by 20% a year: first year below 10",
+  "check": {
+   "threshold": "0.8x",
+   "u0": 100,
+   "below": 10,
+   "expect": 11
+  }
+ },
+ {
+  "id": "1re-seq-015",
+  "level": "premiere",
+  "topic": "sequences",
+  "statement": "u_0 = 0, u_(n+1) = u_n + 2n + 1: u_5",
+  "check": {
+   "recurrence": "x+2n+1",
+   "u0": 0,
+   "n": 5,
+   "expect": 25
+  },
+  "gap": "expressions have one variable: a recurrence cannot use n"
+ },
+ {
+  "id": "1re-proba-001",
+  "level": "premiere",
+  "topic": "probability",
+  "statement": "P_A(B) with P(A and B)=0.12, P(A)=0.4",
+  "check": {
+   "eval": "0.12/0.4",
+   "x": 0,
+   "expect": 0.3
+  }
+ },
+ {
+  "id": "1re-proba-002",
+  "level": "premiere",
+  "topic": "probability",
+  "statement": "Total probability: P(A)=0.3, P_A(B)=0.9, P_notA(B)=0.2",
+  "check": {
+   "eval": "0.3*0.9+(1-0.3)*0.2",
+   "x": 0,
+   "expect": 0.41
+  }
+ },
+ {
+  "id": "1re-proba-003",
+  "level": "premiere",
+  "topic": "probability",
+  "statement": "Screening test: probability of disease given a positive result",
+  "check": {
+   "eval": "0.01*0.95/(0.01*0.95+0.99*0.02)",
+   "x": 0,
+   "expect": 0.3242320819112628
+  }
+ },
+ {
+  "id": "1re-proba-004",
+  "level": "premiere",
+  "topic": "probability",
+  "statement": "Two red balls without replacement from 5 red and 3 blue",
+  "check": {
+   "eval": "(5/8)(4/7)",
+   "x": 0,
+   "expect": 0.35714285714285715
+  }
+ },
+ {
+  "id": "1re-proba-005",
+  "level": "premiere",
+  "topic": "probability",
+  "statement": "E(X) for values -2, 1, 5 with probabilities 0.5, 0.3, 0.2",
+  "check": {
+   "eval": "-2*0.5+1*0.3+5*0.2",
+   "x": 0,
+   "expect": 0.3
+  }
+ },
+ {
+  "id": "1re-proba-006",
+  "level": "premiere",
+  "topic": "probability",
+  "statement": "V(X) for the same law",
+  "check": {
+   "eval": "4*0.5+1*0.3+25*0.2-0.3^2",
+   "x": 0,
+   "expect": 7.21
+  }
+ },
+ {
+  "id": "1re-proba-007",
+  "level": "premiere",
+  "topic": "probability",
+  "statement": "Standard deviation for the same law",
+  "check": {
+   "eval": "sqrt(4*0.5+1*0.3+25*0.2-0.3^2)",
+   "x": 0,
+   "expect": 2.6851443164195103
+  }
+ },
+ {
+  "id": "1re-proba-008",
+  "level": "premiere",
+  "topic": "probability",
+  "statement": "Expectation of a fair die",
+  "check": {
+   "sum": "x/6",
+   "from": 1,
+   "to": 6,
+   "expect": 3.5
+  }
+ },
+ {
+  "id": "1re-proba-009",
+  "level": "premiere",
+  "topic": "probability",
+  "statement": "Variance of a fair die",
+  "check": {
+   "sum": "(x-3.5)^2/6",
+   "from": 1,
+   "to": 6,
+   "expect": 2.9166666666666665
+  }
+ },
+ {
+  "id": "1re-proba-010",
+  "level": "premiere",
+  "topic": "probability",
+  "statement": "Fair game: win 10 with probability 1/6, else lose 2",
+  "check": {
+   "eval": "10/6-2*5/6",
+   "x": 0,
+   "expect": 0
+  }
+ },
+ {
+  "id": "1re-fn-001",
+  "level": "premiere",
+  "topic": "second degree",
+  "statement": "Vertex of 2x^2 - 8x + 3",
+  "check": {
+   "extrema": "2x^2-8x+3",
+   "on": [
+    -5,
+    8
+   ],
+   "expect": [
+    [
+     2,
+     "min"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "1re-fn-002",
+  "level": "premiere",
+  "topic": "second degree",
+  "statement": "Roots of 3x^2 - 2x - 1",
+  "check": {
+   "roots": "3x^2-2x-1",
+   "on": [
+    -10,
+    10
+   ],
+   "expect": [
+    -0.3333333333333333,
+    1
+   ]
+  }
+ },
+ {
+  "id": "1re-fn-003",
+  "level": "premiere",
+  "topic": "second degree",
+  "statement": "Maximum value of -x^2 + 4x + 1, reached at 2",
+  "check": {
+   "eval": "-x^2+4x+1",
+   "x": 2,
+   "expect": 5
+  }
+ },
+ {
+  "id": "1re-fn-004",
+  "level": "premiere",
+  "topic": "derivation",
+  "statement": "f(x) = (x^2+1)/(x-1): f'(2)",
+  "check": {
+   "derivative": "(x^2+1)/(x-1)",
+   "at": 2,
+   "expect": -1
+  }
+ },
+ {
+  "id": "1re-fn-005",
+  "level": "premiere",
+  "topic": "derivation",
+  "statement": "f(x) = x sqrt(x): f'(4)",
+  "check": {
+   "derivative": "x*sqrt(x)",
+   "at": 4,
+   "expect": 3
+  }
+ },
+ {
+  "id": "1re-fn-006",
+  "level": "premiere",
+  "topic": "derivation",
+  "statement": "f(x) = e^(-2x): f'(0)",
+  "check": {
+   "derivative": "exp(-2x)",
+   "at": 0,
+   "expect": -2
+  }
+ },
+ {
+  "id": "1re-fn-007",
+  "level": "premiere",
+  "topic": "derivation",
+  "statement": "f(x) = (2x-1)^3: f'(1)",
+  "check": {
+   "derivative": "(2x-1)^3",
+   "at": 1,
+   "expect": 6
+  }
+ },
+ {
+  "id": "1re-fn-008",
+  "level": "premiere",
+  "topic": "tangent",
+  "statement": "Tangent to exp at 0",
+  "check": {
+   "tangent": "exp(x)",
+   "at": 0,
+   "expect": [
+    1,
+    1
+   ]
+  }
+ },
+ {
+  "id": "1re-fn-009",
+  "level": "premiere",
+  "topic": "tangent",
+  "statement": "Tangent to sqrt at 4",
+  "check": {
+   "tangent": "sqrt(x)",
+   "at": 4,
+   "expect": [
+    0.25,
+    1
+   ]
+  }
+ },
+ {
+  "id": "1re-fn-010",
+  "level": "premiere",
+  "topic": "exponential",
+  "statement": "Minimum of x e^x",
+  "check": {
+   "extrema": "x*exp(x)",
+   "on": [
+    -5,
+    2
+   ],
+   "expect": [
+    [
+     -1,
+     "min"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "1re-fn-011",
+  "level": "premiere",
+  "topic": "exponential",
+  "statement": "Extrema of x^2 e^(-x)",
+  "check": {
+   "extrema": "x^2*exp(-x)",
+   "on": [
+    -1,
+    6
+   ],
+   "expect": [
+    [
+     0,
+     "min"
+    ],
+    [
+     2,
+     "max"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "1re-fn-012",
+  "level": "premiere",
+  "topic": "exponential",
+  "statement": "Solve e^x = 5",
+  "check": {
+   "roots": "exp(x)-5",
+   "on": [
+    -5,
+    5
+   ],
+   "expect": [
+    1.6094379124341003
+   ]
+  }
+ },
+ {
+  "id": "1re-fn-013",
+  "level": "premiere",
+  "topic": "trigonometry",
+  "statement": "cos x = 1/2 on [-pi, pi]",
+  "check": {
+   "roots": "cos(x)-0.5",
+   "on": [
+    -3.141592653589793,
+    3.141592653589793
+   ],
+   "expect": [
+    -1.0471975511965976,
+    1.0471975511965976
+   ]
+  }
+ },
+ {
+  "id": "1re-fn-014",
+  "level": "premiere",
+  "topic": "trigonometry",
+  "statement": "sin x = sqrt(3)/2 on [0, 2pi]",
+  "check": {
+   "roots": "sin(x)-sqrt(3)/2",
+   "on": [
+    0,
+    6.283185307179586
+   ],
+   "expect": [
+    1.0471975511965976,
+    2.0943951023931953
+   ]
+  }
+ },
+ {
+  "id": "1re-fn-015",
+  "level": "premiere",
+  "topic": "trigonometry",
+  "statement": "cos(2pi/3)",
+  "check": {
+   "eval": "cos(2pi/3)",
+   "x": 0,
+   "expect": -0.5
+  }
+ },
+ {
+  "id": "1re-dot-001",
+  "level": "premiere",
+  "topic": "dot product",
+  "statement": "Angle BAC for A(0,0), B(1,0), C(1,1)",
+  "check": {
+   "construction": [
+    "A = (0, 0)",
+    "B = (1, 0)",
+    "C = (1, 1)",
+    "a = angle(B, A, C)"
+   ],
+   "expect": {
+    "a": 45
+   }
+  }
+ },
+ {
+  "id": "1re-dot-002",
+  "level": "premiere",
+  "topic": "dot product",
+  "statement": "Angle BAC for A(0,0), B(2,0), C(1, sqrt 3)",
+  "check": {
+   "construction": [
+    "A = (0, 0)",
+    "B = (2, 0)",
+    "C = (1, sqrt(3))",
+    "a = angle(B, A, C)"
+   ],
+   "expect": {
+    "a": 60
+   }
+  }
+ },
+ {
+  "id": "1re-dot-003",
+  "level": "premiere",
+  "topic": "dot product",
+  "statement": "Obtuse angle between (1,0) and (-1,1)",
+  "check": {
+   "construction": [
+    "A = (0, 0)",
+    "B = (1, 0)",
+    "C = (-1, 1)",
+    "a = angle(B, A, C)"
+   ],
+   "expect": {
+    "a": 135
+   }
+  }
+ },
+ {
+  "id": "1re-dot-004",
+  "level": "premiere",
+  "topic": "dot product",
+  "statement": "Orthogonal projection of (2,5) on the line y = x",
+  "check": {
+   "construction": [
+    "A = (0, 0)",
+    "B = (4, 4)",
+    "d = line(A, B)",
+    "C = (2, 5)",
+    "p = perpendicular(d, C)",
+    "H = intersect(d, p)"
+   ],
+   "expect": {
+    "H": [
+     3.5,
+     3.5
+    ]
+   }
+  }
+ },
+ {
+  "id": "1re-dot-005",
+  "level": "premiere",
+  "topic": "dot product",
+  "statement": "Orthocentre of (0,0), (6,0), (2,4)",
+  "check": {
+   "construction": [
+    "A = (0, 0)",
+    "B = (6, 0)",
+    "C = (2, 4)",
+    "c = line(A, B)",
+    "a = line(B, C)",
+    "h = perpendicular(c, C)",
+    "k = perpendicular(a, A)",
+    "H = intersect(h, k)"
+   ],
+   "expect": {
+    "H": [
+     2,
+     2
+    ]
+   }
+  }
+ },
+ {
+  "id": "1re-dot-006",
+  "level": "premiere",
+  "topic": "dot product",
+  "statement": "Circle of diameter AB",
+  "check": {
+   "construction": [
+    "A = (-1, 2)",
+    "B = (5, 10)",
+    "O = midpoint(A, B)",
+    "c = circle(O, A)"
+   ],
+   "expect": {
+    "c": {
+     "c": [
+      2,
+      6
+     ],
+     "r": 5
+    }
+   }
+  }
+ },
+ {
+  "id": "1re-dot-007",
+  "level": "premiere",
+  "topic": "dot product",
+  "statement": "Line y = 3 meets the circle x^2 + y^2 = 25",
+  "check": {
+   "construction": [
+    "O = (0, 0)",
+    "c = circle(O, 5)",
+    "A = (0, 3)",
+    "B = (1, 3)",
+    "d = line(A, B)",
+    "P = intersect(d, c, 1)",
+    "Q = intersect(d, c, 2)"
+   ],
+   "expect": {
+    "P": [
+     -4,
+     3
+    ],
+    "Q": [
+     4,
+     3
+    ]
+   }
+  }
+ },
+ {
+  "id": "1re-dot-008",
+  "level": "premiere",
+  "topic": "dot product",
+  "statement": "Distance from (0,5) to the line through (0,0) and (4,3)",
+  "check": {
+   "construction": [
+    "O = (0, 0)",
+    "A = (4, 3)",
+    "d = line(O, A)",
+    "P = (0, 5)",
+    "p = perpendicular(d, P)",
+    "H = intersect(d, p)",
+    "h = distance(P, H)"
+   ],
+   "expect": {
+    "h": 4
+   }
+  }
+ },
+ {
+  "id": "1re-dot-009",
+  "level": "premiere",
+  "topic": "dot product",
+  "statement": "Al-Kashi: AB = 3, AC = 5, angle A = 60 degrees, find BC",
+  "check": {
+   "construction": [
+    "A = (0, 0)",
+    "B = (3, 0)",
+    "I = (5, 0)",
+    "C = rotate(I, A, 60)",
+    "a = distance(B, C)"
+   ],
+   "expect": {
+    "a": 4.358898943540674
+   }
+  }
+ },
+ {
+  "id": "1re-dot-010",
+  "level": "premiere",
+  "topic": "dot product",
+  "statement": "Circle (x-1)^2 + (y-2)^2 = 9 given by its equation",
+  "check": {
+   "construction": [
+    "c = circle((x-1)^2 + (y-2)^2 = 9)"
+   ],
+   "expect": {
+    "c": {
+     "c": [
+      1,
+      2
+     ],
+     "r": 3
+    }
+   }
+  },
+  "gap": "no curves or circles defined by a Cartesian equation"
  }
 ]

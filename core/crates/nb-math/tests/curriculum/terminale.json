@@ -594,5 +594,781 @@
     }
    }
   }
+ },
+ {
+  "id": "tle-cas-001",
+  "level": "terminale",
+  "topic": "symbolic",
+  "statement": "Limit of (x^2-1)/(x-1) at 1",
+  "check": {
+   "cas": "limit((x^2-1)/(x-1),x,1)",
+   "expect": "2",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "tle-cas-002",
+  "level": "terminale",
+  "topic": "symbolic",
+  "statement": "Limit of sin x / x at 0",
+  "check": {
+   "cas": "limit(sin(x)/x,x,0)",
+   "expect": "1",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "tle-cas-003",
+  "level": "terminale",
+  "topic": "symbolic",
+  "statement": "Limit of (e^x - 1)/x at 0",
+  "check": {
+   "cas": "limit((exp(x)-1)/x,x,0)",
+   "expect": "1",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "tle-cas-004",
+  "level": "terminale",
+  "topic": "symbolic",
+  "statement": "Limit of x e^(-x) at +infinity",
+  "check": {
+   "cas": "limit(x*exp(-x),x,+infinity)",
+   "expect": "0",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "tle-cas-005",
+  "level": "terminale",
+  "topic": "symbolic",
+  "statement": "Limit of (1+1/n)^n",
+  "check": {
+   "cas": "limit((1+1/n)^n,n,+infinity)",
+   "expect": "e",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "tle-cas-006",
+  "level": "terminale",
+  "topic": "symbolic",
+  "statement": "Integral of x e^x on [0,1]",
+  "check": {
+   "cas": "integrate(x*exp(x),x,0,1)",
+   "expect": "1",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "tle-cas-007",
+  "level": "terminale",
+  "topic": "symbolic",
+  "statement": "Integral of ln x on [1,e]",
+  "check": {
+   "cas": "integrate(ln(x),x,1,e)",
+   "expect": "1",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "tle-cas-008",
+  "level": "terminale",
+  "topic": "symbolic",
+  "statement": "Integral of 1/x^2 on [1,+infinity[",
+  "check": {
+   "cas": "integrate(1/x^2,x,1,+infinity)",
+   "expect": "1",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "tle-cas-009",
+  "level": "terminale",
+  "topic": "symbolic",
+  "statement": "Integration by parts: x cos x on [0,pi]",
+  "check": {
+   "cas": "integrate(x*cos(x),x,0,pi)",
+   "expect": "-2",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "tle-cas-010",
+  "level": "terminale",
+  "topic": "symbolic",
+  "statement": "Derivative of ln(x^2+1)",
+  "check": {
+   "cas": "diff(ln(x^2+1),x)",
+   "expect": "2*x/(x^2+1)",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "tle-cas-011",
+  "level": "terminale",
+  "topic": "symbolic",
+  "statement": "x ln x - x is an antiderivative of ln x",
+  "check": {
+   "cas": "diff(x*ln(x)-x,x)",
+   "expect": "ln(x)",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "tle-cas-012",
+  "level": "terminale",
+  "topic": "symbolic",
+  "statement": "ln 6 - ln 2 - ln 3",
+  "check": {
+   "cas": "simplify(ln(6)-ln(2)-ln(3))",
+   "expect": "0",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "tle-cas-013",
+  "level": "terminale",
+  "topic": "symbolic",
+  "statement": "Solve ln x + ln(x-1) = ln 6",
+  "check": {
+   "cas": "solve(ln(x)+ln(x-1)=ln(6),x)",
+   "expect": "[3]",
+   "mode": "list"
+  }
+ },
+ {
+  "id": "tle-cas-014",
+  "level": "terminale",
+  "topic": "symbolic",
+  "statement": "10 choose 3",
+  "check": {
+   "cas": "comb(10,3)",
+   "expect": "120",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "tle-cas-015",
+  "level": "terminale",
+  "topic": "symbolic",
+  "statement": "7 factorial",
+  "check": {
+   "cas": "7!",
+   "expect": "5040",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "tle-cas-016",
+  "level": "terminale",
+  "topic": "symbolic",
+  "statement": "y' = 2y with y(0) = 3",
+  "check": {
+   "cas": "desolve([y'=2*y,y(0)=3],y)",
+   "expect": "3*exp(2*x)",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "tle-cas-017",
+  "level": "terminale",
+  "topic": "symbolic",
+  "statement": "y' = -y + 2 with y(0) = 0",
+  "check": {
+   "cas": "desolve([y'=-y+2,y(0)=0],y)",
+   "expect": "2-2*exp(-x)",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "tle-cas-018",
+  "level": "terminale",
+  "topic": "symbolic",
+  "statement": "Sum of the series 1/2^k",
+  "check": {
+   "cas": "sum(1/2^k,k,0,+infinity)",
+   "expect": "2",
+   "mode": "expr"
+  }
+ },
+ {
+  "id": "tle-seq-001",
+  "level": "terminale",
+  "topic": "sequence limits",
+  "statement": "Limit of (2n+1)/(n+3)",
+  "check": {
+   "asymptote": "(2x+1)/(x+3)",
+   "dir": 1,
+   "expect": [
+    0,
+    2
+   ]
+  }
+ },
+ {
+  "id": "tle-seq-002",
+  "level": "terminale",
+  "topic": "sequence limits",
+  "statement": "Limit of (3n^2-1)/(n^2+n)",
+  "check": {
+   "asymptote": "(3x^2-1)/(x^2+x)",
+   "dir": 1,
+   "expect": [
+    0,
+    3
+   ]
+  }
+ },
+ {
+  "id": "tle-seq-003",
+  "level": "terminale",
+  "topic": "sequence limits",
+  "statement": "Limit of 0.7^n",
+  "check": {
+   "asymptote": "0.7^x",
+   "dir": 1,
+   "expect": [
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "id": "tle-seq-004",
+  "level": "terminale",
+  "topic": "sequence limits",
+  "statement": "Limit of (1+1/n)^n",
+  "check": {
+   "asymptote": "(1+1/x)^x",
+   "dir": 1,
+   "expect": [
+    0,
+    2.718281828459045
+   ]
+  }
+ },
+ {
+  "id": "tle-seq-005",
+  "level": "terminale",
+  "topic": "sequence limits",
+  "statement": "Limit of sqrt(n+1) - sqrt(n)",
+  "check": {
+   "asymptote": "sqrt(x+1)-sqrt(x)",
+   "dir": 1,
+   "expect": [
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "id": "tle-seq-006",
+  "level": "terminale",
+  "topic": "sequence limits",
+  "statement": "Limit of sqrt(n^2+n) - n",
+  "check": {
+   "asymptote": "sqrt(x^2+x)-x",
+   "dir": 1,
+   "expect": [
+    0,
+    0.5
+   ]
+  }
+ },
+ {
+  "id": "tle-seq-007",
+  "level": "terminale",
+  "topic": "sequence limits",
+  "statement": "Compared growth: ln n / n",
+  "check": {
+   "asymptote": "ln(x)/x",
+   "dir": 1,
+   "expect": [
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "id": "tle-seq-008",
+  "level": "terminale",
+  "topic": "sequence limits",
+  "statement": "Compared growth: n^2 e^(-n)",
+  "check": {
+   "asymptote": "x^2*exp(-x)",
+   "dir": 1,
+   "expect": [
+    0,
+    0
+   ]
+  }
+ },
+ {
+  "id": "tle-seq-009",
+  "level": "terminale",
+  "topic": "sequences",
+  "statement": "u_0 = 0, u_(n+1) = sqrt(u_n + 2) tends to 2: u_30",
+  "check": {
+   "recurrence": "sqrt(x+2)",
+   "u0": 0,
+   "n": 30,
+   "expect": 2
+  }
+ },
+ {
+  "id": "tle-seq-010",
+  "level": "terminale",
+  "topic": "sequences",
+  "statement": "Heron's method for sqrt(2): u_6",
+  "check": {
+   "recurrence": "x/2+1/x",
+   "u0": 1,
+   "n": 6,
+   "expect": 1.4142135623730951
+  }
+ },
+ {
+  "id": "tle-seq-011",
+  "level": "terminale",
+  "topic": "sequences",
+  "statement": "u_0 = 10, u_(n+1) = 0.9u_n + 5: first n with u_n > 45",
+  "check": {
+   "threshold": "0.9x+5",
+   "u0": 10,
+   "above": 45,
+   "expect": 20
+  }
+ },
+ {
+  "id": "tle-seq-012",
+  "level": "terminale",
+  "topic": "sequences",
+  "statement": "Telescoping sum of 1/(k(k+1)) for k from 1 to 99",
+  "check": {
+   "sum": "1/(x(x+1))",
+   "from": 1,
+   "to": 99,
+   "expect": 0.99
+  }
+ },
+ {
+  "id": "tle-comb-001",
+  "level": "terminale",
+  "topic": "combinatorics",
+  "statement": "5 choose 2",
+  "check": {
+   "eval": "binom(5, 2)",
+   "x": 0,
+   "expect": 10
+  }
+ },
+ {
+  "id": "tle-comb-002",
+  "level": "terminale",
+  "topic": "combinatorics",
+  "statement": "Permutations of 6 objects",
+  "check": {
+   "eval": "6!",
+   "x": 0,
+   "expect": 720
+  }
+ },
+ {
+  "id": "tle-comb-003",
+  "level": "terminale",
+  "topic": "combinatorics",
+  "statement": "Ordered choices of 3 among 8",
+  "check": {
+   "eval": "8!/5!",
+   "x": 0,
+   "expect": 336
+  }
+ },
+ {
+  "id": "tle-comb-004",
+  "level": "terminale",
+  "topic": "combinatorics",
+  "statement": "Lottery draws: 6 numbers among 49",
+  "check": {
+   "eval": "binom(49, 6)",
+   "x": 0,
+   "expect": 13983816
+  }
+ },
+ {
+  "id": "tle-bin-001",
+  "level": "terminale",
+  "topic": "binomial law",
+  "statement": "X ~ B(10, 0.5): P(X = 3)",
+  "check": {
+   "eval": "binom(10, 3)*0.5^10",
+   "x": 0,
+   "expect": 0.1171875
+  }
+ },
+ {
+  "id": "tle-bin-002",
+  "level": "terminale",
+  "topic": "binomial law",
+  "statement": "X ~ B(8, 0.2): P(X = 0)",
+  "check": {
+   "eval": "binom(8, 0)*0.2^0*0.8^8",
+   "x": 0,
+   "expect": 0.1677721600000001
+  }
+ },
+ {
+  "id": "tle-bin-003",
+  "level": "terminale",
+  "topic": "binomial law",
+  "statement": "X ~ B(5, 0.1): P(X >= 1)",
+  "check": {
+   "eval": "1-0.9^5",
+   "x": 0,
+   "expect": 0.40950999999999993
+  }
+ },
+ {
+  "id": "tle-bin-004",
+  "level": "terminale",
+  "topic": "binomial law",
+  "statement": "X ~ B(10, 0.3): P(X <= 2)",
+  "check": {
+   "sum": "binom(10, x)*0.3^x*0.7^(10-x)",
+   "from": 0,
+   "to": 2,
+   "expect": 0.3827827863999998
+  }
+ },
+ {
+  "id": "tle-bin-005",
+  "level": "terminale",
+  "topic": "binomial law",
+  "statement": "X ~ B(20, 0.25): expectation np",
+  "check": {
+   "sum": "x*binom(20, x)*0.25^x*0.75^(20-x)",
+   "from": 0,
+   "to": 20,
+   "expect": 5.0
+  }
+ },
+ {
+  "id": "tle-bin-006",
+  "level": "terminale",
+  "topic": "binomial law",
+  "statement": "X ~ B(20, 0.25): variance np(1-p)",
+  "check": {
+   "sum": "(x-5)^2*binom(20, x)*0.25^x*0.75^(20-x)",
+   "from": 0,
+   "to": 20,
+   "expect": 3.75
+  }
+ },
+ {
+  "id": "tle-law-001",
+  "level": "terminale",
+  "topic": "density laws",
+  "statement": "Exponential law, parameter 0.5: P(X <= 2)",
+  "check": {
+   "integral": "0.5exp(-0.5x)",
+   "on": [
+    0,
+    2
+   ],
+   "expect": 0.6321205588285577
+  }
+ },
+ {
+  "id": "tle-law-002",
+  "level": "terminale",
+  "topic": "density laws",
+  "statement": "Uniform law on [2,7]: P(3 <= X <= 5)",
+  "check": {
+   "integral": "1/5",
+   "on": [
+    3,
+    5
+   ],
+   "expect": 0.4
+  }
+ },
+ {
+  "id": "tle-law-003",
+  "level": "terminale",
+  "topic": "density laws",
+  "statement": "Standard normal law: P(-1.96 <= X <= 1.96)",
+  "check": {
+   "integral": "exp(-x^2/2)/sqrt(2pi)",
+   "on": [
+    -1.96,
+    1.96
+   ],
+   "expect": 0.9500042097035591
+  }
+ },
+ {
+  "id": "tle-law-004",
+  "level": "terminale",
+  "topic": "density laws",
+  "statement": "Density 3x^2 on [0,1]: expectation",
+  "check": {
+   "integral": "x*3x^2",
+   "on": [
+    0,
+    1
+   ],
+   "expect": 0.75
+  }
+ },
+ {
+  "id": "tle-fn-001",
+  "level": "terminale",
+  "topic": "logarithm",
+  "statement": "f(x) = x ln x: f'(e)",
+  "check": {
+   "derivative": "x*ln(x)",
+   "at": 2.718281828459045,
+   "expect": 2
+  }
+ },
+ {
+  "id": "tle-fn-002",
+  "level": "terminale",
+  "topic": "derivation",
+  "statement": "f(x) = sin 2x: f'(0)",
+  "check": {
+   "derivative": "sin(2x)",
+   "at": 0,
+   "expect": 2
+  }
+ },
+ {
+  "id": "tle-fn-003",
+  "level": "terminale",
+  "topic": "tangent",
+  "statement": "Tangent to ln at 1",
+  "check": {
+   "tangent": "ln(x)",
+   "at": 1,
+   "expect": [
+    1,
+    -1
+   ]
+  }
+ },
+ {
+  "id": "tle-fn-004",
+  "level": "terminale",
+  "topic": "logarithm",
+  "statement": "Maximum of ln x - x",
+  "check": {
+   "extrema": "ln(x)-x",
+   "on": [
+    0.1,
+    5
+   ],
+   "expect": [
+    [
+     1,
+     "max"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "tle-fn-005",
+  "level": "terminale",
+  "topic": "logarithm",
+  "statement": "Maximum of ln x / x",
+  "check": {
+   "extrema": "ln(x)/x",
+   "on": [
+    0.5,
+    10
+   ],
+   "expect": [
+    [
+     2.718281828459045,
+     "max"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "tle-fn-006",
+  "level": "terminale",
+  "topic": "convexity",
+  "statement": "Inflection point of x e^(-x)",
+  "check": {
+   "inflections": "x*exp(-x)",
+   "on": [
+    -1,
+    6
+   ],
+   "expect": [
+    2
+   ]
+  }
+ },
+ {
+  "id": "tle-fn-007",
+  "level": "terminale",
+  "topic": "convexity",
+  "statement": "Inflection points of ln(1+x^2)",
+  "check": {
+   "inflections": "ln(1+x^2)",
+   "on": [
+    -5,
+    5
+   ],
+   "expect": [
+    -1,
+    1
+   ]
+  }
+ },
+ {
+  "id": "tle-fn-008",
+  "level": "terminale",
+  "topic": "intermediate values",
+  "statement": "The solution of ln x + x = 2",
+  "check": {
+   "roots": "ln(x)+x-2",
+   "on": [
+    0.1,
+    5
+   ],
+   "expect": [
+    1.5571455989976113
+   ]
+  }
+ },
+ {
+  "id": "tle-fn-009",
+  "level": "terminale",
+  "topic": "intermediate values",
+  "statement": "The solution of x^3 + x - 1 = 0",
+  "check": {
+   "roots": "x^3+x-1",
+   "on": [
+    -3,
+    3
+   ],
+   "expect": [
+    0.6823278038280193
+   ]
+  }
+ },
+ {
+  "id": "tle-fn-010",
+  "level": "terminale",
+  "topic": "integration",
+  "statement": "Integral of x e^(-x) on [0,2]",
+  "check": {
+   "integral": "x*exp(-x)",
+   "on": [
+    0,
+    2
+   ],
+   "expect": 0.5939941502901619
+  }
+ },
+ {
+  "id": "tle-fn-011",
+  "level": "terminale",
+  "topic": "integration",
+  "statement": "Integral of 1/(1+x^2) on [0,1]",
+  "check": {
+   "integral": "1/(1+x^2)",
+   "on": [
+    0,
+    1
+   ],
+   "expect": 0.7853981633974483
+  }
+ },
+ {
+  "id": "tle-fn-012",
+  "level": "terminale",
+  "topic": "integration",
+  "statement": "Area between y = x and y = x^2",
+  "check": {
+   "integral": "x-x^2",
+   "on": [
+    0,
+    1
+   ],
+   "expect": 0.16666666666666666
+  }
+ },
+ {
+  "id": "tle-fn-013",
+  "level": "terminale",
+  "topic": "integration",
+  "statement": "Mean value of x^2 on [0,3]",
+  "check": {
+   "integral": "x^2/3",
+   "on": [
+    0,
+    3
+   ],
+   "expect": 3
+  }
+ },
+ {
+  "id": "tle-fn-014",
+  "level": "terminale",
+  "topic": "limits",
+  "statement": "Vertical asymptote of ln(x-2)",
+  "check": {
+   "vertical_asymptotes": "ln(x-2)",
+   "on": [
+    0,
+    6
+   ],
+   "expect": [
+    2
+   ]
+  }
+ },
+ {
+  "id": "tle-space-001",
+  "level": "terminale",
+  "topic": "space geometry",
+  "statement": "Space: midpoint of (1,2,3) and (3,4,5)",
+  "check": {
+   "construction": [
+    "A = (1, 2, 3)",
+    "B = (3, 4, 5)",
+    "M = midpoint(A, B)"
+   ],
+   "expect": {
+    "M": [
+     2,
+     3,
+     4
+    ]
+   }
+  },
+  "gap": "constructions are plane only: no points in space"
+ },
+ {
+  "id": "tle-space-002",
+  "level": "terminale",
+  "topic": "space geometry",
+  "statement": "Space: distance between (0,0,0) and (2,3,6)",
+  "check": {
+   "construction": [
+    "A = (0, 0, 0)",
+    "B = (2, 3, 6)",
+    "d = distance(A, B)"
+   ],
+   "expect": {
+    "d": 7
+   }
+  },
+  "gap": "constructions are plane only: no points in space"
  }
 ]

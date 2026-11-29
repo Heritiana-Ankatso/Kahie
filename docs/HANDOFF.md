@@ -13,7 +13,7 @@ This page is for whoever picks up Kahie next, whether a person or an agent sessi
   - Done: E2.3–E2.7, E2.12, E2.13.
   - Partly done: E2.8–E2.11.
   - Not started: E2.1, E2.2, layers.
-  - The exit criteria are **not met** yet: the curriculum suite has 118 of the required 300 tasks, and the 100 constructions with instruments do not exist.
+  - The exit criteria are **not met** yet: the curriculum suite has its 300 tasks but the 42 symbolic ones have not been run yet (§3), and the 100 constructions with instruments do not exist.
 - **CI:** all 16 checks green on PR #7 (`09721d6`), including the APK build and the emulator smoke test; `main` (`dca9ced`) has exactly that content.
 - **Everything is merged:** no open PRs, no unmerged work on any branch (§2). Start new work from `main`.
 - **Not tested on a real device.** Every UI change has only been compiled and smoke-tested on an emulator.
@@ -61,11 +61,13 @@ PR #7 (squash `dca9ced`) brought into `main`:
 
 ### Curriculum suite
 
-- **Files:** `core/crates/nb-math/tests/curriculum.rs` with `tests/curriculum/{seconde,premiere,terminale}.json` (40 + 40 + 38 tasks).
-- **Run it:** `cargo test -p nb-math --test curriculum -- --nocapture` prints the pass count per file and in total. Current result: **118/118**.
-- **Check kinds:** `eval`, `derivative`, `roots`, `inflections`, `vertical_asymptotes`, `extrema`, `intersections`, `tangent`, `asymptote`, `integral`, `construction`, `constraints`. The module documentation in `curriculum.rs` describes the format.
+- **Files:** `core/crates/nb-math/tests/curriculum.rs` with `tests/curriculum/{seconde,premiere,terminale}.json` (100 + 102 + 98 tasks).
+- **Run it:** `cargo test -p nb-math --test curriculum -- --nocapture` prints the pass count per file and in total. Current result without the CAS: **254/300 passed, 4 known gaps, 42 not run**.
+- **Check kinds:** `eval`, `derivative`, `roots`, `inflections`, `vertical_asymptotes`, `extrema`, `intersections`, `tangent`, `asymptote`, `integral`, `construction`, `constraints`, `sum`, `recurrence`, `threshold`, `cas`. The module documentation in `curriculum.rs` describes the format.
 - **Expected values were written from the mathematics, not taken from the engine.** A deliberately wrong expectation was confirmed to fail.
-- **Gaps:** a task the engine cannot do yet gets `"gap": "<reason>"`. Such tasks are run and reported but do not fail the test, and the test fails if a gap starts to pass.
+- **Gaps:** a task the engine cannot do yet gets `"gap": "<reason>"`. Such tasks are run and reported but do not fail the test, and the test fails if a gap starts to pass. The four gaps: a recurrence that uses n (expressions have one variable), a circle given by its Cartesian equation, and two space-geometry tasks (constructions are plane only).
+- **Symbolic tasks (42, check `cas`) have never been run.** They need the `giac` feature and `libgiac`, which were not available when they were written, so neither the expected values nor the comparison code is verified against Giac. Run `cargo test -p nb-math --features giac --test curriculum -- --nocapture` on a machine with `libgiac-dev` (Fedora: `giac-devel`). CI does not build with this feature.
+- **Sequences:** the engine has no sequence object. For `sum`, `recurrence` and `threshold` the test iterates and the engine only evaluates each term.
 
 ### Other changes
 
@@ -106,9 +108,9 @@ Conventions:
 
 ### Next engineering steps, in order
 
-1. **Curriculum suite to 300 tasks** (Phase 2 exit criterion).
-   - Add symbolic tasks, which need a CAS check kind with the `giac` feature, and sequences/probability tasks.
-   - Any task the engine fails should get a `gap` entry and then a fix.
+1. **Finish the curriculum suite** (Phase 2 exit criterion).
+   - Run the 42 symbolic tasks with Giac, fix what fails, and run them in CI.
+   - Close the four known gaps (§3).
 2. **100 instrument constructions** (exit criterion): an automated suite that drives `PageDoc` with guided strokes and checks the resulting geometry.
 3. **Finish E2.9–E2.10:**
    - smart guides (alignment lines while moving)

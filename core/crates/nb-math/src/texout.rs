@@ -7,6 +7,7 @@ fn prec(e: &Expr) -> u8 {
     match e {
         Expr::Bin('+' | '-', ..) => 1,
         Expr::Bin('*' | '/', ..) | Expr::Neg(_) => 2,
+        Expr::Bin('C', ..) => 4,
         Expr::Bin(..) => 3,
         _ => 4,
     }
@@ -72,6 +73,7 @@ impl Expr {
                 }
             }
             Expr::Bin('/', a, b) => format!("\\frac{{{}}}{{{}}}", a.to_latex(var), b.to_latex(var)),
+            Expr::Bin('C', a, b) => format!("\\binom{{{}}}{{{}}}", a.to_latex(var), b.to_latex(var)),
             Expr::Bin(_, a, b) => format!("{{{}}}^{{{}}}", wrap(a, 4), b.to_latex(var)),
             Expr::Call(f, a) => {
                 let arg = a.to_latex(var);
@@ -82,6 +84,8 @@ impl Expr {
                     Func::Floor => format!("\\lfloor {arg} \\rfloor"),
                     Func::Ceil => format!("\\lceil {arg} \\rceil"),
                     Func::Sign => format!("\\operatorname{{sgn}}\\left({arg}\\right)"),
+                    Func::Fact if matches!(**a, Expr::Num(_) | Expr::X) => format!("{arg}!"),
+                    Func::Fact => format!("\\left({arg}\\right)!"),
                     _ => format!("{}\\left({arg}\\right)", latex_name(*f)),
                 }
             }
@@ -103,6 +107,10 @@ impl Expr {
             }
             Expr::X => var.to_string(),
             Expr::Neg(a) => format!("(-({}))", a.to_pgf(var)),
+            Expr::Bin('C', a, b) => {
+                let (n, k) = (a.to_pgf(var), b.to_pgf(var));
+                format!("(factorial({n})/(factorial({k})*factorial({n}-{k})))")
+            }
             Expr::Bin(op, a, b) => format!("({}{op}{})", a.to_pgf(var), b.to_pgf(var)),
             Expr::Call(f, a) => {
                 let arg = a.to_pgf(var);
@@ -118,6 +126,7 @@ impl Expr {
                     Func::Atan => format!("atan({arg})"),
                     Func::Sqrt => format!("sqrt({arg})"),
                     Func::Abs => format!("abs({arg})"),
+                    Func::Fact => format!("factorial({arg})"),
                     _ => format!("{}({arg})", latex_name(*f).trim_start_matches('\\')),
                 }
             }
@@ -140,6 +149,11 @@ mod tests {
         assert_eq!(parse("-(x+1)^2").unwrap().to_latex("t"), "-{\\left(t + 1\\right)}^{2}");
         let g = parse("2sin(pi x) + ln x").unwrap();
         assert_eq!(g.to_pgf("x"), "((2*sin((pi*x)))+ln(x))");
+        let h = parse("binom(5, x)*x! + (x+1)!^2").unwrap();
+        assert_eq!(h.to_latex("x"), "\\binom{5}{x} \\cdot x! + {\\left(x + 1\\right)!}^{2}");
+        assert!(h
+            .to_pgf("x")
+            .starts_with("(((factorial(5)/(factorial(x)*factorial(5-x)))*factorial(x))"));
         // Same values as our evaluator, for the functions pgf names differently.
         assert_eq!(parse("log(x)").unwrap().to_pgf("\\t"), "log10(\\t)");
         assert!(parse("sqrt(x)").unwrap().to_pgf("x") == "sqrt(x)" && parse("abs(x)").unwrap().to_pgf("x") == "abs(x)");
