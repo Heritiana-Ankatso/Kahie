@@ -1,7 +1,7 @@
 // Page editor: canvas view, stylus/touch/mouse input, tools, selection, inline editors.
 
 import { t } from './i18n.js';
-import { h, modal, menu, toast, pickFile, readAsDataURL, confirmBox } from './ui.js';
+import { h, modal, menu, toast, pickFile, readAsDataURL, confirmBox, showHelp } from './ui.js';
 import { icon } from './icons.js';
 import { History, opAdd, opRemove, opUpdate, uid, itemBounds, interpPoints, translateItem, rectsIntersect, unionBounds, TEMPLATES, PAGE_SIZES } from './model.js';
 import { finishPoints, hitPolyline, segmentHitsPolyline } from './ink.js';
@@ -50,6 +50,7 @@ export class Editor {
     this.commitInline();
     this.flush();
     this.cleanup.forEach((f) => f());
+    this.stripFades?.disconnect();
     setImageLoadHandler(() => {});
   }
 
@@ -60,12 +61,12 @@ export class Editor {
       onchange: () => { this.page.title = this.titleInput.value.trim(); this.markDirty(); },
       onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); },
     });
-    this.toolbar = h('div', { class: 'toolbar', role: 'toolbar' });
-    this.status = h('span', { class: 'save-status', 'aria-live': 'polite' });
+    this.toolbar = h('div', { class: 'toolbar', role: 'toolbar', 'aria-label': t('page') });
+    this.status = h('span', { class: 'save-status', 'aria-live': 'polite', 'data-s': '' }, h('span', { class: 'dot', 'aria-hidden': 'true' }), h('span', { class: 'lbl' }));
     this.pageNav = h('div', { class: 'page-nav' });
     const top = h('header', { class: 'editor-top' },
-      h('button', { class: 'icon-btn', title: t('back'), 'aria-label': t('back'), html: icon('back'), onclick: () => this.back() }),
-      h('div', { class: 'title-wrap' }, h('span', { class: 'nb-name' }, this.notebook.title), this.titleInput),
+      h('button', { class: 'icon-btn back-btn', title: t('back'), 'aria-label': t('back'), html: icon('back'), onclick: () => this.back() }),
+      h('label', { class: 'title-wrap' }, h('span', { class: 'nb-name' }, this.notebook.title), this.titleInput), // label: the whole block is the tap target
       this.status, this.pageNav);
     this.wet = h('canvas', { class: 'wet' });
     this.main = h('canvas', { class: 'main' });
@@ -94,13 +95,15 @@ export class Editor {
 
   renderToolbar() {
     const adv = this.settings.mode === 'advanced';
+    const KEY = { pen: 'P', highlighter: 'H', eraser: 'E', select: 'V', text: 'T', math: 'M', plot: 'G' };
     const toolBtn = (name) => h('button', {
-      class: 'tool' + (this.tool === name ? ' active' : ''), title: t(name), 'aria-label': t(name), 'aria-pressed': String(this.tool === name),
+      class: 'tool' + (this.tool === name ? ' active' : ''), title: t(name) + (KEY[name] ? ` (${KEY[name]})` : ''), 'aria-label': t(name), 'aria-pressed': String(this.tool === name),
+      'aria-keyshortcuts': KEY[name] || null,
       html: icon(name), onclick: () => this.setTool(name),
     });
     const tools = ['pen', 'highlighter', 'eraser', 'select', 'text'];
     if (adv) tools.push('math', 'plot', 'hand');
-    const group1 = h('div', { class: 'tb-group' }, tools.map(toolBtn),
+    const group1 = h('div', { class: 'tb-group', role: 'group', 'aria-label': t('tools') }, tools.map(toolBtn),
       adv ? h('button', { class: 'tool', title: t('image'), 'aria-label': t('image'), html: icon('image'), onclick: () => this.insertImage() }) : null,
       adv ? h('button', {
         class: 'tool toggle' + (this.settings.autoShapes ? ' active' : ''), title: t('shapes'), 'aria-label': t('shapes'), 'aria-pressed': String(!!this.settings.autoShapes),
@@ -111,7 +114,7 @@ export class Editor {
     const palette = isHl ? HL_COLORS : COLORS;
     const cur = this.currentColor();
     const colors = h('div', { class: 'tb-group colors' }, palette.map((c) => h('button', {
-      class: 'swatch' + (c === cur ? ' active' : ''), style: { '--c': c }, title: c, 'aria-label': t('color') + ' ' + c,
+      class: 'swatch' + (c === cur ? ' active' : ''), style: { '--c': c }, title: t('color') + ' ' + c, 'aria-label': t('color') + ' ' + c, 'aria-pressed': String(c === cur),
       onclick: () => this.setColor(c),
     })), adv ? h('label', { class: 'swatch custom', title: t('customColor') },
       h('input', { type: 'color', value: cur, 'aria-label': t('customColor'), oninput: (e) => this.setColor(e.target.value) })) : null);
@@ -119,18 +122,57 @@ export class Editor {
     const wt = WIDTHS[this.tool] || WIDTHS.pen;
     const curW = this.currentWidth();
     const widths = h('div', { class: 'tb-group widths' }, wt.map((w, i) => h('button', {
-      class: 'width-btn' + (Math.abs(w - curW) < 1e-6 ? ' active' : ''), title: t('width') + ' ' + (i + 1), 'aria-label': t('width') + ' ' + (i + 1),
+      class: 'width-btn' + (Math.abs(w - curW) < 1e-6 ? ' active' : ''), title: t('width') + ' ' + (i + 1), 'aria-label': t('width') + ' ' + (i + 1), 'aria-pressed': String(Math.abs(w - curW) < 1e-6),
       onclick: () => this.setWidth(w),
     }, h('span', { class: 'dot', style: { width: 4 + i * 5 + 'px', height: 4 + i * 5 + 'px' } }))));
 
-    const hist = h('div', { class: 'tb-group' },
-      this.undoBtn = h('button', { class: 'tool', title: t('undo') + ' (Ctrl+Z)', 'aria-label': t('undo'), html: icon('undo'), onclick: () => this.undo() }),
-      this.redoBtn = h('button', { class: 'tool', title: t('redo') + ' (Ctrl+Shift+Z)', 'aria-label': t('redo'), html: icon('redo'), onclick: () => this.redo() }));
+    this.undoBtn = h('button', { class: 'tool', title: t('undo') + ' (Ctrl+Z)', 'aria-label': t('undo'), 'aria-keyshortcuts': 'Control+Z', html: icon('undo'), onclick: () => this.undo() });
+    this.redoBtn = h('button', { class: 'tool', title: t('redo') + ' (Ctrl+Shift+Z)', 'aria-label': t('redo'), 'aria-keyshortcuts': 'Control+Shift+Z', html: icon('redo'), onclick: () => this.redo() });
     const more = h('button', { class: 'tool', title: t('more'), 'aria-label': t('more'), html: icon('more'), onclick: (e) => this.openMenu(e.currentTarget) });
-    const fit = h('button', { class: 'tool', title: t('fitPage'), 'aria-label': t('fitPage'), html: icon('fit'), onclick: () => { this.fit(true); } });
-    const modeBtn = h('button', { class: 'mode-btn', onclick: () => this.toggleMode() }, adv ? t('simple') : t('advanced'));
-    this.toolbar.replaceChildren(group1, colors, widths, hist, h('div', { class: 'tb-group' }, fit, more), modeBtn);
+    const fit = h('button', { class: 'tool fit-btn', title: t('fitPage') + ' (0)', 'aria-label': t('fitPage'), 'aria-keyshortcuts': '0', html: icon('fit'), onclick: () => { this.fit(true); } });
+    // A toggle with a constant label ("Advanced"), so its visible text is its accessible name and its state is aria-pressed.
+    const modeBtn = h('button', { class: 'mode-btn' + (adv ? ' active' : ''), type: 'button', 'aria-pressed': String(adv), title: t('mode') + ': ' + (adv ? t('advanced') : t('simple')),
+      onclick: () => this.toggleMode() }, h('span', { html: icon(adv ? 'check' : 'sparkle', 16) }), t('advanced'));
+    // Tools and style (colours, widths) are two strips that scroll with fade cues only when the screen is too narrow;
+    // undo/redo, fit, more and the mode switch stay pinned. layoutToolbar() picks one row, two rows, or the toolbar inside the top bar.
+    const prev = [...this.toolbar.querySelectorAll('.tb-scroll')].map((s) => s.scrollLeft);
+    const toolsStrip = h('div', { class: 'tb-scroll tb-tools' }, group1);
+    const styleStrip = h('div', { class: 'tb-scroll tb-style', role: 'group', 'aria-label': t('style') }, colors, widths);
+    const pin = h('div', { class: 'tb-pin' }, h('div', { class: 'tb-group' }, this.undoBtn, this.redoBtn, fit, more));
+    this.toolbar.replaceChildren(toolsStrip, styleStrip, pin, modeBtn);
+    this.stripFades?.disconnect();
+    this.stripFades = new ResizeObserver(() => { this.layoutToolbar(); [toolsStrip, styleStrip].forEach(fades); });
+    [toolsStrip, styleStrip].forEach((s, i) => {
+      s.scrollLeft = prev[i] || 0;
+      s.addEventListener('scroll', () => fades(s), { passive: true });
+      this.stripFades.observe(s);
+    });
+    this.stripFades.observe(this.root);
+    this.layoutToolbar();
+    [toolsStrip, styleStrip].forEach(fades);
+    const act = toolsStrip.querySelector('.tool.active');
+    if (act && (act.offsetLeft < toolsStrip.scrollLeft || act.offsetLeft + act.offsetWidth > toolsStrip.scrollLeft + toolsStrip.clientWidth)) toolsStrip.scrollLeft = Math.max(0, act.offsetLeft - 40);
     this.updateHistoryButtons();
+  }
+
+  // Measure the natural width of the toolbar and choose a layout that shows every control without scrolling when possible:
+  // "one-row" (top bar and toolbar share a row, wide screens), default (toolbar on its own row) or "stacked" (two toolbar rows).
+  layoutToolbar() {
+    const tb = this.toolbar, root = this.root;
+    if (!tb.isConnected) return;
+    const gap = 8;
+    const natural = (el) => (el.classList.contains('tb-scroll')
+      ? [...el.children].reduce((s, c) => s + c.offsetWidth, 0) + gap * Math.max(0, el.children.length - 1)
+      : el.offsetWidth);
+    const parts = [...tb.children].filter((c) => getComputedStyle(c).display !== 'none');
+    const need = parts.reduce((s, c) => s + natural(c), 0) + gap * (parts.length - 1);
+    const W = root.clientWidth;
+    const head = root.querySelector('.editor-top');
+    // The save status is counted as its dot only (its label is hidden in one-row), so the choice cannot flip-flop.
+    const others = head ? [...head.children].filter((c) => !c.matches('.title-wrap, .save-status')).reduce((s, c) => s + c.offsetWidth + gap, 0) + 24 : 0;
+    const one = W >= 1000 && need + others + 140 + 32 <= W; // 140: smallest useful title column
+    root.classList.toggle('one-row', one);
+    tb.classList.toggle('stacked', !one && need + 16 > W);
   }
 
   toggleMode() {
@@ -186,20 +228,24 @@ export class Editor {
 
   openMenu(anchor) {
     const p = this.page;
-    const items = [{ header: t('template') }];
+    const items = [{ label: t('fitPage'), hint: '0', onClick: () => this.fit(true) }, { sep: true }, { header: t('template') }];
     for (const tp of TEMPLATES) items.push({ label: t(tp), checked: p.template === tp, onClick: () => { p.template = tp; this.markDirty(); this.requestRender(); } });
     if (p.size !== 'custom') {
       items.push({ sep: true }, { header: t('size') });
-      for (const sz of Object.keys(PAGE_SIZES)) items.push({ label: sz === 'infinite' ? t('infinite') : sz, checked: p.size === sz, onClick: () => { p.size = sz; this.markDirty(); this.fit(); } });
+      for (const sz of Object.keys(PAGE_SIZES)) items.push({ label: t(sz), checked: p.size === sz, onClick: () => { p.size = sz; this.markDirty(); this.fit(); } });
     }
     items.push({ sep: true }, { header: t('export') },
       { label: t('exportPng'), onClick: async () => download(await pageToPngBlob(p), safeName(p.title || this.notebook.title) + '.png') },
       { label: t('exportSvg'), onClick: async () => download(new Blob([await pageToSvg(p)], { type: 'image/svg+xml' }), safeName(p.title || this.notebook.title) + '.svg') },
       { label: t('print'), onClick: () => printPages([p]) },
       { sep: true },
-      { label: t('fingerDraw'), checked: !!this.settings.fingerDraw, onClick: () => { this.settings.fingerDraw = !this.settings.fingerDraw; this.saveSettings(); } },
-      { label: t('clear'), onClick: async () => { if (await confirmBox(t('confirmClear'))) this.apply(opRemove(p, p.items.map((i) => i.id))); } },
-      { label: t('help'), onClick: () => modal(t('help'), h('p', {}, t('helpText'))) });
+      { label: t('fingerDraw'), checked: !!this.settings.fingerDraw, toggle: true, onClick: () => { this.settings.fingerDraw = !this.settings.fingerDraw; this.saveSettings(); } },
+      { label: t('clear'), danger: true, onClick: async () => { if (await confirmBox(t('confirmClear'))) this.apply(opRemove(p, p.items.map((i) => i.id))); } },
+      { sep: true }, { header: t('mode') },
+      { label: t('simple'), checked: this.settings.mode !== 'advanced', onClick: () => { if (this.settings.mode === 'advanced') this.toggleMode(); } },
+      { label: t('advanced'), checked: this.settings.mode === 'advanced', onClick: () => { if (this.settings.mode !== 'advanced') this.toggleMode(); } },
+      { sep: true },
+      { label: t('shortcuts'), hint: '?', onClick: showHelp });
     menu(anchor, items);
   }
 
@@ -336,10 +382,16 @@ export class Editor {
   undo() { this.commitInline(); if (this.history.undo()) { this.clearSelection(); this.markDirty(); } this.updateHistoryButtons(); this.requestRender(); }
   redo() { this.commitInline(); if (this.history.redo()) { this.clearSelection(); this.markDirty(); } this.updateHistoryButtons(); this.requestRender(); }
 
+  setStatus(state) {
+    this.status.dataset.s = state;
+    this.status.querySelector('.lbl').textContent = t(state === 'error' ? 'saveError' : state);
+    this.status.title = this.status.querySelector('.lbl').textContent;
+  }
+
   markDirty() {
     this.dirty = true;
     this.page.updated = Date.now();
-    this.status.textContent = t('saving');
+    this.setStatus('saving');
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => this.flush(), 400);
   }
@@ -350,10 +402,10 @@ export class Editor {
     this.dirty = false;
     try {
       await this.saveFn(this.page);
-      this.status.textContent = t('saved');
+      this.setStatus('saved');
     } catch (e) {
       console.error(e);
-      this.status.textContent = '⚠';
+      this.setStatus('error');
       this.dirty = true;
     }
   }
@@ -616,7 +668,7 @@ export class Editor {
 
   onKey(e) {
     const tag = e.target?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || document.querySelector('.modal-back')) return;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable || document.querySelector('.modal-back, .menu')) return;
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? this.redo() : this.undo(); return; }
     if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); this.redo(); return; }
@@ -624,7 +676,8 @@ export class Editor {
     if (mod) return;
     if ((e.key === 'Delete' || e.key === 'Backspace') && this.sel.size) { e.preventDefault(); this.apply(opRemove(this.page, [...this.sel])); return; }
     if (e.key === 'Escape') { this.clearSelection(); return; }
-    if (e.code === 'Space') { this.spaceDown = true; e.preventDefault(); return; }
+    // Space pans only from the canvas, so it still activates a focused toolbar button.
+    if (e.code === 'Space') { if (e.target.closest?.('button, a, [role="menuitem"]')) return; this.spaceDown = true; e.preventDefault(); return; }
     const keys = { p: 'pen', h: 'highlighter', e: 'eraser', v: 'select', s: 'select', t: 'text' };
     if (this.settings.mode === 'advanced') Object.assign(keys, { m: 'math', g: 'plot' });
     if (keys[e.key]) { this.setTool(keys[e.key]); return; }
@@ -787,10 +840,12 @@ export class Editor {
     };
     ta.addEventListener('input', place);
     ta.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); this.commitInline(); } e.stopPropagation(); });
-    ta.addEventListener('blur', () => setTimeout(() => { if (this.inline?.el === ta) this.commitInline(); }, 0));
+    ta.addEventListener('blur', () => setTimeout(() => { if (this.inline?.el === ta && document.activeElement !== ta) this.commitInline(); }, 0));
     this.overlay.appendChild(ta);
     place();
+    // Focus after the pointer's compatibility mousedown, which would otherwise move focus back to the stage and commit at once.
     ta.focus();
+    setTimeout(() => { if (this.inline?.el === ta && document.activeElement !== ta) ta.focus({ preventScroll: true }); }, 0);
     this.inline = {
       el: ta,
       commit: () => {
@@ -878,6 +933,13 @@ export class Editor {
     this.sel = new Set([item.id]);
     this.requestRender();
   }
+}
+
+// Fade cues on a scrolling toolbar strip, only on the side(s) with hidden content.
+function fades(strip) {
+  const max = strip.scrollWidth - strip.clientWidth;
+  strip.classList.toggle('fade-l', strip.scrollLeft > 4);
+  strip.classList.toggle('fade-r', strip.scrollLeft < max - 4);
 }
 
 function normRect(a, b) {

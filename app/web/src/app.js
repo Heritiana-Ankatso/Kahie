@@ -2,7 +2,7 @@
 
 import * as store from './store.js';
 import { t, setLang, getLang, LANGS } from './i18n.js';
-import { h, modal, promptText, confirmBox, toast, menu, pickFile, timeAgo } from './ui.js';
+import { h, modal, promptText, confirmBox, toast, menu, pickFile, shortDate, showHelp, applyTheme, THEMES } from './ui.js';
 import { icon } from './icons.js';
 import { newNotebook, newPage, uid, normaliseImport, TEMPLATES, PAGE_SIZES } from './model.js';
 import { search } from './search.js';
@@ -20,7 +20,7 @@ let settings = loadSettings();
 function loadSettings() {
   let s = {};
   try { s = JSON.parse(localStorage.getItem('kahie.settings') || '{}'); } catch {}
-  return { mode: 'simple', fingerDraw: true, penSeen: false, autoShapes: false, tool: 'pen', ...s };
+  return { mode: 'simple', theme: 'auto', fingerDraw: true, penSeen: false, autoShapes: false, tool: 'pen', ...s };
 }
 function saveSettings() {
   try { localStorage.setItem('kahie.settings', JSON.stringify(settings)); } catch {}
@@ -48,6 +48,18 @@ async function route() {
 const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
 
 // ---------- library ----------
+function emptyArt() {
+  return `<svg class="art" viewBox="0 0 200 140" fill="none" aria-hidden="true">
+    <ellipse cx="100" cy="128" rx="78" ry="7" fill="currentColor" opacity=".08"/>
+    <rect x="34" y="40" width="34" height="84" rx="3" fill="#3b6fd8"/><rect x="34" y="40" width="6" height="84" rx="2" fill="#000" opacity=".18"/>
+    <rect x="72" y="26" width="32" height="98" rx="3" fill="#d1495b"/><rect x="72" y="26" width="6" height="98" rx="2" fill="#000" opacity=".18"/>
+    <rect x="108" y="48" width="30" height="76" rx="3" fill="#2a9d8f"/><rect x="108" y="48" width="6" height="76" rx="2" fill="#000" opacity=".18"/>
+    <rect x="42" y="56" width="20" height="10" rx="1.5" fill="#fffbf2" opacity=".92"/><rect x="80" y="44" width="18" height="10" rx="1.5" fill="#fffbf2" opacity=".92"/>
+    <rect x="115" y="62" width="16" height="10" rx="1.5" fill="#fffbf2" opacity=".92"/>
+    <g transform="rotate(32 160 88)"><rect x="152" y="40" width="14" height="78" rx="3" fill="#e09f3e"/><path d="M152 118h14l-7 16z" fill="#f3dcb4"/><path d="M156 128h6l-3 6z" fill="#2b2620"/><rect x="152" y="40" width="14" height="10" rx="3" fill="#c0392b"/></g>
+  </svg>`;
+}
+
 async function showLibrary(my) {
   app.className = 'view-library';
   const notebooks = await store.listNotebooks();
@@ -55,14 +67,24 @@ async function showLibrary(my) {
   const counts = new Map();
   pages.forEach((p) => counts.set(p.notebookId, (counts.get(p.notebookId) || 0) + 1));
 
-  const results = h('div', { class: 'results' });
+  const results = h('div', { class: 'results', 'aria-live': 'polite' });
   const grid = h('div', { class: 'nb-grid' });
-  const q = h('input', { class: 'search', type: 'search', placeholder: t('search'), 'aria-label': t('search') });
+  const q = h('input', { class: 'search', type: 'search', placeholder: t('search'), 'aria-label': t('search'), 'aria-keyshortcuts': '/', enterkeyhint: 'search', autocomplete: 'off' });
+  const clear = h('button', { class: 'icon-btn search-clear', type: 'button', title: t('clearSearch'), 'aria-label': t('clearSearch'), html: icon('close', 16), hidden: true,
+    onclick: () => { q.value = ''; q.dispatchEvent(new Event('input')); q.focus(); } });
+  const wrap = h('label', { class: 'search-wrap' }, h('span', { html: icon('search', 18), 'aria-hidden': 'true' }), q, clear, h('kbd', { class: 'search-hint', 'aria-hidden': 'true' }, '/'));
+  const empty = notebooks.length === 0;
   q.addEventListener('input', () => {
-    const res = search(notebooks, pages, q.value);
-    grid.hidden = !!q.value.trim();
-    results.replaceChildren(...(q.value.trim() ? (res.length ? res.map(resultRow) : [h('p', { class: 'muted' }, t('noResults'))]) : []));
+    const term = q.value.trim();
+    wrap.classList.toggle('has-value', !!q.value);
+    clear.hidden = !q.value;
+    const res = term ? search(notebooks, pages, q.value) : [];
+    grid.hidden = !!term || empty; emptyBox.hidden = !!term || !empty;
+    results.replaceChildren(...(term ? (res.length ? res.map(resultRow)
+      : [h('div', { class: 'empty' }, h('span', { html: icon('search', 40), class: 'muted' }), h('h2', {}, t('noResultsFor', term)), h('p', {}, t('noResultsHint')),
+        h('button', { class: 'btn', onclick: () => clear.click() }, t('clearSearch')))]) : []));
   });
+  q.addEventListener('keydown', (e) => { if (e.key === 'Escape' && q.value) { e.stopPropagation(); clear.click(); } });
 
   const resultRow = (r) => h('button', { class: 'result', onclick: () => go(r.kind === 'page' ? `#/page/${r.page.id}` : `#/nb/${r.notebook.id}`) },
     h('span', { class: 'result-dot', style: { background: r.notebook.color } }),
@@ -71,40 +93,50 @@ async function showLibrary(my) {
       r.text && r.kind === 'page' ? h('span', { class: 'snippet' }, r.text) : null));
 
   for (const nb of notebooks) {
-    const card = h('div', { class: 'nb-card' },
-      h('button', { class: 'nb-cover', style: { '--c': nb.color }, onclick: () => go(`#/nb/${nb.id}`), 'aria-label': t('open') + ' ' + nb.title },
-        h('span', { class: 'nb-cover-title' }, nb.title)),
+    const n = counts.get(nb.id) || 0;
+    const label = `${n} ${t(n === 1 ? 'pageOne' : 'pages')}`;
+    grid.appendChild(h('div', { class: 'nb-card' },
+      h('button', { class: 'nb-cover', style: { '--c': nb.color }, onclick: () => go(`#/nb/${nb.id}`), 'aria-label': `${t('open')} ${nb.title}, ${label}` },
+        h('span', { class: 'nb-cover-title' }, nb.title),
+        h('span', { class: 'nb-badge', title: label, 'aria-hidden': 'true' }, h('span', { html: icon('file', 12) }), String(n))),
       h('div', { class: 'nb-meta' },
-        h('div', {}, h('div', { class: 'nb-title' }, nb.title), h('div', { class: 'muted small' }, `${counts.get(nb.id) || 0} ${t((counts.get(nb.id) || 0) === 1 ? 'pageOne' : 'pages')} · ${timeAgo(nb.updated)}`)),
-        h('button', { class: 'icon-btn', 'aria-label': t('more'), title: t('more'), html: icon('more'), onclick: (e) => notebookMenu(e.currentTarget, nb) })));
-    grid.appendChild(card);
+        h('div', {}, h('div', { class: 'nb-title', title: nb.title }, nb.title), h('div', { class: 'muted small nb-date' }, shortDate(nb.updated))),
+        h('button', { class: 'icon-btn', 'aria-label': `${t('more')}: ${nb.title}`, title: t('more'), html: icon('more'), onclick: (e) => notebookMenu(e.currentTarget, nb) }))));
   }
   grid.appendChild(h('button', { class: 'nb-card new', onclick: createNotebook },
-    h('span', { class: 'nb-cover add', html: icon('plus', 34) }), h('div', { class: 'nb-title' }, t('newNotebook'))));
+    h('span', { class: 'nb-cover add' }, h('span', { class: 'add-icon', html: icon('plus', 28) })),
+    h('div', { class: 'nb-title' }, t('newNotebook'))));
+  grid.hidden = empty;
+
+  const emptyBox = h('div', { class: 'empty', hidden: !empty },
+    h('span', { html: emptyArt() }), h('h2', {}, t('emptyTitle')), h('p', {}, t('emptyText')),
+    h('button', { class: 'btn primary', onclick: createNotebook, html: icon('plus', 18) + `<span style="display:inline">${t('newNotebook')}</span>` }));
 
   const top = h('header', { class: 'lib-top' },
     h('div', { class: 'brand' }, h('img', { src: 'icons/icon.svg', alt: '', width: 32, height: 32 }), h('span', {}, 'Kahie')),
-    h('div', { class: 'search-wrap', html: icon('search', 18) }, q),
+    wrap,
     h('div', { class: 'lib-actions' },
-      h('button', { class: 'btn primary', onclick: createNotebook, html: icon('plus', 18) + `<span>${t('newNotebook')}</span>` }),
-      h('button', { class: 'icon-btn', title: t('more'), 'aria-label': t('more'), html: icon('more'), onclick: (e) => libraryMenu(e.currentTarget, notebooks, pages) })));
+      h('button', { class: 'btn primary', onclick: createNotebook, html: icon('plus', 18) + `<span>${t('newNotebook')}</span>`, title: t('newNotebook'), 'aria-label': t('newNotebook') }),
+      h('button', { class: 'icon-btn', title: t('settings'), 'aria-label': t('settings'), html: icon('settings'), onclick: (e) => libraryMenu(e.currentTarget, notebooks, pages) })));
   if (my !== routeSeq) return;
-  const warn = store.persistent() ? null : h('p', { class: 'warn' }, t('notSaved'));
-  app.append(top, h('main', { class: 'lib-main' }, warn, results, grid));
-  q.focus({ preventScroll: true });
+  const warn = store.persistent() ? null : h('p', { class: 'warn', role: 'alert' }, h('span', { html: icon('warning', 18) }), t('notSaved'));
+  app.append(top, h('main', { class: 'lib-main' }, warn, results, emptyBox, grid));
 }
 
 function libraryMenu(anchor, notebooks, pages) {
+  const themeLabel = { auto: t('themeAuto'), light: t('themeLight'), dark: t('themeDark') };
   menu(anchor, [
     { label: t('import'), onClick: importFile },
     { label: t('backup'), onClick: () => download(notebookFile(notebooks, pages), `kahie-backup-${new Date().toISOString().slice(0, 10)}.kahie`) },
+    { sep: true }, { header: t('theme') },
+    ...THEMES.map((k) => ({ label: themeLabel[k], checked: settings.theme === k, onClick: () => { settings.theme = k; saveSettings(); applyTheme(k); } })),
     { sep: true }, { header: t('mode') },
     { label: t('simple'), checked: settings.mode !== 'advanced', onClick: () => { settings.mode = 'simple'; saveSettings(); } },
     { label: t('advanced'), checked: settings.mode === 'advanced', onClick: () => { settings.mode = 'advanced'; saveSettings(); } },
     { sep: true }, { header: t('language') },
     ...Object.entries(LANGS).map(([k, v]) => ({ label: v, checked: getLang() === k, onClick: () => { setLang(k); route(); } })),
     ...(deferredInstall ? [{ sep: true }, { label: t('install'), onClick: () => deferredInstall.prompt() }] : []),
-    { sep: true }, { label: t('help'), onClick: () => modal(t('help'), h('p', {}, t('helpText'))) },
+    { sep: true }, { label: t('shortcuts'), hint: '?', onClick: showHelp },
   ]);
 }
 
@@ -117,25 +149,19 @@ async function createNotebook() {
   go(`#/page/${page.id}`);
 }
 
-function notebookMenu(anchor, nb) {
+// From the page grid (`pages` given) the first item imports a PDF (the header button is hidden on phones); from the library it opens.
+function notebookMenu(anchor, nb, pages = null) {
   menu(anchor, [
-    { label: t('open'), onClick: () => go(`#/nb/${nb.id}`) },
+    pages ? { label: t('importPdf'), onClick: () => importPdf(nb, pages) } : { label: t('open'), onClick: () => go(`#/nb/${nb.id}`) },
     { label: t('rename'), onClick: async () => { const v = await promptText(t('rename'), nb.title); if (v) { nb.title = v; nb.updated = Date.now(); await store.putNotebook(nb); route(); } } },
     { header: t('color') },
-    ...COVERS.map((c) => ({ label: '●', checked: nb.color === c, onClick: async () => { nb.color = c; await store.putNotebook(nb); route(); } })),
+    { label: t('color'), swatches: COVERS, current: nb.color, onPick: async (c) => { nb.color = c; await store.putNotebook(nb); route(); } },
     { sep: true },
     { label: t('exportNotebook'), onClick: async () => download(notebookFile([nb], await store.listPages(nb.id)), safeName(nb.title) + '.kahie') },
     { label: t('printNotebook'), onClick: async () => printPages(await store.listPages(nb.id)) },
     { sep: true },
-    { label: t('delete'), onClick: async () => { if (await confirmBox(t('confirmDeleteNotebook', nb.title))) { await store.deleteNotebook(nb.id); route(); } } },
+    { label: t('delete'), danger: true, onClick: async () => { if (await confirmBox(t('confirmDeleteNotebook', nb.title))) { await store.deleteNotebook(nb.id); route(); } } },
   ]);
-  // Colour items show their colour.
-  document.querySelectorAll('.menu .menu-item').forEach((b) => {
-    if (b.textContent.endsWith('●')) {
-      const i = [...document.querySelectorAll('.menu .menu-item')].filter((x) => x.textContent.endsWith('●')).indexOf(b);
-      b.style.color = COVERS[i];
-    }
-  });
 }
 
 async function importFile() {
@@ -164,26 +190,35 @@ async function showNotebook(id, my) {
   pages.forEach((p, i) => {
     const c = h('canvas', { class: 'thumb' });
     thumbs.push([c, p]);
+    const name = p.title || t('untitled');
     grid.appendChild(h('div', { class: 'page-card' },
-      h('button', { class: 'thumb-btn', onclick: () => go(`#/page/${p.id}`), 'aria-label': `${t('page')} ${i + 1}` }, c),
+      h('button', { class: 'thumb-btn', onclick: () => go(`#/page/${p.id}`), 'aria-label': `${t('page')} ${i + 1}: ${name}` }, c),
       h('div', { class: 'page-meta' },
-        h('span', { class: 'small' }, `${i + 1}. ${p.title || ''}`),
-        h('button', { class: 'icon-btn', 'aria-label': t('more'), title: t('more'), html: icon('more', 18), onclick: (e) => pageMenu(e.currentTarget, nb, pages, i) }))));
+        h('span', { class: 'page-num', 'aria-hidden': 'true' }, String(i + 1)),
+        h('span', { class: 'page-name' + (p.title ? '' : ' muted'), title: name, 'aria-hidden': 'true' }, name),
+        h('button', { class: 'icon-btn', 'aria-label': `${t('more')}: ${t('page')} ${i + 1}`, title: t('more'), html: icon('more', 18), onclick: (e) => pageMenu(e.currentTarget, nb, pages, i) }))));
   });
-  grid.appendChild(h('button', { class: 'page-card new', onclick: () => newPageDialog(nb, pages) }, h('span', { html: icon('plus', 34) }), h('span', {}, t('newPage'))));
+  grid.appendChild(h('button', { class: 'page-card new', onclick: () => newPageDialog(nb, pages) },
+    h('span', { class: 'add-icon', html: icon('plus', 28) }), h('span', {}, t('newPage'))));
 
-  const title = h('h1', { class: 'nb-heading', tabindex: '0', title: t('rename'), onclick: async () => {
-    const v = await promptText(t('rename'), nb.title);
+  const rename = async () => {
+    const v = await promptText(t('renameNotebook'), nb.title);
     if (v) { nb.title = v; nb.updated = Date.now(); await store.putNotebook(nb); route(); }
-  } }, nb.title);
+  };
+  const count = `${pages.length} ${t(pages.length === 1 ? 'pageOne' : 'pages')}`;
   app.append(
-    h('header', { class: 'lib-top' },
+    h('header', { class: 'lib-top nb-top' },
       h('button', { class: 'icon-btn', title: t('library'), 'aria-label': t('library'), html: icon('back'), onclick: () => go('') }),
-      h('span', { class: 'nb-swatch', style: { background: nb.color } }), title,
+      h('div', { class: 'nb-head' },
+        h('span', { class: 'nb-swatch', style: { background: nb.color }, 'aria-hidden': 'true' }),
+        h('div', { class: 'nb-head-text' },
+          h('h1', { class: 'nb-heading' }, h('button', { class: 'nb-heading-btn', type: 'button', title: t('renameNotebook'), onclick: rename },
+            h('span', { class: 'nb-heading-text' }, nb.title), h('span', { class: 'nb-heading-edit', 'aria-hidden': 'true', html: icon('edit', 16) }))),
+          h('span', { class: 'muted small' }, count))),
       h('div', { class: 'lib-actions' },
-        h('button', { class: 'btn', onclick: () => importPdf(nb, pages), html: icon('upload', 18) + `<span>PDF</span>`, title: t('importPdf') }),
-        h('button', { class: 'btn primary', onclick: () => newPageDialog(nb, pages), html: icon('plus', 18) + `<span>${t('newPage')}</span>` }),
-        h('button', { class: 'icon-btn', title: t('more'), 'aria-label': t('more'), html: icon('more'), onclick: (e) => notebookMenu(e.currentTarget, nb) }))),
+        h('button', { class: 'btn pdf-btn', onclick: () => importPdf(nb, pages), html: icon('upload', 18) + '<span>PDF</span>', title: t('importPdf'), 'aria-label': t('importPdf') }),
+        h('button', { class: 'btn primary', onclick: () => newPageDialog(nb, pages), html: icon('plus', 18) + `<span>${t('newPage')}</span>`, title: t('newPage'), 'aria-label': t('newPage') }),
+        h('button', { class: 'icon-btn', title: t('more'), 'aria-label': `${t('more')}: ${nb.title}`, html: icon('more'), onclick: (e) => notebookMenu(e.currentTarget, nb, pages) }))),
     h('main', { class: 'lib-main' }, grid));
   const draw = () => thumbs.forEach(([c, p]) => drawThumb(c, p));
   draw();
@@ -224,17 +259,26 @@ function pageMenu(anchor, nb, pages, i) {
     { label: t('moveUp'), onClick: () => reorder(i - 1) },
     { label: t('moveDown'), onClick: () => reorder(i + 1) },
     { sep: true },
-    { label: t('delete'), onClick: async () => { if (await confirmBox(t('confirmDeletePage'))) { await store.deletePage(p.id); route(); } } },
+    { label: t('delete'), danger: true, onClick: async () => { if (await confirmBox(t('confirmDeletePage'))) { await store.deletePage(p.id); route(); } } },
   ]);
 }
 
 async function newPageDialog(nb, pages, after = null) {
   let template = settings.lastTemplate || 'lined', size = settings.lastSize || 'A4';
-  const opts = (list, cur, label, set) => h('div', { class: 'choice-row', role: 'radiogroup', 'aria-label': label },
+  // ARIA radio group: one tab stop, arrow keys move and select.
+  const opts = (list, cur, label, set) => h('div', { class: 'choice-row', role: 'radiogroup', 'aria-label': label,
+    onkeydown: (e) => {
+      const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!d) return;
+      e.preventDefault();
+      const bs = [...e.currentTarget.querySelectorAll('.choice')];
+      const n = bs[(bs.indexOf(document.activeElement) + d + bs.length) % bs.length];
+      n.focus(); n.click();
+    } },
     list.map((v) => h('button', {
-      class: 'choice' + (v === cur ? ' active' : ''), role: 'radio', 'aria-checked': String(v === cur),
-      onclick: (e) => { set(v); e.currentTarget.parentNode.querySelectorAll('.choice').forEach((b) => { b.classList.toggle('active', b === e.currentTarget); b.setAttribute('aria-checked', String(b === e.currentTarget)); }); },
-    }, v === 'infinite' ? t('infinite') : TEMPLATES.includes(v) ? t(v) : v)));
+      class: 'choice' + (v === cur ? ' active' : ''), type: 'button', role: 'radio', 'aria-checked': String(v === cur), tabindex: v === cur ? '0' : '-1',
+      onclick: (e) => { set(v); e.currentTarget.parentNode.querySelectorAll('.choice').forEach((b) => { const on = b === e.currentTarget; b.classList.toggle('active', on); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }); },
+    }, t(v))));
   const ok = await modal(t('newPage'), h('div', {},
     h('h3', {}, t('template')), opts(TEMPLATES, template, t('template'), (v) => (template = v)),
     h('h3', {}, t('size')), opts(Object.keys(PAGE_SIZES), size, t('size'), (v) => (size = v))),
@@ -333,14 +377,41 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:' && !/[?&]nosw/
   navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));
 }
 
+// ---------- global keys, first-run hint ----------
+function typing(e) {
+  const el = e.target;
+  return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || el?.isContentEditable;
+}
+document.addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || typing(e) || document.querySelector('.modal-back, .menu')) return;
+  if (e.key === '/' && app.classList.contains('view-library')) { e.preventDefault(); app.querySelector('.search')?.focus(); }
+  else if (e.key === '?') { e.preventDefault(); showHelp(); }
+});
+
+// A dismissible card instead of a toast, so it never hides the page for long.
+function showHint() {
+  if (settings.hintSeen) return;
+  const done = () => { card.remove(); settings.hintSeen = true; saveSettings(); };
+  const card = h('div', { class: 'hint-card', role: 'region', 'aria-label': t('welcome') },
+    h('span', { class: 'hint-icon', html: icon('sparkle', 22) }),
+    h('div', { style: { flex: 1 } }, h('strong', {}, t('welcome')), h('p', {}, t('welcomeText'))),
+    h('button', { class: 'icon-btn', title: t('dismiss'), 'aria-label': t('dismiss'), html: icon('close', 18), onclick: done }));
+  document.body.appendChild(card);
+  // It is about the page editor: leaving the page (or 20 s) dismisses it, so it never sits over the library.
+  const leave = () => { if (!location.hash.startsWith('#/page/')) { window.removeEventListener('hashchange', leave); if (card.isConnected) done(); } };
+  window.addEventListener('hashchange', leave);
+  setTimeout(() => card.isConnected && done(), 20000);
+}
+
 // ---------- boot ----------
 (async function boot() {
   setLang(getLang());
+  applyTheme(settings.theme);
   await store.open();
   window.addEventListener('hashchange', route);
   const fresh = await firstRun();
   if (!fresh) await route();
-  if (fresh) toast(t('welcomeText'), 6000);
+  if (fresh) showHint();
   setTimeout(preloadMath, 1500);
 })();
 
