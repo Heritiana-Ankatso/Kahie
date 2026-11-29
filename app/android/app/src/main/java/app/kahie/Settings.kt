@@ -14,7 +14,8 @@ import android.widget.Toast
 
 /**
  * *More → Settings*: Simple/Advanced mode (P1-41), toolbar position and left-handed mode
- * (P1-38), theme (P1-39), tips (P1-40) and opt-in crash reports with log export (P1-45).
+ * (P1-38), theme (P1-39), tips (P1-40), opt-in crash reports with log export (P1-45) and the
+ * opt-in check for new versions ([Updates]).
  */
 object Settings {
     const val PREF_THEME = "theme" // "" (system), "light", "dark"
@@ -105,6 +106,15 @@ object Settings {
         })
         box.addView(logs)
 
+        box.addView(heading(R.string.updates))
+        val updates = CheckBox(a).apply { text = a.getString(R.string.settings_update_auto); isChecked = Updates.auto(prefs) }
+        box.addView(updates)
+        box.addView(TextView(a).apply { text = a.getString(R.string.updates_explain) })
+        box.addView(Button(a).apply {
+            text = a.getString(R.string.update_check_now)
+            setOnClickListener { Updates.check(a, prefs, manual = true) }
+        })
+
         AlertDialog.Builder(a)
             .setTitle(R.string.settings)
             .setView(ScrollView(a).apply { addView(box) })
@@ -117,6 +127,7 @@ object Settings {
                     .putBoolean(Toolbar.PREF_LEFT_HANDED, left.isChecked)
                     .putString(PREF_THEME, themes[theme.index().coerceIn(0, 2)])
                     .putBoolean(CrashReports.PREF_ENABLED, crash.isChecked)
+                    .putBoolean(Updates.PREF_AUTO, updates.isChecked)
                     .commit()
                 if (!crash.isChecked) CrashReports.clear(a) // turning reports off deletes them
                 val layoutKeys = listOf(Toolbar.PREF_MODE, Toolbar.PREF_POSITION, Toolbar.PREF_LEFT_HANDED, PREF_THEME)

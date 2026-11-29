@@ -335,4 +335,16 @@
 2. Kajio ny 1/2 + 1/3.
 3. Iza no lehibe kokoa: 3/4 sa 5/7? Hazavao.
 4. Manaova sary mahitsizoro ary lokoy ny 2/5-ny.</string>
+    <string name="updates">Fanavaozana</string>
+    <string name="settings_update_auto">Jereo isan\'andro raha misy dikan-teny vaovao</string>
+    <string name="updates_explain">Tsy mandeha raha tsy alefanao. Manontany an\'i GitHub, izay namoahana an\'i Kahie, izay dikan-teny farany izy. Tsy mandefa na inona na inona momba anao na ny naotinao. Tsy mametraka na inona na inona irery i Kahie: ianao no maka ny dikan-teny vaovao ary i Android no manavao ny app, ka tsy very ny naotinao.</string>
+    <string name="update_check_now">Jereo izao</string>
+    <string name="update_checking">Mitady dikan-teny vaovao…</string>
+    <string name="update_none">Efa manana ny dikan-teny farany ianao.</string>
+    <string name="update_failed">Tsy afaka nijery raha misy dikan-teny vaovao. Mifandray amin\'ny Internet ve ianao?</string>
+    <string name="update_available_title">Misy Kahie %1$s</string>
+    <string name="update_available_message">Vonona ny dikan-teny vaovao kokoa (%1$s). Alaivo amin\'ny pejin\'ny famoahana izy ary sokafy ilay rakitra: i Android no mametraka azy ho fanavaozana ary tsy very ny naotinao.</string>
+    <string name="update_download">Alaina</string>
+    <string name="update_skip">Avelao ity dikan-teny ity</string>
+    <string name="update_later">Rehefa avy eo</string>
 </resources>
