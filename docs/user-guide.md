@@ -1,6 +1,6 @@
 # Kahie for Android — quick guide
 
-Kahie is a notebook for stylus, finger and keyboard. Everything is saved on the tablet as you write; nothing leaves it unless you turn on sync with your own server.
+Kahie is a notebook for stylus, finger and keyboard. Everything is saved on the tablet as you write; nothing you write leaves it unless you turn on sync with your own server.
 
 ## First steps
 
@@ -21,8 +21,26 @@ Kahie opens on a blank page with the pen selected: just write. Nothing to sign u
 | Left-handed | The side toolbar goes to the right, and the top toolbar's order is mirrored, so the tools sit under your free hand |
 | Theme | Like the system, light, or dark. In dark mode the toolbars and the desk turn dark; the paper stays white so ink keeps its colours |
 | Crash reports | Off unless you turn it on. When on, Kahie keeps a log of crashes **on the tablet** with technical data only (app and Android versions, device model, where in the code it failed: never your notes). *Copy log* / *Share log* to send it to whoever helps you; *Delete* (or turning the option off) removes it |
+| Updates | Off unless you turn it on: *Check for a new version once a day*. *Check now* looks at once, whether the option is on or off (see *Updates* below) |
 
 Kahie follows the system font size and works with TalkBack: every button is announced by name, colours by their name, and the page number when it changes.
+
+## Updates
+
+Kahie does not look for new versions unless you ask it to, in *More → Settings → Updates*:
+
+- **Check now** looks at once and tells you the result: a new version, *You have the latest version*, or that the check failed (for example without a connection).
+- **Check for a new version once a day** (tick it, then confirm the settings with *OK*) makes Kahie look when it starts, at most once a day. Without a connection it says nothing.
+
+When there is a newer version, Kahie offers:
+
+| Button | What happens |
+|---|---|
+| Download | Opens the release page in your browser. Download the `.apk` file there and open it; the first time, Android may ask you to allow installing apps from your browser or file manager. It installs over the current version and your notes stay |
+| Skip this version | The daily check no longer mentions this version (a later one is offered again; *Check now* still shows it) |
+| Later | Closes the message; the daily check offers it again the next day |
+
+Kahie never downloads or installs anything by itself. Test builds older than the first one signed with the Kahie release key (`0.1.0-alpha.3`) must be uninstalled once before installing a newer one: export your notebooks as `.kahie` files first.
 
 ## Writing
 
@@ -86,4 +104,7 @@ Kahie follows the system font size and works with TalkBack: every button is anno
 
 ## Privacy
 
-No account, no analytics. The network is used only for sync, and only with the server you configure.
+No account, no analytics. The network is used only for things you turn on or ask for:
+
+- **Sync**, only with the server you configure.
+- **The check for new versions** (*Check now*, or once a day if you turn it on): Kahie asks GitHub, where it is published, for the list of releases and downloads a small file describing the newest one. Nothing about you or your notes is sent; as with any web request, GitHub sees your IP address.

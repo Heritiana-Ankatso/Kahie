@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Only used when the user turns on sync with their own relay (decision D9). -->
+    <!-- Used for sync with the user's own relay (decision D9) and for the opt-in new-version
+         check (Updates.kt, decision D8): both only when the user asks. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:allowBackup="true"

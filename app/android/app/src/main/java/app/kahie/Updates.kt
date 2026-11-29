@@ -30,7 +30,7 @@ object Updates {
     private const val PREF_LAST = "updateCheckedAt"
     private const val PREF_SKIPPED = "updateSkipped"
     private const val DAY_MS = 24L * 60 * 60 * 1000
-    private const val RELEASES = "https://api.github.com/repos/Heritiana-Ankatso/Kahie/releases?per_page=15"
+    private const val RELEASES = "https://api.github.com/repos/Heritiana-Ankatso/Kahie/releases?per_page=100"
 
     /** What the newest Android release offers. */
     data class Release(val versionCode: Long, val versionName: String, val tag: String, val page: String)
