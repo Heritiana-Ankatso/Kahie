@@ -1,7 +1,7 @@
 // Page editor: canvas view, stylus/touch/mouse input, tools, selection, inline editors.
 
 import { t } from './i18n.js';
-import { h, modal, menu, toast, pickFile, readAsDataURL, confirmBox } from './ui.js';
+import { h, modal, menu, toast, pickFile, readAsDataURL, confirmBox, showHelp } from './ui.js';
 import { icon } from './icons.js';
 import { History, opAdd, opRemove, opUpdate, uid, itemBounds, interpPoints, translateItem, rectsIntersect, unionBounds, TEMPLATES, PAGE_SIZES } from './model.js';
 import { finishPoints, hitPolyline, segmentHitsPolyline } from './ink.js';
@@ -50,6 +50,7 @@ export class Editor {
     this.commitInline();
     this.flush();
     this.cleanup.forEach((f) => f());
+    this.stripFades?.disconnect();
     setImageLoadHandler(() => {});
   }
 
@@ -60,11 +61,11 @@ export class Editor {
       onchange: () => { this.page.title = this.titleInput.value.trim(); this.markDirty(); },
       onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); },
     });
-    this.toolbar = h('div', { class: 'toolbar', role: 'toolbar' });
-    this.status = h('span', { class: 'save-status', 'aria-live': 'polite' });
+    this.toolbar = h('div', { class: 'toolbar', role: 'toolbar', 'aria-label': t('page') });
+    this.status = h('span', { class: 'save-status', 'aria-live': 'polite', 'data-s': '' }, h('span', { class: 'dot', 'aria-hidden': 'true' }), h('span', { class: 'lbl' }));
     this.pageNav = h('div', { class: 'page-nav' });
     const top = h('header', { class: 'editor-top' },
-      h('button', { class: 'icon-btn', title: t('back'), 'aria-label': t('back'), html: icon('back'), onclick: () => this.back() }),
+      h('button', { class: 'icon-btn back-btn', title: t('back'), 'aria-label': t('back'), html: icon('back'), onclick: () => this.back() }),
       h('div', { class: 'title-wrap' }, h('span', { class: 'nb-name' }, this.notebook.title), this.titleInput),
       this.status, this.pageNav);
     this.wet = h('canvas', { class: 'wet' });
@@ -94,13 +95,15 @@ export class Editor {
 
   renderToolbar() {
     const adv = this.settings.mode === 'advanced';
+    const KEY = { pen: 'P', highlighter: 'H', eraser: 'E', select: 'V', text: 'T', math: 'M', plot: 'G' };
     const toolBtn = (name) => h('button', {
-      class: 'tool' + (this.tool === name ? ' active' : ''), title: t(name), 'aria-label': t(name), 'aria-pressed': String(this.tool === name),
+      class: 'tool' + (this.tool === name ? ' active' : ''), title: t(name) + (KEY[name] ? ` (${KEY[name]})` : ''), 'aria-label': t(name), 'aria-pressed': String(this.tool === name),
+      'aria-keyshortcuts': KEY[name] || null,
       html: icon(name), onclick: () => this.setTool(name),
     });
     const tools = ['pen', 'highlighter', 'eraser', 'select', 'text'];
     if (adv) tools.push('math', 'plot', 'hand');
-    const group1 = h('div', { class: 'tb-group' }, tools.map(toolBtn),
+    const group1 = h('div', { class: 'tb-group', role: 'group', 'aria-label': t('mode') }, tools.map(toolBtn),
       adv ? h('button', { class: 'tool', title: t('image'), 'aria-label': t('image'), html: icon('image'), onclick: () => this.insertImage() }) : null,
       adv ? h('button', {
         class: 'tool toggle' + (this.settings.autoShapes ? ' active' : ''), title: t('shapes'), 'aria-label': t('shapes'), 'aria-pressed': String(!!this.settings.autoShapes),
@@ -111,7 +114,7 @@ export class Editor {
     const palette = isHl ? HL_COLORS : COLORS;
     const cur = this.currentColor();
     const colors = h('div', { class: 'tb-group colors' }, palette.map((c) => h('button', {
-      class: 'swatch' + (c === cur ? ' active' : ''), style: { '--c': c }, title: c, 'aria-label': t('color') + ' ' + c,
+      class: 'swatch' + (c === cur ? ' active' : ''), style: { '--c': c }, title: t('color') + ' ' + c, 'aria-label': t('color') + ' ' + c, 'aria-pressed': String(c === cur),
       onclick: () => this.setColor(c),
     })), adv ? h('label', { class: 'swatch custom', title: t('customColor') },
       h('input', { type: 'color', value: cur, 'aria-label': t('customColor'), oninput: (e) => this.setColor(e.target.value) })) : null);
@@ -119,17 +122,33 @@ export class Editor {
     const wt = WIDTHS[this.tool] || WIDTHS.pen;
     const curW = this.currentWidth();
     const widths = h('div', { class: 'tb-group widths' }, wt.map((w, i) => h('button', {
-      class: 'width-btn' + (Math.abs(w - curW) < 1e-6 ? ' active' : ''), title: t('width') + ' ' + (i + 1), 'aria-label': t('width') + ' ' + (i + 1),
+      class: 'width-btn' + (Math.abs(w - curW) < 1e-6 ? ' active' : ''), title: t('width') + ' ' + (i + 1), 'aria-label': t('width') + ' ' + (i + 1), 'aria-pressed': String(Math.abs(w - curW) < 1e-6),
       onclick: () => this.setWidth(w),
     }, h('span', { class: 'dot', style: { width: 4 + i * 5 + 'px', height: 4 + i * 5 + 'px' } }))));
 
     const hist = h('div', { class: 'tb-group' },
-      this.undoBtn = h('button', { class: 'tool', title: t('undo') + ' (Ctrl+Z)', 'aria-label': t('undo'), html: icon('undo'), onclick: () => this.undo() }),
-      this.redoBtn = h('button', { class: 'tool', title: t('redo') + ' (Ctrl+Shift+Z)', 'aria-label': t('redo'), html: icon('redo'), onclick: () => this.redo() }));
+      this.undoBtn = h('button', { class: 'tool', title: t('undo') + ' (Ctrl+Z)', 'aria-label': t('undo'), 'aria-keyshortcuts': 'Control+Z', html: icon('undo'), onclick: () => this.undo() }),
+      this.redoBtn = h('button', { class: 'tool', title: t('redo') + ' (Ctrl+Shift+Z)', 'aria-label': t('redo'), 'aria-keyshortcuts': 'Control+Shift+Z', html: icon('redo'), onclick: () => this.redo() }));
     const more = h('button', { class: 'tool', title: t('more'), 'aria-label': t('more'), html: icon('more'), onclick: (e) => this.openMenu(e.currentTarget) });
-    const fit = h('button', { class: 'tool', title: t('fitPage'), 'aria-label': t('fitPage'), html: icon('fit'), onclick: () => { this.fit(true); } });
-    const modeBtn = h('button', { class: 'mode-btn', onclick: () => this.toggleMode() }, adv ? t('simple') : t('advanced'));
-    this.toolbar.replaceChildren(group1, colors, widths, hist, h('div', { class: 'tb-group' }, fit, more), modeBtn);
+    const fit = h('button', { class: 'tool fit-btn', title: t('fitPage') + ' (0)', 'aria-label': t('fitPage'), 'aria-keyshortcuts': '0', html: icon('fit'), onclick: () => { this.fit(true); } });
+    const modeBtn = h('button', { class: 'mode-btn', title: t('mode'), 'aria-label': t('mode') + ': ' + (adv ? t('advanced') : t('simple')), onclick: () => this.toggleMode() }, adv ? t('simple') : t('advanced'));
+    // Tools, colours and widths scroll (with fade cues); undo/redo, fit, more and the mode switch stay pinned.
+    const strip = h('div', { class: 'tb-scroll' }, group1, colors, widths);
+    const fades = () => {
+      const max = strip.scrollWidth - strip.clientWidth;
+      strip.classList.toggle('fade-l', strip.scrollLeft > 4);
+      strip.classList.toggle('fade-r', strip.scrollLeft < max - 4);
+    };
+    const keep = this.toolbar.querySelector('.tb-scroll')?.scrollLeft || 0;
+    strip.addEventListener('scroll', fades, { passive: true });
+    this.toolbar.replaceChildren(strip, h('div', { class: 'tb-pin' }, hist, h('div', { class: 'tb-group' }, hist.children[0], hist.children[1], fit, more), modeBtn));
+    strip.scrollLeft = keep;
+    this.stripFades?.disconnect();
+    this.stripFades = new ResizeObserver(fades);
+    this.stripFades.observe(strip);
+    fades();
+    const act = strip.querySelector('.tool.active');
+    if (act && (act.offsetLeft < strip.scrollLeft || act.offsetLeft + act.offsetWidth > strip.scrollLeft + strip.clientWidth)) strip.scrollLeft = Math.max(0, act.offsetLeft - 40);
     this.updateHistoryButtons();
   }
 
@@ -186,7 +205,7 @@ export class Editor {
 
   openMenu(anchor) {
     const p = this.page;
-    const items = [{ header: t('template') }];
+    const items = [{ label: t('fitPage'), hint: '0', onClick: () => this.fit(true) }, { sep: true }, { header: t('template') }];
     for (const tp of TEMPLATES) items.push({ label: t(tp), checked: p.template === tp, onClick: () => { p.template = tp; this.markDirty(); this.requestRender(); } });
     if (p.size !== 'custom') {
       items.push({ sep: true }, { header: t('size') });
@@ -197,9 +216,13 @@ export class Editor {
       { label: t('exportSvg'), onClick: async () => download(new Blob([await pageToSvg(p)], { type: 'image/svg+xml' }), safeName(p.title || this.notebook.title) + '.svg') },
       { label: t('print'), onClick: () => printPages([p]) },
       { sep: true },
-      { label: t('fingerDraw'), checked: !!this.settings.fingerDraw, onClick: () => { this.settings.fingerDraw = !this.settings.fingerDraw; this.saveSettings(); } },
-      { label: t('clear'), onClick: async () => { if (await confirmBox(t('confirmClear'))) this.apply(opRemove(p, p.items.map((i) => i.id))); } },
-      { label: t('help'), onClick: () => modal(t('help'), h('p', {}, t('helpText'))) });
+      { label: t('fingerDraw'), checked: !!this.settings.fingerDraw, toggle: true, onClick: () => { this.settings.fingerDraw = !this.settings.fingerDraw; this.saveSettings(); } },
+      { label: t('clear'), danger: true, onClick: async () => { if (await confirmBox(t('confirmClear'))) this.apply(opRemove(p, p.items.map((i) => i.id))); } },
+      { sep: true }, { header: t('mode') },
+      { label: t('simple'), checked: this.settings.mode !== 'advanced', onClick: () => { if (this.settings.mode === 'advanced') this.toggleMode(); } },
+      { label: t('advanced'), checked: this.settings.mode === 'advanced', onClick: () => { if (this.settings.mode !== 'advanced') this.toggleMode(); } },
+      { sep: true },
+      { label: t('shortcuts'), hint: '?', onClick: showHelp });
     menu(anchor, items);
   }
 
@@ -336,10 +359,16 @@ export class Editor {
   undo() { this.commitInline(); if (this.history.undo()) { this.clearSelection(); this.markDirty(); } this.updateHistoryButtons(); this.requestRender(); }
   redo() { this.commitInline(); if (this.history.redo()) { this.clearSelection(); this.markDirty(); } this.updateHistoryButtons(); this.requestRender(); }
 
+  setStatus(state) {
+    this.status.dataset.s = state;
+    this.status.querySelector('.lbl').textContent = t(state === 'error' ? 'saveError' : state);
+    this.status.title = this.status.querySelector('.lbl').textContent;
+  }
+
   markDirty() {
     this.dirty = true;
     this.page.updated = Date.now();
-    this.status.textContent = t('saving');
+    this.setStatus('saving');
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => this.flush(), 400);
   }
@@ -350,10 +379,10 @@ export class Editor {
     this.dirty = false;
     try {
       await this.saveFn(this.page);
-      this.status.textContent = t('saved');
+      this.setStatus('saved');
     } catch (e) {
       console.error(e);
-      this.status.textContent = '⚠';
+      this.setStatus('error');
       this.dirty = true;
     }
   }

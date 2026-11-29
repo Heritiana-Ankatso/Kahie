@@ -1,6 +1,7 @@
 // Small DOM helpers: element builder, modal dialogs, toasts, menus.
 
-import { t } from './i18n.js';
+import { t, getLang } from './i18n.js';
+import { icon } from './icons.js';
 
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
@@ -20,28 +21,39 @@ export function h(tag, attrs = {}, ...children) {
 }
 
 // Generic modal. `body` is a node; buttons: [{ label, value, primary, danger }].
+// Focus is trapped inside the dialog and returned to the opener on close.
+let modalSeq = 0;
 export function modal(title, body, buttons = [{ label: t('ok'), value: true, primary: true }]) {
   return new Promise((resolve) => {
     const prev = document.activeElement;
     const close = (v) => { back.remove(); document.removeEventListener('keydown', onKey, true); prev?.focus?.(); resolve(v); };
+    const focusables = () => [...box.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter((el) => el.offsetParent !== null || el === document.activeElement);
     const onKey = (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); close(null); }
-      if (e.key === 'Enter' && !(e.target instanceof HTMLTextAreaElement)) {
+      else if (e.key === 'Tab') {
+        const f = focusables();
+        if (!f.length) { e.preventDefault(); return; }
+        const first = f[0], last = f[f.length - 1];
+        if (!box.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+        else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      } else if (e.key === 'Enter' && !(e.target instanceof HTMLTextAreaElement) && !(e.target instanceof HTMLButtonElement)) {
         const p = buttons.find((b) => b.primary);
         if (p) { e.preventDefault(); e.stopPropagation(); close(typeof p.value === 'function' ? p.value() : p.value); }
       }
     };
-    const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
-      title ? h('h2', {}, title) : null,
+    const id = 'modal-title-' + ++modalSeq;
+    const box = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': title ? id : null, 'aria-label': title ? null : (body.textContent || '').trim().slice(0, 120) || null },
+      title ? h('h2', { id }, title) : null,
       body,
       h('div', { class: 'modal-actions' }, buttons.map((b) => h('button', {
-        class: 'btn' + (b.primary ? ' primary' : '') + (b.danger ? ' danger' : ''),
+        class: 'btn' + (b.primary ? ' primary' : '') + (b.danger ? ' danger' : ''), type: 'button',
         onclick: () => close(typeof b.value === 'function' ? b.value() : b.value),
       }, b.label))));
     const back = h('div', { class: 'modal-back', onpointerdown: (e) => { if (e.target === back) close(null); } }, box);
     document.body.appendChild(back);
     document.addEventListener('keydown', onKey, true);
-    setTimeout(() => (box.querySelector('input,textarea,select') || box.querySelector('.btn.primary'))?.focus(), 20);
+    setTimeout(() => (box.querySelector('input,textarea,select') || box.querySelector('.btn.primary') || box.querySelector('button'))?.focus({ preventScroll: true }), 20);
   });
 }
 
@@ -61,35 +73,86 @@ export function confirmBox(text, danger = true) {
   ]);
 }
 
+// Keyboard shortcuts help (also shown from the library and editor menus, and with "?").
+export function showHelp() {
+  const rows = [
+    [t('pen'), ['P']], [t('highlighter'), ['H']], [t('eraser'), ['E']], [t('select'), ['V']], [t('text'), ['T']],
+    [t('math') + ' / ' + t('plot'), ['M', 'G']],
+    [t('undo') + ' / ' + t('redo'), ['Ctrl', 'Z', '·', 'Ctrl', 'Shift', 'Z']],
+    [t('scDelete'), ['Del']], [t('scDuplicate'), ['Ctrl', 'D']],
+    [t('scZoom'), ['+', '−']], [t('fitPage'), ['0']], [t('scPan'), ['Space']],
+    [t('scDeselect'), ['Esc']], [t('scSearch'), ['/']], [t('shortcuts'), ['?']],
+  ];
+  const list = h('ul', { class: 'shortcuts' }, rows.map(([label, keys]) => h('li', {},
+    h('span', { class: 'sc-label' }, label),
+    h('span', { class: 'sc-keys' }, keys.map((k) => (k === '·' ? h('span', { class: 'muted' }, '·') : h('kbd', {}, k)))))));
+  return modal(t('help'), h('div', {}, h('p', { class: 'muted' }, t('helpText')), h('h3', {}, t('shortcuts')), list));
+}
+
 let toastTimer;
 export function toast(text, ms = 2600) {
   let el = document.getElementById('toast');
-  if (!el) { el = h('div', { id: 'toast', role: 'status', 'aria-live': 'polite' }); document.body.appendChild(el); }
+  if (!el) { el = h('div', { id: 'toast', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' }); document.body.appendChild(el); }
   el.textContent = text;
   el.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), ms);
 }
 
-// Popover menu anchored to a button. items: [{ label, onClick, checked, sep, header }]
+// Popover menu anchored to a button. items: [{ label, onClick, checked, toggle, danger, sep, header, swatches, current, onPick }]
+// Keyboard: Up/Down/Home/End move, Escape closes and returns focus to the anchor, Tab closes.
 export function menu(anchor, items) {
   document.querySelectorAll('.menu').forEach((m) => m.remove());
-  const el = h('div', { class: 'menu', role: 'menu' }, items.map((it) => {
-    if (it.sep) return h('div', { class: 'menu-sep' });
-    if (it.header) return h('div', { class: 'menu-header' }, it.header);
+  let closed = false;
+  const close = (refocus = true) => {
+    if (closed) return;
+    closed = true;
+    el.remove();
+    document.removeEventListener('pointerdown', off, true);
+    window.removeEventListener('resize', close);
+    anchor.setAttribute?.('aria-expanded', 'false');
+    if (refocus) anchor.focus?.();
+  };
+  const el = h('div', { class: 'menu', role: 'menu', onkeydown: (e) => {
+    const btns = [...el.querySelectorAll('button')];
+    const i = btns.indexOf(document.activeElement);
+    const go = (n) => { e.preventDefault(); btns[(n + btns.length) % btns.length]?.focus(); };
+    if (e.key === 'ArrowDown') go(i + 1);
+    else if (e.key === 'ArrowUp') go(i < 0 ? btns.length - 1 : i - 1);
+    else if (e.key === 'Home') go(0);
+    else if (e.key === 'End') go(btns.length - 1);
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+    else if (e.key === 'Tab') close();
+  } }, items.map((it) => {
+    if (it.sep) return h('div', { class: 'menu-sep', role: 'separator' });
+    if (it.header) return h('div', { class: 'menu-header', role: 'presentation' }, it.header);
+    if (it.swatches) {
+      return h('div', { class: 'menu-swatches', role: 'group', 'aria-label': it.label || null }, it.swatches.map((c) => h('button', {
+        class: 'swatch' + (c === it.current ? ' active' : ''), style: { '--c': c }, role: 'menuitemradio', 'aria-checked': String(c === it.current),
+        'aria-label': (it.label || '') + ' ' + c, title: c, onclick: () => { close(false); it.onPick(c); },
+      })));
+    }
+    const isCheck = it.checked !== undefined;
     return h('button', {
-      class: 'menu-item' + (it.checked ? ' checked' : ''), role: 'menuitem',
-      onclick: () => { el.remove(); it.onClick(); },
-    }, h('span', { class: 'menu-check' }, it.checked ? '✓' : ''), it.label);
+      class: 'menu-item' + (it.danger ? ' danger' : ''), type: 'button', role: isCheck ? (it.toggle ? 'menuitemcheckbox' : 'menuitemradio') : 'menuitem',
+      'aria-checked': isCheck ? String(!!it.checked) : null, tabindex: '-1',
+      onclick: () => { close(false); it.onClick(); },
+    }, h('span', { class: 'menu-check', html: it.checked ? icon('check', 16) : '' }), h('span', { class: 'menu-label' }, it.label), it.hint ? h('kbd', { class: 'menu-hint' }, it.hint) : null);
   }));
   document.body.appendChild(el);
+  anchor.setAttribute?.('aria-haspopup', 'menu');
+  anchor.setAttribute?.('aria-expanded', 'true');
   const r = anchor.getBoundingClientRect();
   const w = el.offsetWidth, hh = el.offsetHeight;
   el.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + 'px';
-  el.style.top = Math.min(window.innerHeight - hh - 8, r.bottom + 6) + 'px';
-  const off = (e) => { if (!el.contains(e.target)) { el.remove(); document.removeEventListener('pointerdown', off, true); } };
+  const below = r.bottom + 6, above = r.top - 6 - hh;
+  const top = below + hh <= window.innerHeight - 8 ? below : above >= 8 ? above : Math.max(8, window.innerHeight - hh - 8);
+  el.style.top = top + 'px';
+  if (top < r.top) el.style.transformOrigin = 'bottom right';
+  function off(e) { if (!el.contains(e.target) && !anchor.contains?.(e.target)) close(false); }
   setTimeout(() => document.addEventListener('pointerdown', off, true), 0);
-  el.querySelector('button')?.focus();
+  window.addEventListener('resize', close);
+  (el.querySelector('[aria-checked="true"]') || el.querySelector('button'))?.focus();
   return el;
 }
 
@@ -115,4 +178,30 @@ export function readAsDataURL(file) {
 export function timeAgo(ts) {
   const d = new Date(ts);
   return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+}
+
+// Short, single-line date: "today", "3 days ago", "12 Nov", "12 Nov 2024".
+export function shortDate(ts) {
+  const d = new Date(ts), now = new Date();
+  const day = (x) => Math.floor(new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime() / 864e5);
+  const diff = day(now) - day(d);
+  const lang = getLang();
+  if (diff >= 0 && diff < 7) return new Intl.RelativeTimeFormat(lang, { numeric: 'auto' }).format(-diff, 'day');
+  const sameYear = d.getFullYear() === now.getFullYear();
+  return d.toLocaleDateString(lang, { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) });
+}
+
+// ---------- theme: Light / Dark / Auto ----------
+// <html data-theme> forces a theme; absent = follow the OS. index.html applies the saved choice before first paint.
+export const THEMES = ['auto', 'light', 'dark'];
+const BAR = { light: '#f6f3ec', dark: '#16181c' };
+
+export function applyTheme(theme) {
+  const root = document.documentElement;
+  if (theme === 'light' || theme === 'dark') root.dataset.theme = theme;
+  else delete root.dataset.theme;
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+    const scheme = /dark/.test(m.getAttribute('media') || '') ? 'dark' : 'light';
+    m.content = BAR[theme === 'light' || theme === 'dark' ? theme : scheme];
+  });
 }
