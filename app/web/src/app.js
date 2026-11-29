@@ -72,7 +72,7 @@ async function showLibrary(my) {
   const q = h('input', { class: 'search', type: 'search', placeholder: t('search'), 'aria-label': t('search'), 'aria-keyshortcuts': '/', enterkeyhint: 'search', autocomplete: 'off' });
   const clear = h('button', { class: 'icon-btn search-clear', type: 'button', title: t('clearSearch'), 'aria-label': t('clearSearch'), html: icon('close', 16), hidden: true,
     onclick: () => { q.value = ''; q.dispatchEvent(new Event('input')); q.focus(); } });
-  const wrap = h('div', { class: 'search-wrap' }, h('span', { html: icon('search', 18), 'aria-hidden': 'true' }), q, clear, h('kbd', { class: 'search-hint', 'aria-hidden': 'true' }, '/'));
+  const wrap = h('label', { class: 'search-wrap' }, h('span', { html: icon('search', 18), 'aria-hidden': 'true' }), q, clear, h('kbd', { class: 'search-hint', 'aria-hidden': 'true' }, '/'));
   const empty = notebooks.length === 0;
   q.addEventListener('input', () => {
     const term = q.value.trim();
@@ -149,9 +149,10 @@ async function createNotebook() {
   go(`#/page/${page.id}`);
 }
 
-function notebookMenu(anchor, nb) {
+// From the page grid (`pages` given) the first item imports a PDF (the header button is hidden on phones); from the library it opens.
+function notebookMenu(anchor, nb, pages = null) {
   menu(anchor, [
-    { label: t('open'), onClick: () => go(`#/nb/${nb.id}`) },
+    pages ? { label: t('importPdf'), onClick: () => importPdf(nb, pages) } : { label: t('open'), onClick: () => go(`#/nb/${nb.id}`) },
     { label: t('rename'), onClick: async () => { const v = await promptText(t('rename'), nb.title); if (v) { nb.title = v; nb.updated = Date.now(); await store.putNotebook(nb); route(); } } },
     { header: t('color') },
     { label: t('color'), swatches: COVERS, current: nb.color, onPick: async (c) => { nb.color = c; await store.putNotebook(nb); route(); } },
@@ -189,26 +190,35 @@ async function showNotebook(id, my) {
   pages.forEach((p, i) => {
     const c = h('canvas', { class: 'thumb' });
     thumbs.push([c, p]);
+    const name = p.title || t('untitled');
     grid.appendChild(h('div', { class: 'page-card' },
-      h('button', { class: 'thumb-btn', onclick: () => go(`#/page/${p.id}`), 'aria-label': `${t('page')} ${i + 1}` }, c),
+      h('button', { class: 'thumb-btn', onclick: () => go(`#/page/${p.id}`), 'aria-label': `${t('page')} ${i + 1}: ${name}` }, c),
       h('div', { class: 'page-meta' },
-        h('span', { class: 'small' }, `${i + 1}. ${p.title || ''}`),
-        h('button', { class: 'icon-btn', 'aria-label': t('more'), title: t('more'), html: icon('more', 18), onclick: (e) => pageMenu(e.currentTarget, nb, pages, i) }))));
+        h('span', { class: 'page-num', 'aria-hidden': 'true' }, String(i + 1)),
+        h('span', { class: 'page-name' + (p.title ? '' : ' muted'), title: name, 'aria-hidden': 'true' }, name),
+        h('button', { class: 'icon-btn', 'aria-label': `${t('more')}: ${t('page')} ${i + 1}`, title: t('more'), html: icon('more', 18), onclick: (e) => pageMenu(e.currentTarget, nb, pages, i) }))));
   });
-  grid.appendChild(h('button', { class: 'page-card new', onclick: () => newPageDialog(nb, pages) }, h('span', { html: icon('plus', 34) }), h('span', {}, t('newPage'))));
+  grid.appendChild(h('button', { class: 'page-card new', onclick: () => newPageDialog(nb, pages) },
+    h('span', { class: 'add-icon', html: icon('plus', 28) }), h('span', {}, t('newPage'))));
 
-  const title = h('h1', { class: 'nb-heading', tabindex: '0', title: t('rename'), onclick: async () => {
-    const v = await promptText(t('rename'), nb.title);
+  const rename = async () => {
+    const v = await promptText(t('renameNotebook'), nb.title);
     if (v) { nb.title = v; nb.updated = Date.now(); await store.putNotebook(nb); route(); }
-  } }, nb.title);
+  };
+  const count = `${pages.length} ${t(pages.length === 1 ? 'pageOne' : 'pages')}`;
   app.append(
-    h('header', { class: 'lib-top' },
+    h('header', { class: 'lib-top nb-top' },
       h('button', { class: 'icon-btn', title: t('library'), 'aria-label': t('library'), html: icon('back'), onclick: () => go('') }),
-      h('span', { class: 'nb-swatch', style: { background: nb.color } }), title,
+      h('div', { class: 'nb-head' },
+        h('span', { class: 'nb-swatch', style: { background: nb.color }, 'aria-hidden': 'true' }),
+        h('div', { class: 'nb-head-text' },
+          h('h1', { class: 'nb-heading' }, h('button', { class: 'nb-heading-btn', type: 'button', title: t('renameNotebook'), onclick: rename },
+            h('span', { class: 'nb-heading-text' }, nb.title), h('span', { class: 'nb-heading-edit', 'aria-hidden': 'true', html: icon('edit', 16) }))),
+          h('span', { class: 'muted small' }, count))),
       h('div', { class: 'lib-actions' },
-        h('button', { class: 'btn', onclick: () => importPdf(nb, pages), html: icon('upload', 18) + `<span>PDF</span>`, title: t('importPdf') }),
-        h('button', { class: 'btn primary', onclick: () => newPageDialog(nb, pages), html: icon('plus', 18) + `<span>${t('newPage')}</span>` }),
-        h('button', { class: 'icon-btn', title: t('more'), 'aria-label': t('more'), html: icon('more'), onclick: (e) => notebookMenu(e.currentTarget, nb) }))),
+        h('button', { class: 'btn pdf-btn', onclick: () => importPdf(nb, pages), html: icon('upload', 18) + '<span>PDF</span>', title: t('importPdf'), 'aria-label': t('importPdf') }),
+        h('button', { class: 'btn primary', onclick: () => newPageDialog(nb, pages), html: icon('plus', 18) + `<span>${t('newPage')}</span>`, title: t('newPage'), 'aria-label': t('newPage') }),
+        h('button', { class: 'icon-btn', title: t('more'), 'aria-label': `${t('more')}: ${nb.title}`, html: icon('more'), onclick: (e) => notebookMenu(e.currentTarget, nb, pages) }))),
     h('main', { class: 'lib-main' }, grid));
   const draw = () => thumbs.forEach(([c, p]) => drawThumb(c, p));
   draw();
@@ -255,11 +265,20 @@ function pageMenu(anchor, nb, pages, i) {
 
 async function newPageDialog(nb, pages, after = null) {
   let template = settings.lastTemplate || 'lined', size = settings.lastSize || 'A4';
-  const opts = (list, cur, label, set) => h('div', { class: 'choice-row', role: 'radiogroup', 'aria-label': label },
+  // ARIA radio group: one tab stop, arrow keys move and select.
+  const opts = (list, cur, label, set) => h('div', { class: 'choice-row', role: 'radiogroup', 'aria-label': label,
+    onkeydown: (e) => {
+      const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!d) return;
+      e.preventDefault();
+      const bs = [...e.currentTarget.querySelectorAll('.choice')];
+      const n = bs[(bs.indexOf(document.activeElement) + d + bs.length) % bs.length];
+      n.focus(); n.click();
+    } },
     list.map((v) => h('button', {
-      class: 'choice' + (v === cur ? ' active' : ''), role: 'radio', 'aria-checked': String(v === cur),
-      onclick: (e) => { set(v); e.currentTarget.parentNode.querySelectorAll('.choice').forEach((b) => { b.classList.toggle('active', b === e.currentTarget); b.setAttribute('aria-checked', String(b === e.currentTarget)); }); },
-    }, v === 'infinite' ? t('infinite') : TEMPLATES.includes(v) ? t(v) : v)));
+      class: 'choice' + (v === cur ? ' active' : ''), type: 'button', role: 'radio', 'aria-checked': String(v === cur), tabindex: v === cur ? '0' : '-1',
+      onclick: (e) => { set(v); e.currentTarget.parentNode.querySelectorAll('.choice').forEach((b) => { const on = b === e.currentTarget; b.classList.toggle('active', on); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }); },
+    }, t(v))));
   const ok = await modal(t('newPage'), h('div', {},
     h('h3', {}, t('template')), opts(TEMPLATES, template, t('template'), (v) => (template = v)),
     h('h3', {}, t('size')), opts(Object.keys(PAGE_SIZES), size, t('size'), (v) => (size = v))),
@@ -378,6 +397,9 @@ function showHint() {
     h('div', { style: { flex: 1 } }, h('strong', {}, t('welcome')), h('p', {}, t('welcomeText'))),
     h('button', { class: 'icon-btn', title: t('dismiss'), 'aria-label': t('dismiss'), html: icon('close', 18), onclick: done }));
   document.body.appendChild(card);
+  // It is about the page editor: leaving the page (or 20 s) dismisses it, so it never sits over the library.
+  const leave = () => { if (!location.hash.startsWith('#/page/')) { window.removeEventListener('hashchange', leave); if (card.isConnected) done(); } };
+  window.addEventListener('hashchange', leave);
   setTimeout(() => card.isConnected && done(), 20000);
 }
 

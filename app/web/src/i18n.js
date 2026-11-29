@@ -7,7 +7,7 @@ const STRINGS = {
     notebook: 'Notebook', myNotebook: 'My notebook', pages: 'pages', pageOne: 'page', page: 'Page', rename: 'Rename',
     delete: 'Delete', duplicate: 'Duplicate', export: 'Export', color: 'Colour', cancel: 'Cancel', ok: 'OK',
     confirmDeleteNotebook: 'Delete the notebook “{0}” and all its pages?', confirmDeletePage: 'Delete this page?',
-    noResults: 'Nothing found.', simple: 'Simple', advanced: 'Advanced', mode: 'Mode',
+    simple: 'Simple', advanced: 'Advanced', mode: 'Mode',
     pen: 'Pen', highlighter: 'Highlighter', eraser: 'Eraser', select: 'Select', text: 'Text', math: 'Maths',
     plot: 'Plot', image: 'Image', shapes: 'Tidy shapes', hand: 'Pan', undo: 'Undo', redo: 'Redo',
     template: 'Paper', size: 'Size', blank: 'Blank', lined: 'Lined', grid: 'Squared', dots: 'Dotted', axes: 'Axes',
@@ -28,7 +28,8 @@ const STRINGS = {
     scPan: 'Pan with the mouse (hold)', scDeselect: 'Deselect / close', scSearch: 'Search the library',
     clearSearch: 'Clear search', noResultsFor: 'Nothing found for “{0}”.', noResultsHint: 'Try another word, or check the spelling.',
     emptyTitle: 'Your shelf is empty', emptyText: 'Start a notebook to write, sketch and do maths with your stylus.',
-    gotIt: 'Got it', dismiss: 'Dismiss', pagesBadge: '{0} pages', saveError: 'Not saved',
+    dismiss: 'Dismiss', saveError: 'Not saved', tools: 'Tools', style: 'Colour and width', renameNotebook: 'Rename notebook',
+    'A4-landscape': 'A4 landscape', letter: 'Letter',
   },
   fr: {
     library: 'Bibliothèque', search: 'Chercher carnets, pages, texte, maths…', newNotebook: 'Nouveau carnet',
@@ -36,7 +37,7 @@ const STRINGS = {
     notebook: 'Carnet', myNotebook: 'Mon carnet', pages: 'pages', pageOne: 'page', page: 'Page', rename: 'Renommer',
     delete: 'Supprimer', duplicate: 'Dupliquer', export: 'Exporter', color: 'Couleur', cancel: 'Annuler', ok: 'OK',
     confirmDeleteNotebook: 'Supprimer le carnet « {0} » et toutes ses pages ?', confirmDeletePage: 'Supprimer cette page ?',
-    noResults: 'Aucun résultat.', simple: 'Simple', advanced: 'Avancé', mode: 'Mode',
+    simple: 'Simple', advanced: 'Avancé', mode: 'Mode',
     pen: 'Stylo', highlighter: 'Surligneur', eraser: 'Gomme', select: 'Sélection', text: 'Texte', math: 'Maths',
     plot: 'Courbe', image: 'Image', shapes: 'Formes nettes', hand: 'Déplacer', undo: 'Annuler', redo: 'Rétablir',
     template: 'Papier', size: 'Format', blank: 'Blanc', lined: 'Ligné', grid: 'Quadrillé', dots: 'Pointillé', axes: 'Repère',
@@ -57,7 +58,8 @@ const STRINGS = {
     scPan: 'Déplacer à la souris (maintenir)', scDeselect: 'Désélectionner / fermer', scSearch: 'Chercher dans la bibliothèque',
     clearSearch: 'Effacer la recherche', noResultsFor: 'Aucun résultat pour « {0} ».', noResultsHint: 'Essayez un autre mot, ou vérifiez l’orthographe.',
     emptyTitle: 'Votre étagère est vide', emptyText: 'Créez un carnet pour écrire, dessiner et faire des maths au stylet.',
-    gotIt: 'Compris', dismiss: 'Fermer', pagesBadge: '{0} pages', saveError: 'Non enregistré',
+    dismiss: 'Fermer', saveError: 'Non enregistré', tools: 'Outils', style: 'Couleur et épaisseur', renameNotebook: 'Renommer le carnet',
+    'A4-landscape': 'A4 paysage', letter: 'Lettre US',
   },
 };
 
