@@ -118,12 +118,16 @@ fn weights(s: &str, f16: bool) -> Result<Vec<f32>, ModelError> {
         if b.len() % 2 != 0 {
             return Err(ModelError::Shape("odd f16 length"));
         }
-        Ok(b.chunks_exact(2).map(|c| f16_to_f32(u16::from_le_bytes([c[0], c[1]]))).collect())
+        Ok(b.chunks_exact(2)
+            .map(|c| f16_to_f32(u16::from_le_bytes([c[0], c[1]])))
+            .collect())
     } else {
         if b.len() % 4 != 0 {
             return Err(ModelError::Shape("bad f32 length"));
         }
-        Ok(b.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect())
+        Ok(b.chunks_exact(4)
+            .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .collect())
     }
 }
 
@@ -196,10 +200,16 @@ impl GlyphModel {
 
     /// The `n` most likely classes for the strokes of one glyph, best first.
     pub fn classify(&self, strokes: &[Vec<Point>], n: usize) -> Vec<Candidate> {
-        let Some(img) = rasterise(strokes) else { return Vec::new() };
+        let Some(img) = rasterise(strokes) else {
+            return Vec::new();
+        };
         let p = self.predict(&img);
-        let mut v: Vec<Candidate> =
-            self.classes.iter().zip(p).map(|(c, p)| Candidate { class: c.clone(), p }).collect();
+        let mut v: Vec<Candidate> = self
+            .classes
+            .iter()
+            .zip(p)
+            .map(|(c, p)| Candidate { class: c.clone(), p })
+            .collect();
         v.sort_by(|a, b| b.p.total_cmp(&a.p));
         v.truncate(n);
         v
@@ -266,7 +276,11 @@ fn pool(x: &[f32], h: usize, w: usize, c: usize) -> Vec<f32> {
 fn seg_dist(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
     let l2 = dx * dx + dy * dy;
-    let t = if l2 == 0.0 { 0.0 } else { (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / l2).clamp(0.0, 1.0) };
+    let t = if l2 == 0.0 {
+        0.0
+    } else {
+        (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / l2).clamp(0.0, 1.0)
+    };
     ((p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy)).abs()
 }
 
@@ -300,8 +314,14 @@ pub fn rasterise(strokes: &[Vec<Point>]) -> Option<[f32; SIDE * SIDE]> {
     for (a, b) in &segs {
         let (lo_x, hi_x) = (a.0.min(b.0) - hw - 1.0, a.0.max(b.0) + hw + 1.0);
         let (lo_y, hi_y) = (a.1.min(b.1) - hw - 1.0, a.1.max(b.1) + hw + 1.0);
-        let (px0, px1) = (lo_x.floor().max(0.0) as usize, (hi_x.ceil().max(0.0) as usize).min(CANVAS - 1));
-        let (py0, py1) = (lo_y.floor().max(0.0) as usize, (hi_y.ceil().max(0.0) as usize).min(CANVAS - 1));
+        let (px0, px1) = (
+            lo_x.floor().max(0.0) as usize,
+            (hi_x.ceil().max(0.0) as usize).min(CANVAS - 1),
+        );
+        let (py0, py1) = (
+            lo_y.floor().max(0.0) as usize,
+            (hi_y.ceil().max(0.0) as usize).min(CANVAS - 1),
+        );
         for py in py0..=py1 {
             for px in px0..=px1 {
                 let d = seg_dist((px as f64 + 0.5, py as f64 + 0.5), *a, *b);
@@ -392,11 +412,20 @@ mod tests {
             w[4] = 1.0;
             w
         };
-        let w3: Vec<f32> = (0..49 * c2 * fc).map(|i| if i % 2 == 0 { 0.01 } else { -0.01 }).collect();
+        let w3: Vec<f32> = (0..49 * c2 * fc)
+            .map(|i| if i % 2 == 0 { 0.01 } else { -0.01 })
+            .collect();
         let w4 = vec![1.0, -1.0, -1.0, 1.0];
         let json = format!(
             r#"{{"cls":["a","b"],"w1":"{}","b1":"{}","w2":"{}","b2":"{}","w3":"{}","b3":"{}","w4":"{}","b4":"{}"}}"#,
-            enc(&w1), enc(&[0.0]), enc(&w2), enc(&[0.0]), enc(&w3), enc(&[0.0, 0.0]), enc(&w4), enc(&[0.0, 0.0])
+            enc(&w1),
+            enc(&[0.0]),
+            enc(&w2),
+            enc(&[0.0]),
+            enc(&w3),
+            enc(&[0.0, 0.0]),
+            enc(&w4),
+            enc(&[0.0, 0.0])
         );
         let m = GlyphModel::from_json(&json).unwrap();
         let strokes = vec![vec![pt(0.0, 0.0), pt(40.0, 40.0)]];
@@ -405,19 +434,27 @@ mod tests {
         assert!((c[0].p + c[1].p - 1.0).abs() < 1e-5);
         assert!(c[0].p >= c[1].p);
         let bad = json.replace(r#""cls":["a","b"]"#, r#""cls":["a"]"#);
-        assert_eq!(GlyphModel::from_json(&bad).err(), Some(ModelError::Shape("class count")));
+        assert_eq!(
+            GlyphModel::from_json(&bad).err(),
+            Some(ModelError::Shape("class count"))
+        );
         let _ = (nc,);
     }
 
     /// With the real Mikajy weights (not in the repository): `KAHIE_GLYPH_MODEL=path cargo test`.
     #[test]
     fn real_model_reads_simple_glyphs() {
-        let Ok(path) = std::env::var("KAHIE_GLYPH_MODEL") else { return };
+        let Ok(path) = std::env::var("KAHIE_GLYPH_MODEL") else {
+            return;
+        };
         let m = GlyphModel::from_json(&std::fs::read_to_string(path).unwrap()).unwrap();
         let one = vec![vec![pt(50.0, 0.0), pt(50.0, 100.0)]];
         // A bare vertical stroke is a 1, an l or an i: context rules decide, not the CNN.
         assert!(["1", "l", "i"].contains(&m.classify(&one, 3)[0].class.as_str()));
-        let plus = vec![vec![pt(0.0, 50.0), pt(100.0, 50.0)], vec![pt(50.0, 0.0), pt(50.0, 100.0)]];
+        let plus = vec![
+            vec![pt(0.0, 50.0), pt(100.0, 50.0)],
+            vec![pt(50.0, 0.0), pt(50.0, 100.0)],
+        ];
         assert_eq!(m.classify(&plus, 3)[0].class, "+");
         let minus = vec![vec![pt(0.0, 50.0), pt(100.0, 50.0)]];
         assert_eq!(m.classify(&minus, 3)[0].class, "-");
