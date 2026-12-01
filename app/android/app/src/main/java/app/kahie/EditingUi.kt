@@ -574,7 +574,30 @@ class EditingUi(
         if (ids.size == 1 && img.size == 1) out.add(activity.getString(R.string.crop_rotate) to { cropRotate(img[0]) })
         val att = d.attachmentBlocks().filter { it.id in ids }
         if (ids.size == 1 && att.size == 1) out.add(activity.getString(R.string.open_attachment) to { openAttachment(att[0].id) })
+        if (d.selectionStrokes(ids).isNotEmpty()) out.add(activity.getString(R.string.recognise_math) to { recogniseMath(ids) })
         return out
+    }
+
+    /** Reads the selected ink as maths; the user picks a reading, which replaces the ink with a formula. */
+    private fun recogniseMath(ids: List<String>) {
+        val d = doc() ?: return
+        if (!HandwritingMaths.ensureLoaded(activity)) {
+            Toast.makeText(activity, R.string.recognise_math_no_model, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val readings = uniffi.nb_ffi.readMath(d.selectionStrokes(ids), 4u).filter { it.latex.isNotBlank() }
+        if (readings.isEmpty()) {
+            Toast.makeText(activity, R.string.recognise_math_none, Toast.LENGTH_SHORT).show()
+            return
+        }
+        // Valid readings (the maths engine can compute them) first, most confident first.
+        val ordered = readings.sortedWith(compareByDescending<uniffi.nb_ffi.MathReading> { it.valid }.thenByDescending { it.score })
+        val labels = ordered.map { it.linear }.toTypedArray()
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.recognise_math)
+            .setItems(labels) { _, which -> (activity as? MainActivity)?.replaceInkWithMath(ids, ordered[which].latex) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     /** Crop and rotate an image (P1-18); the new picture replaces it in one undo step. */
