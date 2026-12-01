@@ -90,7 +90,7 @@ Free, offline, **experimental** recognition of handwritten maths, in `core/crate
 | FFI | `nb-ffi/src/hwr.rs`, `PageDoc::selection_strokes` | `load_math_model`, `read_math` (linear text, LaTeX, validity, score). |
 | Android | `HandwritingMaths.kt`, `EditingUi.recogniseMath`, `MainActivity.replaceInkWithMath` | Select ink, then "Recognise as maths": pick a reading, the ink becomes a maths block. The model is an asset taken from `models/`. **Never run on a device or emulator**: only compiled in CI. The Malagasy strings are my own draft. |
 
-Measured on 40 synthetic expressions with unseen fonts: 3 exact, character error rate 51 % (floors in `tests/expr_e2e.rs`). Per-glyph accuracy is the limit; cursive words, the variable `x`, and multi-term fractions are weak. Do not present it as finished.
+Measured on 40 synthetic expressions with unseen fonts: 3 exact, character error rate 44.8 % (floors in `tests/expr_e2e.rs`). Per-glyph accuracy is the limit; cursive words (`sin`, `log`: Mikajy's `segmentStroke` is not ported), the variable `x`, and multi-term fractions are weak. Tune on a development set (`tools/make_expr_fixtures.py ... <count> <seed>` with another seed, run with `KAHIE_EXPR_FIXTURES=<file>`), not on the committed test set. Do not present it as finished.
 
 Licence: the code was ported from Mikajy with the copyright holder's agreement to use it under GPL-3.0-or-later (nothing to change in the Mikajy repository, per the owner). Its `seq1-research.json` (MathWriting) and `model4.f16.json` (training data unconfirmed) were *not* used.
 

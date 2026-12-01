@@ -63,10 +63,18 @@ impl ClassicMath {
             }
         }
         let many = groups.len() > 1;
+        // A glyph is a dot (full stop, decimal point) when it is small next to the line's glyphs:
+        // relative, so that a small `+` or `-` at a small writing size is not taken for one.
+        let median_h = {
+            let mut hs: Vec<f64> = groups.iter().map(|g| g.bbox.h().max(g.bbox.w())).collect();
+            hs.sort_by(f64::total_cmp);
+            hs.get(hs.len() / 2).copied().unwrap_or(0.0)
+        };
+        let dot_size = (0.22 * median_h).max(4.0);
         let mut out: Vec<Glyph> = Vec::new();
         for g in &groups {
             let bb: BBox = g.bbox;
-            let cands: Vec<Cand> = if (g.tiny && many) || bb.w().max(bb.h()) < 16.0 {
+            let cands: Vec<Cand> = if (g.tiny && many) || bb.w().max(bb.h()) < dot_size {
                 vec![Cand { c: '.', p: 1.0 }]
             } else {
                 let pts: Vec<Vec<Point>> = g.strokes.iter().map(|&i| strokes[i].clone()).collect();

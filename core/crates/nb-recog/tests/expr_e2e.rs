@@ -30,14 +30,22 @@ fn edit_distance(a: &str, b: &str) -> usize {
 #[test]
 fn expressions_on_unseen_fonts() {
     let root = env!("CARGO_MANIFEST_DIR");
+    // `KAHIE_EXPR_FIXTURES=<file>` runs another set (a development set) and skips the floors.
+    let custom = std::env::var("KAHIE_EXPR_FIXTURES").ok();
     let Ok(json) = std::fs::read_to_string(format!("{root}/models/glyph-v1.f16.json")) else {
         eprintln!("models/glyph-v1.f16.json not present: skipped");
         return;
     };
     let hwr = ClassicMath::new(GlyphModel::from_json(&json).unwrap());
-    let fixtures: Vec<Fixture> =
-        serde_json::from_str(&std::fs::read_to_string(format!("{root}/tests/fixtures/expr_strokes.json")).unwrap())
-            .unwrap();
+    let fixtures: Vec<Fixture> = serde_json::from_str(
+        &std::fs::read_to_string(
+            custom
+                .clone()
+                .unwrap_or_else(|| format!("{root}/tests/fixtures/expr_strokes.json")),
+        )
+        .unwrap(),
+    )
+    .unwrap();
     let (mut exact, mut dist, mut total_len) = (0usize, 0usize, 0usize);
     for f in &fixtures {
         let strokes: Vec<Vec<Point>> = f
@@ -70,6 +78,9 @@ fn expressions_on_unseen_fonts() {
     let n = fixtures.len();
     let cer = dist as f64 / total_len as f64;
     eprintln!("exact {exact}/{n}, character error rate {:.1} %", 100.0 * cer);
+    if custom.is_some() {
+        return;
+    }
     assert!(n >= 30);
     // Floors measured on the first run (see models/MODEL.md); they only guard against regressions.
     assert!(
@@ -80,4 +91,4 @@ fn expressions_on_unseen_fonts() {
 }
 
 const EXACT_FLOOR: f64 = 0.05;
-const CER_CEILING: f64 = 0.55;
+const CER_CEILING: f64 = 0.50;

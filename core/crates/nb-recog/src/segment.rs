@@ -157,7 +157,18 @@ pub fn group(strokes: &[Vec<Point>], vin: &[bool]) -> Vec<Group> {
                 && p0.x <= g.bbox.x1 + 0.1 * h
                 && p0.y >= g.bbox.y0 - 0.1 * h
                 && p0.y <= g.bbox.y1 + 0.1 * h;
-            if touch || (cx >= g.bbox.x0 - m && cx <= g.bbox.x1 + m && (!tiny || bar || g.tiny || dot_a || dot_b)) {
+            // A tiny stroke whose centre lies inside the glyph's box is ink on that glyph (the tail
+            // or end of a stroke), not a dot: dots sit beside, above or below.
+            let inside = tiny
+                && cx >= g.bbox.x0
+                && cx <= g.bbox.x1
+                && cy >= g.bbox.y0 - 0.1 * h
+                && cy <= g.bbox.y1 + 0.1 * h
+                && !bar;
+            if touch
+                || inside
+                || (cx >= g.bbox.x0 - m && cx <= g.bbox.x1 + m && (!tiny || bar || g.tiny || dot_a || dot_b))
+            {
                 g.strokes.push(i);
                 g.bbox = g.bbox.union(&b);
                 g.tiny = g.tiny && tiny;
@@ -245,6 +256,12 @@ pub(crate) mod tests {
             line((200.0, 60.0), (200.0, 130.0)),
         ];
         assert_eq!(split_fractions(&eq).len(), 1);
+    }
+
+    #[test]
+    fn tiny_stroke_inside_a_glyph_belongs_to_it() {
+        let s = vec![line((92.0, 60.0), (108.0, 140.0)), line((100.0, 120.0), (101.0, 121.0))];
+        assert_eq!(group(&s, &[]).len(), 1);
     }
 
     #[test]

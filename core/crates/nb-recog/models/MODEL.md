@@ -28,7 +28,7 @@ Seeds: network init `PRNGKey(0)`, dropout `PRNGKey(1)`, data generators seeded p
 | Synthetic strokes (50 per class, new draws) | 95.6 % |
 | Held-out fonts (4 fonts the model never saw, 39 classes) | 89.2 % |
 | Held-out fonts with ligature strokes (cut cursive pieces) | 66.5 % |
-| Whole expressions (40, held-out fonts, `tests/expr_e2e.rs`) | 3 exact of 40; character error rate 51 % |
+| Whole expressions (40, held-out fonts, `tests/expr_e2e.rs`) | 3 exact of 40; character error rate 44.8 % |
 | Rust vs numpy forward pass (`tests/glyph_parity.rs`) | agree within 1e-3 |
 
 Read these as optimistic: fonts and synthetic strokes are cleaner and more regular than a person's handwriting. Mikajy's classic CNN scored 49 % recall on 29 real samples. Cursive words (`sin`, `cos`, `log`), the variable `x` (read through the `×` glyph), fractions with several terms and anything written in several lines are weak. Plain arithmetic is the best case.
@@ -36,3 +36,7 @@ Read these as optimistic: fonts and synthetic strokes are cleaner and more regul
 ## Rules for replacing it
 
 Any new weights need the same record: data sources with their licences read from the licence text, the exact command, and the same evaluation. No dataset with a non-commercial, research-only or share-alike-with-NC licence (MathWriting, CROHME). See `docs/spikes/p0-06-glyph-model.md`.
+
+## How the pipeline was tuned
+
+After the model was trained, the grouping and dot rules were adjusted against a **separate development set** (80 expressions, seed 23, same held-out fonts; `tools/make_expr_fixtures.py ... 80 23`), never against the committed 40-expression test set (seed 11). Development set: 11 to 15 exact of 80, character error rate 46.4 % to 41.0 %; test set: 51.0 % to 44.8 %. Changes: the "dot" size is relative to the line's glyphs (a small `+` is not a dot), and a tiny stroke inside a glyph's box joins that glyph. The test set was only measured, not used to choose these.
