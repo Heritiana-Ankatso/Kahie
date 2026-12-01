@@ -248,6 +248,9 @@
     <string name="no_camera">No camera app found</string>
     <string name="attachment_too_large">This file is too large (more than %1$d MB)</string>
     <string name="no_app_for_file">No app can open this file</string>
+    <string name="recognise_math">Recognise as maths</string>
+    <string name="recognise_math_no_model">No handwriting model in this build</string>
+    <string name="recognise_math_none">Could not read this as maths</string>
     <string name="group">Group</string>
     <string name="ungroup">Ungroup</string>
     <string name="crop_rotate">Crop / rotate image</string>

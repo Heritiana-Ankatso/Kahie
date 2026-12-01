@@ -4,7 +4,7 @@
 
 use crate::{item_key, new_id, render_stroke, Current, InkTool, PageDoc, RenderItem, State};
 use nb_ink::{erase_pieces, nib_radius, Point};
-use nb_model::{normalize_spans, Content, Interp, Item, Op, Similarity, Stroke, TextSpan, IDENTITY};
+use nb_model::{normalize_spans, Content, Interp, Item, Op, Similarity, Stroke, TextSpan, Tool, IDENTITY};
 use std::collections::{BTreeMap, HashSet};
 
 /// Formatting of a run of a text block (P1-17). Offsets are UTF-16 code units, as Android
@@ -325,6 +325,26 @@ impl PageDoc {
     pub fn grouped(&self, ids: Vec<String>) -> bool {
         let st = self.state.lock().unwrap();
         ids.iter().any(|id| st.doc.page().groups.contains_key(id))
+    }
+
+    /// Pen strokes among the selected items, in writing order (for handwriting recognition).
+    pub fn selection_strokes(&self, ids: Vec<String>) -> Vec<Vec<crate::hwr::HwrPoint>> {
+        let st = self.state.lock().unwrap();
+        st.doc
+            .page()
+            .items
+            .iter()
+            .filter(|it| ids.contains(&it.id))
+            .filter_map(|it| match &it.content {
+                Content::Stroke(s) if matches!(s.tool, Tool::Pen | Tool::Pencil | Tool::Brush) => Some(
+                    s.points
+                        .iter()
+                        .map(|p| crate::hwr::HwrPoint { x: p.x, y: p.y })
+                        .collect(),
+                ),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Plain text of the selected text blocks, top to bottom (for the system clipboard).

@@ -1,8 +1,12 @@
 //! Shape recognition: turns a hand-drawn stroke into a clean geometric
 //! interpretation. Raw ink is never modified (ADR-0003). Port of `app/web/src/shapes.js`.
 
+pub mod glyph;
+pub mod hwr;
 pub mod instruments;
+pub mod segment;
 pub mod snap;
+pub mod structure;
 
 use nb_ink::{dist, dist_to_segment, path_length, simplify, Point};
 use serde::{Deserialize, Serialize};

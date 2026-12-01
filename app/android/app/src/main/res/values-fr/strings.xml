@@ -246,6 +246,9 @@
     <string name="no_camera">Aucune application d\'appareil photo</string>
     <string name="attachment_too_large">Ce fichier est trop volumineux (plus de %1$d Mo)</string>
     <string name="no_app_for_file">Aucune application ne peut ouvrir ce fichier</string>
+    <string name="recognise_math">Reconnaître en maths</string>
+    <string name="recognise_math_no_model">Aucun modèle d\'écriture dans cette version</string>
+    <string name="recognise_math_none">Impossible de lire ceci comme des maths</string>
     <string name="group">Grouper</string>
     <string name="ungroup">Dissocier</string>
     <string name="crop_rotate">Rogner / pivoter l\'image</string>

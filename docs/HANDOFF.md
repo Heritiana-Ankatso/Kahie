@@ -1,6 +1,6 @@
 # Hand-off
 
-**Date:** 2026-11-24 · **`main`:** `dca9ced` (PR #7) · **Working branch:** `ccr-121ac074-e1jgb6`, same content as `main` · **Open PRs:** none
+**Date:** 2026-12-01 (handwriting addendum, see §3a; the rest dates from 2026-11-24) · **`main`:** `dca9ced` (PR #7) · **Working branch:** `ccr-121ac074-e1jgb6`, same content as `main` · **Open PRs:** none
 
 This page is for whoever picks up Kahie next, whether a person or an agent session. It covers the current state, what changed in the last session, how to work on the code, and what remains. `docs/STATUS.md` keeps the detailed, item-by-item status. `docs/user-guide.md` describes every feature from the user's side.
 
@@ -77,6 +77,23 @@ PR #7 (squash `dca9ced`) brought into `main`:
   - Rust side: `docexport.rs` uses the extent width for LaTeX figure widths.
 - **Auto-width text boxes:** a box counts as auto-width while its width equals the natural width of its text (within 1.5 px). This uses `RichText.naturalWidth`; there is no stored flag, so the document schema is unchanged.
 
+## 3a. Handwriting recognition (2026-12-01, PR #16)
+
+Free, offline, **experimental** recognition of handwritten maths, in `core/crates/nb-recog`:
+
+| Part | Where | Notes |
+|---|---|---|
+| Glyph CNN | `glyph.rs`, `models/glyph-v1.f16.json` | 39 symbols; trained only on synthetic strokes and OFL-font skeletons (`models/MODEL.md`, `models/fonts-manifest.tsv`). 89.2 % on held-out fonts. |
+| Grouping | `segment.rs` | `group()` ported from Mikajy; `split_fractions()` is new (bar + numerator + denominator before grouping). |
+| Structure | `structure.rs` | `assign_sup`, `word_fix` ported; fractions, roots (`sqrt`), `x` versus `*`, linear writer are new. Output is what `nb_math::parse` reads. |
+| Pipeline and traits | `hwr.rs` | `ClassicMath` implements `MathHwr`; `TextHwr` is defined, not implemented. |
+| FFI | `nb-ffi/src/hwr.rs`, `PageDoc::selection_strokes` | `load_math_model`, `read_math` (linear text, LaTeX, validity, score). |
+| Android | `HandwritingMaths.kt`, `EditingUi.recogniseMath`, `MainActivity.replaceInkWithMath` | Select ink, then "Recognise as maths": pick a reading, the ink becomes a maths block. The model is an asset taken from `models/`. **Never run on a device or emulator**: only compiled in CI. The Malagasy strings are my own draft. |
+
+Measured on 40 synthetic expressions with unseen fonts: 3 exact, character error rate 51 % (floors in `tests/expr_e2e.rs`). Per-glyph accuracy is the limit; cursive words, the variable `x`, and multi-term fractions are weak. Do not present it as finished.
+
+Licence: the code was ported from Mikajy with the copyright holder's agreement to use it under GPL-3.0-or-later (nothing to change in the Mikajy repository, per the owner). Its `seq1-research.json` (MathWriting) and `model4.f16.json` (training data unconfirmed) were *not* used.
+
 ## 4. How to work on it
 
 | Task | Command / place |
@@ -120,7 +137,7 @@ Conventions:
    - showing the instrument's position persistently across pages (today it is per view)
 4. **E2.11 layers, E2.1 maths editor, E2.2 typesetting** (Typst + MiTeX spike done in P0-09).
 5. **P0-05:** Android tile cache from `nb-render` display lists. Justify it with device frame rates first.
-6. **Handwriting recognition** (P1-29–31), once the corpus exists.
+6. **Handwriting recognition**: improve the maths pipeline (context rules from Mikajy `ctxfix`, cursive cuts `segmentStroke`, a stroke-sequence model trained on free data); text FR/EN/MG once the corpus exists (`docs/spikes/p1-29-text-hwr-free.md`).
 
 ### Known limitations
 

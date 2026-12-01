@@ -1151,6 +1151,26 @@ class MainActivity : Activity() {
             .show()
     }
 
+    /** Replaces the ink `ids` with a maths block for [latex] where the ink was (handwriting recognition). */
+    fun replaceInkWithMath(ids: List<String>, latex: String) {
+        val d = doc ?: return
+        val renderer = mathRenderer ?: return
+        val b = d.boundsOf(ids)
+        if (b.size < 4) return
+        val size = (b[3] * 0.55f).coerceIn(18f, 60f)
+        val color = (ink.penColor and 0xFFFFFF).toUInt()
+        renderer.request(latex, size, (color.toInt() and 0xFFFFFF) or (0xFF shl 24)) { r ->
+            if (r.error) { toast(getString(R.string.math_error)); return@request }
+            val w = if (r.width > 0f) r.width else 60f
+            val h = if (r.height > 0f) r.height else size * 1.4f
+            d.deleteItems(ids)
+            d.addMath(b[0].toDouble(), b[1].toDouble(), w.toDouble(), h.toDouble(), latex, size.toDouble(), color)
+            ink.clearSelection()
+            ink.refresh()
+            ink.onChanged()
+        }
+    }
+
     /** Create a plot at (x, y) or edit the one tapped: one expression per line + window. */
     private fun editPlot(x: Float, y: Float, blockId: String?) {
         val d = doc ?: return

@@ -60,6 +60,8 @@ android {
             jniLibs.srcDir(generatedJni.get().asFile)
             // MathJax (Apache-2.0) shared with Kahie Web: assets/mathjax/tex-svg-full.js
             assets.srcDir(rootDir.resolve("../web/vendor"))
+            // Handwriting model shared with the Rust core: assets/glyph-v1.f16.json
+            assets.srcDir(rootDir.resolve("../../core/crates/nb-recog/models"))
         }
     }
 

@@ -3,11 +3,11 @@
 Living file: updated at the end of every work session so the next one can resume without context.
 Working branch: `ccr-121ac074-e1jgb6`. Merged into `main` by squash: PRs #2, #3, #5 and #7 (`main` = `dca9ced`, same content as the branch). Keep squash-merging (commit `a7ad8c9` on the branch holds ~300 MiB of build output). After a squash-merge, the branch is merged with `main` (as in `f253ab2`) so later PRs show only new work.
 
-**Last updated:** 2026-11-24 · Hand-off summary for the next session: [`docs/HANDOFF.md`](HANDOFF.md)
+**Last updated:** 2026-12-01 · Hand-off summary for the next session: [`docs/HANDOFF.md`](HANDOFF.md)
 
 ## Decisions (all in `docs/decisions-open.md`)
 
-GPL-3.0-or-later · Android only (12+, 6 GB) · FR/EN/MG for UI and handwriting · Loro · Giac · opt-in crash reports · self-hostable relay · `.kahie` · D2 (recognition engine) waits for P0-06.
+GPL-3.0-or-later · Android only (12+, 6 GB) · FR/EN/MG for UI and handwriting · Loro · Giac · opt-in crash reports · self-hostable relay · `.kahie` · D2 (recognition engine): leaning to in-house, free data only (see `docs/spikes/p0-06-glyph-model.md`).
 
 ## Phase 0 progress
 
@@ -18,7 +18,7 @@ GPL-3.0-or-later · Android only (12+, 6 GB) · FR/EN/MG for UI and handwriting 
 | P0-03 CRDT validation | Done on desktop | `docs/spikes/p0-03-loro.md`; device run pending |
 | P0-04 FFI spike | Done on desktop | `docs/spikes/p0-04-ffi.md`; JNA overhead on device pending |
 | P0-05 Rendering pipeline | Core done on desktop | `docs/spikes/p0-05-render.md`; Android tile cache + device fps pending |
-| P0-06 HWR benchmark | Blocked on corpus | Protocol + tool ready (P0-16) |
+| P0-06 HWR benchmark | Maths symbols: experimental model shipped; text: blocked on corpus | `nb_recog::glyph` + `models/glyph-v1.f16.json` (free data only, 89 % on held-out fonts); corpus protocol + tool ready (P0-16); text plan in `docs/spikes/p1-29-text-hwr-free.md` |
 | P0-07 CAS (Giac) | Done on Android (arm64 + x86_64), 88/88 on desktop, runs in the APK | `docs/spikes/p0-07-giac.md`; `nb_math::cas` (feature `giac`); arm64 lib **11.0 MB** (5.6 MB gzipped), was 23.7 MB |
 | P0-08 On-device LLM | Not started | Needs devices |
 | P0-09 Typesetting | Done on desktop | `docs/spikes/p0-09-typesetting.md`: Typst + MiTeX, 99/99 formulas; APK size reduction pending |
@@ -104,6 +104,6 @@ How to iterate without the Android SDK here: generate bindings and compile them 
 2. Phase 1 in parallel branches (2026-11-21/22): organisation & search merged (`8b77c90`, `9911acd`); editing tools merged (`2af45b1`, `cd22389`). PDF/UI/quality merged (`4e3d969`…`c33f52a`). Phase 1 remaining: P1-29–31 handwriting (corpus), P1-42 desktop (dropped by D3), P1-47 pilot (owner); partial items listed under "Android app". Earlier P1 items that need no device. (Done: P1-05 incl. custom sizes, horizontal scrolling, P1-08 page + notebook templates, P1-34 SVG export, P1-15 copy/paste, P1-16 z-order, P1-28 page versions, P1-27 backup, P1-36 share, E2E encryption of sync.)
 3. (Done: client-side compaction of encrypted logs, `KHC1` frames, `Store::compact_upto`.) Horizontal scrolling shows one page at a time (no neighbour preview); refine after device testing.
 4. P0-05 Android tile cache using `nb-render` display lists (needs device fps to justify).
-5. Handwriting recognition (D2 pending P0-06 corpus).
+5. Handwriting recognition: maths symbols and structure exist (experimental, PR #16); text (FR/EN/MG) needs the corpus (D2). Plan: `docs/spikes/p1-29-text-hwr-free.md`.
 
 Known limitations: images/backgrounds live in the page CRDT (fine for photos/worksheets; large PDFs will need a side asset store); text blocks are plain text (no rich text yet).
