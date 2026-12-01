@@ -7,6 +7,7 @@
    back to English, which a screen reader then reads in the wrong voice).
 3. Every icon drawable used by the toolbar is referenced with a label (contentDescription)
    in Kotlin: `iconButton(R.drawable.x, R.string.y)` or `tool(..., R.drawable.x, R.string.y)`.
+4. No vector drawable uses compact arc flags, which Android cannot parse (invisible icon).
 
 Usage: app/android/ci/a11y-check.py   (exit status 1 on any failure)
 """
@@ -98,6 +99,14 @@ def main():
         if uses and not all(re.search(r"R\.string\.\w+", u) for u in uses):
             print(f"icon {icon} is used without a label: {uses}")
             bad += 1
+    # Android's vector path parser does not read compact arc flags ("a2 2 0 012 2"): the whole
+    # path silently fails and the icon is invisible. Write flags separately ("0 0 1 2 2").
+    arc = re.compile(r"[aA]\s*[-\d.]+[\s,]+[-\d.]+[\s,]+[-\d.]+[\s,]+[01][01]")
+    for f in sorted((RES / "drawable").glob("*.xml")):
+        for d in re.findall(r'pathData="([^"]*)"', f.read_text()):
+            if arc.search(d):
+                print(f"{f.name}: compact arc flags in pathData (invisible on Android): {arc.search(d).group(0)}")
+                bad += 1
     print("a11y-check:", "OK" if not bad else f"{bad} problem(s)")
     return 1 if bad else 0
 

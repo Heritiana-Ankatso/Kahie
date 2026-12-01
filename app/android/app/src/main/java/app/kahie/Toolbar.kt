@@ -123,7 +123,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         val m = dimen(R.dimen.kahie_space_m)
         val dividerSpace = (2 * m + dp).toInt()
         itemW = if (side || advanced) touch
-        else ((a.resources.displayMetrics.widthPixels - 2 * m - dividerSpace) / 7).coerceIn((44 * dp).toInt(), (52 * dp).toInt())
+        else ((a.resources.displayMetrics.widthPixels - 2 * m - dividerSpace) / 7).coerceIn((36 * dp).toInt(), (52 * dp).toInt())
 
         val bar = LinearLayout(a).apply {
             orientation = if (side) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
