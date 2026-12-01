@@ -24,7 +24,8 @@ fn rust_matches_numpy() {
     };
     let m = GlyphModel::from_json(&json).unwrap();
     let par: Parity =
-        serde_json::from_str(&std::fs::read_to_string(format!("{root}/tests/fixtures/glyph_parity.json")).unwrap()).unwrap();
+        serde_json::from_str(&std::fs::read_to_string(format!("{root}/tests/fixtures/glyph_parity.json")).unwrap())
+            .unwrap();
     assert_eq!(m.classes(), par.cls.as_slice());
     assert!(par.cases.len() >= 16);
     for (k, c) in par.cases.iter().enumerate() {
