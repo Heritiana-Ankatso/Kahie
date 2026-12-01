@@ -91,6 +91,15 @@ class EditingUi(
         const val PREF_AUTO_CONVERT = "autoConvertText"
         /** Pause after the last stroke before automatic conversion. */
         const val AUTO_PAUSE_MS = 2500L
+        /** The pen as it was left ([restore], [rememberPen]). */
+        private const val PREF_PEN_COLOR = "penColor"
+        private const val PREF_HL_COLOR = "highlighterColor"
+        private const val PREF_TOOL = "lastTool"
+        private const val PREF_PEN_WIDTH = "penWidthExact"
+        private const val PREF_HL_WIDTH = "highlighterWidthExact"
+        private const val PREF_ERASER_SIZE = "eraserSizeExact"
+        /** Tools worth reopening on: the drawing ones (not select, text, maths or plot, which act on a tap). */
+        private val RESTORED_TOOLS = setOf(InkView.Tool.PEN, InkView.Tool.PENCIL, InkView.Tool.BRUSH, InkView.Tool.HIGHLIGHTER, InkView.Tool.ERASER)
         /** Largest attachment stored in a page (they sync with it). */
         const val MAX_ATTACHMENT = 25 * 1024 * 1024
         /** Largest TIFF file read for insertion (scans can be big; decoded and downsized by the core). */
@@ -116,7 +125,7 @@ class EditingUi(
             val grid = GridLayout(activity).apply { columnCount = 6; setPadding((12 * dp).toInt(), (8 * dp).toInt(), (12 * dp).toInt(), 0) }
             for ((i, c) in colors.withIndex()) {
                 grid.addView(View(activity).apply {
-                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(c); setStroke((1 * dp).toInt(), 0xFFDEDAD0.toInt()) }
+                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(c); setStroke((1 * dp).toInt(), activity.getColor(R.color.kahie_divider)) }
                     contentDescription = activity.getString(R.string.color) + " " + (i + 1)
                     layoutParams = GridLayout.LayoutParams().apply {
                         width = (36 * dp).toInt(); height = (36 * dp).toInt(); setMargins((5 * dp).toInt(), (5 * dp).toInt(), (5 * dp).toInt(), (5 * dp).toInt())
@@ -156,12 +165,54 @@ class EditingUi(
     private fun toast(msg: String) = Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show()
     private fun changed() { ink.refresh(); ink.onChanged() }
 
-    /** Apply the saved tool settings to the canvas. */
+    /**
+     * Apply the saved tool settings to the canvas: eraser modes, stylus button, and the pen as it
+     * was left (tool, colours, widths), so a restart, a language or theme change, or a new toolbar
+     * layout (all of which recreate the activity) does not reset it to a black medium pen.
+     */
     fun restore() {
         ink.partialEraser = prefs.getBoolean("partialEraser", false)
         ink.eraserEndPartial = prefs.getBoolean("eraserEndPartial", false)
         ink.sideButton = prefs.getInt("sideButton", 0)
-        setWidth(prefs.getInt("widthPreset", 2))
+        setWidth(widthPreset())
+        // Exact widths from the style editor override the preset until a preset is chosen again.
+        if (prefs.contains(PREF_PEN_WIDTH)) {
+            ink.penWidth = prefs.getFloat(PREF_PEN_WIDTH, 3f).toDouble()
+            ink.highlighterWidth = prefs.getFloat(PREF_HL_WIDTH, 20f).toDouble()
+            ink.eraserRadius = prefs.getFloat(PREF_ERASER_SIZE, 9f).toDouble()
+        }
+        ink.penColor = prefs.getInt(PREF_PEN_COLOR, ink.penColor)
+        ink.highlighterColor = prefs.getInt(PREF_HL_COLOR, ink.highlighterColor)
+        prefs.getString(PREF_TOOL, null)?.let { name ->
+            runCatching { InkView.Tool.valueOf(name) }.getOrNull()?.takeIf { it in RESTORED_TOOLS }?.let { ink.tool = it }
+        }
+    }
+
+    /** Save the pen as it is now (see [restore]); called when the activity pauses. */
+    fun rememberPen() {
+        val e = prefs.edit()
+            .putInt(PREF_PEN_COLOR, ink.penColor)
+            .putInt(PREF_HL_COLOR, ink.highlighterColor)
+        if (ink.tool in RESTORED_TOOLS) e.putString(PREF_TOOL, ink.tool.name)
+        if (activeWidthPreset() < 0) {
+            e.putFloat(PREF_PEN_WIDTH, ink.penWidth.toFloat())
+                .putFloat(PREF_HL_WIDTH, ink.highlighterWidth.toFloat())
+                .putFloat(PREF_ERASER_SIZE, ink.eraserRadius.toFloat())
+        } else {
+            e.remove(PREF_PEN_WIDTH).remove(PREF_HL_WIDTH).remove(PREF_ERASER_SIZE)
+        }
+        e.apply()
+    }
+
+    /** Index into [widths] of the last preset chosen. */
+    fun widthPreset() = prefs.getInt("widthPreset", 2)
+
+    /** The preset the widths match now, or -1 after exact widths were set in the style editor. */
+    fun activeWidthPreset(): Int {
+        val i = widthPreset().coerceIn(0, widths.size - 1)
+        val f = widths[i]
+        val same = { a: Double, b: Double -> kotlin.math.abs(a - b) < 1e-6 }
+        return if (same(ink.penWidth, 3.0 * f) && same(ink.highlighterWidth, 20.0 * f) && same(ink.eraserRadius, 9.0 * f)) i else -1
     }
 
     fun setWidth(i: Int) {
@@ -169,7 +220,7 @@ class EditingUi(
         ink.penWidth = 3.0 * f
         ink.highlighterWidth = 20.0 * f
         ink.eraserRadius = 9.0 * f
-        prefs.edit().putInt("widthPreset", i).apply()
+        prefs.edit().putInt("widthPreset", i).remove(PREF_PEN_WIDTH).remove(PREF_HL_WIDTH).remove(PREF_ERASER_SIZE).apply()
     }
 
     // ---------- tool options (P1-10, P1-11) ----------
@@ -182,7 +233,8 @@ class EditingUi(
             setPadding(pad, pad / 2, pad, 0)
         }
         fun heading(res: Int) = TextView(activity).apply {
-            text = activity.getString(res); textSize = 13f; setTextColor(0xFF6B6F78.toInt()); setPadding(0, (10 * dp).toInt(), 0, (4 * dp).toInt())
+            text = activity.getString(res); textSize = 13f; setTextColor(activity.getColor(R.color.kahie_on_surface_muted)); setPadding(0, (10 * dp).toInt(), 0, (4 * dp).toInt())
+            isAccessibilityHeading = true
         }.also { box.addView(it) }
         heading(R.string.tool)
         val tools = listOf(
@@ -207,7 +259,7 @@ class EditingUi(
             (v.background as GradientDrawable).setColor(if (hl) ink.highlighterColor else ink.penColor)
         }
         val current = View(activity).apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke((1 * dp).toInt(), 0xFFDEDAD0.toInt()) }
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke((1 * dp).toInt(), activity.getColor(R.color.kahie_divider)) }
             layoutParams = LinearLayout.LayoutParams((36 * dp).toInt(), (36 * dp).toInt())
             contentDescription = activity.getString(R.string.color)
         }
@@ -218,7 +270,7 @@ class EditingUi(
             setPadding((12 * dp).toInt(), 0, 0, 0)
             gravity = Gravity.CENTER_VERTICAL
             minHeight = (36 * dp).toInt()
-            setTextColor(0xFF2B59C3.toInt())
+            setTextColor(activity.getColor(R.color.kahie_accent))
             setOnClickListener {
                 val hl = ink.tool == InkView.Tool.HIGHLIGHTER
                 pickColor(activity, if (hl) highlighterPalette else penPalette, R.string.color, allowDefault = false) { c ->
@@ -237,17 +289,19 @@ class EditingUi(
         val dots = ArrayList<View>()
         for ((i, f) in widths.withIndex()) {
             val dot = (4 + f * 7) * dp
+            // Theme colours: a hard-coded near-black dot vanished on the dark dialog.
             val v = object : View(activity) {
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1D1D1F.toInt() }
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = activity.getColor(R.color.kahie_on_surface) }
+                val selPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = (activity.getColor(R.color.kahie_accent) and 0xFFFFFF) or 0x40000000 }
                 override fun onDraw(c: Canvas) {
-                    if (isSelected) c.drawCircle(width / 2f, height / 2f, width / 2f - 2 * dp, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x332B59C3 })
+                    if (isSelected) c.drawCircle(width / 2f, height / 2f, width / 2f - 2 * dp, selPaint)
                     c.drawCircle(width / 2f, height / 2f, dot.toFloat() / 2, paint)
                 }
             }
             v.isSelected = i == selected
             v.contentDescription = activity.getString(R.string.width) + " " + (i + 1)
             v.layoutParams = LinearLayout.LayoutParams((44 * dp).toInt(), (44 * dp).toInt())
-            v.setOnClickListener { setWidth(i); dots.forEachIndexed { k, d -> d.isSelected = k == i; d.invalidate() } }
+            v.setOnClickListener { setWidth(i); dots.forEachIndexed { k, d -> d.isSelected = k == i; d.invalidate() }; onDone() }
             dots.add(v)
             widthRow.addView(v)
         }

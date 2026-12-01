@@ -386,4 +386,7 @@
     <string name="more_select">Sélectionner et chercher</string>
     <string name="more_page">Page</string>
     <string name="more_tools">Outils</string>
+    <!-- Audit de l’interface (2026-12-01) -->
+    <string name="clear_confirm">Effacer cette page ? Tout ce qu’elle contient est retiré ; Annuler le rétablit.</string>
+    <string name="selection_actions">Actions sur la sélection</string>
 </resources>

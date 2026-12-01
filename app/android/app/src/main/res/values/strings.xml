@@ -388,4 +388,7 @@
     <string name="more_select">Select and find</string>
     <string name="more_page">Page</string>
     <string name="more_tools">Tools</string>
+    <!-- UI audit (2026-12-01) -->
+    <string name="clear_confirm">Clear this page? Everything on it is removed; Undo brings it back.</string>
+    <string name="selection_actions">Selection actions</string>
 </resources>

@@ -36,8 +36,10 @@ import android.widget.TextView
  *   in the bottom corner of the page ([pageNav]). The pen and highlighter show a dot in their
  *   current colour; tapping the selected one again opens its colours and thicknesses;
  *   everything else is in the *More* sheet.
- * - **Advanced mode**: every tool and action on the bar, colour swatches and widths, and a
- *   full style editor (any colour, exact widths, eraser size, shape tidying).
+ * - **Advanced mode**: the frequent tools and actions on the bar as icons, in groups (draw |
+ *   colours | widths | history | insert | drawing aids | page and notebook | view), and a full
+ *   style editor (any colour, exact widths, eraser size). Rarer actions (lasso, selection,
+ *   tool options, clear page) stay in *More*.
  * - **Position**: top bar, or side rail. **Left-handed**: the rail goes to the right and the
  *   top bar's order is mirrored, so the tools sit under the free hand.
  *
@@ -75,12 +77,18 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         val search: () -> Unit = {},
         /** Virtual instruments (E2.10). */
         val instruments: () -> Unit = {},
+        /** One of [EditingUi.widths] chosen on the bar (index); saved as the width preset. */
+        val widthPreset: (Int) -> Unit = {},
+        /** The width preset in use, to mark its button. */
+        val currentWidthPreset: () -> Int = { -1 },
     )
 
     companion object {
         const val PREF_MODE = "uiMode"            // "simple" | "advanced"
         const val PREF_POSITION = "toolbarPosition" // "top" | "side"
         const val PREF_LEFT_HANDED = "leftHanded"
+        /** Thin, medium and thick on the bar: indices into [EditingUi.widths] (0.6, 1.0, 1.6). */
+        private val BAR_WIDTHS = listOf(Triple(1, 7, R.string.width_thin), Triple(2, 11, R.string.width_medium), Triple(3, 16, R.string.width_thick))
 
         val PEN_COLORS = intArrayOf(0xFF1D1D1F.toInt(), 0xFF2B59C3.toInt(), 0xFFD1495B.toInt(), 0xFF2A9D8F.toInt(), 0xFFE09F3E.toInt())
         val HIGHLIGHTER_COLORS = intArrayOf(0xFFFFE066.toInt(), 0xFF9BE564.toInt(), 0xFF7CC6FE.toInt(), 0xFFFF99C8.toInt(), 0xFFFFB86B.toInt())
@@ -99,6 +107,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
 
     private val toolButtons = HashMap<InkView.Tool, View>()
     private val swatches = ArrayList<Pair<Int, View>>()
+    private val widthViews = ArrayList<Pair<Int, View>>()
     private var shapesBtn: View? = null
     private lateinit var undoBtn: ImageButton
     private lateinit var redoBtn: ImageButton
@@ -119,6 +128,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
     fun build(): View {
         toolButtons.clear()
         swatches.clear()
+        widthViews.clear()
         shapesBtn = null
         val touch = dimen(R.dimen.kahie_touch)
         val m = dimen(R.dimen.kahie_space_m)
@@ -137,35 +147,35 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         undoBtn = iconButton(R.drawable.ic_undo, R.string.undo) { act.undo() }
         redoBtn = iconButton(R.drawable.ic_redo, R.string.redo) { act.redo() }
         if (advanced) {
+            // Draw | colours | widths, style | history | insert | drawing aids | page and notebook | view.
             tools += tool(InkView.Tool.PEN, R.drawable.ic_pen, R.string.pen)
             tools += tool(InkView.Tool.HIGHLIGHTER, R.drawable.ic_highlighter, R.string.highlighter)
             tools += tool(InkView.Tool.ERASER, R.drawable.ic_eraser, R.string.eraser)
+            tools += tool(InkView.Tool.SELECT, R.drawable.ic_select, R.string.select_tool) { act.selectTool() }
             tools += divider()
             for (i in PEN_COLORS.indices) tools += swatch(i, swatches)
             tools += divider()
-            tools += widthButton(0.6, 7, R.string.width_thin)
-            tools += widthButton(1.0, 11, R.string.width_medium)
-            tools += widthButton(2.0, 16, R.string.width_thick)
+            for ((preset, dot, label) in BAR_WIDTHS) tools += widthButton(preset, dot, label, widthViews)
             tools += textButton(R.string.style) { showStyleEditor() }
-            tools += textButton(R.string.tool_options) { act.toolOptions() }
             tools += divider()
             tools += undoBtn
             tools += redoBtn
+            tools += divider()
+            tools += tool(InkView.Tool.TEXT, R.drawable.ic_m_text, R.string.text_tool) { act.textTool() }
+            tools += tool(InkView.Tool.MATH, R.drawable.ic_m_math, R.string.math_tool) { act.mathTool() }
+            tools += tool(InkView.Tool.PLOT, R.drawable.ic_m_plot, R.string.plot_tool) { act.plotTool() }
+            tools += iconButton(R.drawable.ic_m_image, R.string.insert) { act.image() }
+            tools += divider()
             shapesBtn = iconButton(R.drawable.ic_wand, R.string.shapes) { act.toggleShapes() }
             tools += shapesBtn!!
-            tools += tool(InkView.Tool.SELECT, R.drawable.ic_select, R.string.select_tool) { act.selectTool() }
-            tools += textButton(R.string.lasso_tool) { act.lasso() }
-            tools += textButton(R.string.selection) { act.selection() }
-            tools += textButton(R.string.insert) { act.image() }
-            tools += textButton(R.string.plot_tool) { act.plotTool() }
-            tools += textButton(R.string.math_tool) { act.mathTool() }
-            tools += textButton(R.string.text_tool) { act.textTool() }
-            tools += textButton(R.string.paper) { act.paper() }
-            tools += textButton(R.string.notebooks) { act.notebooks() }
-            tools += textButton(R.string.pages) { act.pages() }
-            tools += textButton(R.string.search) { act.search() }
+            tools += iconButton(R.drawable.ic_m_ruler, R.string.instruments) { act.instruments() }
+            tools += divider()
+            tools += iconButton(R.drawable.ic_m_paper, R.string.paper) { act.paper() }
+            tools += iconButton(R.drawable.ic_m_pages, R.string.pages) { act.pages() }
+            tools += iconButton(R.drawable.ic_m_notebooks, R.string.notebooks) { act.notebooks() }
+            tools += iconButton(R.drawable.ic_m_search, R.string.search) { act.search() }
+            tools += divider()
             tools += iconButton(R.drawable.ic_fit, R.string.fit) { act.fit() }
-            tools += iconButton(R.drawable.ic_trash, R.string.clear) { act.clear() }
             tools += iconButton(R.drawable.ic_more, R.string.more) { showMore(it) }
         } else {
             // Simple mode: exactly 7 items (WS8 principle 3): drawing tools | history | spacer | more.
@@ -264,6 +274,8 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
     /** Refresh selected states, swatch rings and undo/redo. */
     fun update() {
         for ((t, b) in toolButtons) styleSelected(b, t == ink.tool)
+        val preset = act.currentWidthPreset()
+        for ((i, v) in widthViews) { styleSelected(v, i == preset); v.invalidate() }
         val hl = ink.tool == InkView.Tool.HIGHLIGHTER
         val palette = if (hl) HIGHLIGHTER_COLORS else PEN_COLORS
         val names = if (hl) HIGHLIGHTER_COLOR_NAMES else PEN_COLOR_NAMES
@@ -310,16 +322,23 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
                 MoreItem(R.drawable.ic_fit, R.string.fit, action = act.fit),
             ))
         }
+        if (advanced) {
+            // The bar has everything else; these are the rarer actions.
+            groups += MoreGroup(R.string.more_select, listOf(
+                MoreItem(R.drawable.ic_select, R.string.lasso_tool, action = act.lasso),
+                MoreItem(R.drawable.ic_m_cursor, R.string.selection, action = act.selection),
+            ))
+        }
         val tools = ArrayList<MoreItem>()
         if (!advanced) tools += MoreItem(R.drawable.ic_m_shapes, R.string.shapes_title, action = act.toggleShapes)
-        tools += MoreItem(R.drawable.ic_m_ruler, R.string.instruments, action = act.instruments)
-        if (!advanced) tools += MoreItem(R.drawable.ic_pen, R.string.tool_options, action = act.toolOptions)
+        if (!advanced) tools += MoreItem(R.drawable.ic_m_ruler, R.string.instruments, action = act.instruments)
+        tools += MoreItem(R.drawable.ic_pen, R.string.tool_options, action = act.toolOptions)
         if (ink.doc?.pdfSource() != null) tools += MoreItem(R.drawable.ic_m_paper, R.string.pdf_text, action = act.pdfText)
         groups += MoreGroup(R.string.more_tools, tools)
         val last = ArrayList<MoreItem>()
         last += MoreItem(R.drawable.ic_m_settings, R.string.settings, action = act.settings)
         last += MoreItem(R.drawable.ic_m_help, R.string.tutorials, action = act.tutorials)
-        if (!advanced) last += MoreItem(R.drawable.ic_trash, R.string.clear, danger = true, action = act.clear)
+        last += MoreItem(R.drawable.ic_trash, R.string.clear, danger = true, action = act.clear)
         groups += MoreGroup(null, last)
 
         val dialog = Dialog(a)
@@ -418,9 +437,10 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         val local = ArrayList<Pair<Int, View>>()
         for (i in PEN_COLORS.indices) box.addView(swatch(i, local) { popup.dismiss() })
         box.addView(divider())
-        box.addView(widthButton(0.6, 7, R.string.width_thin) { popup.dismiss() })
-        box.addView(widthButton(1.0, 11, R.string.width_medium) { popup.dismiss() })
-        box.addView(widthButton(2.0, 16, R.string.width_thick) { popup.dismiss() })
+        val localWidths = ArrayList<Pair<Int, View>>()
+        for ((preset, dot, label) in BAR_WIDTHS) box.addView(widthButton(preset, dot, label, localWidths) { popup.dismiss() })
+        val preset = act.currentWidthPreset()
+        for ((i, v) in localWidths) styleSelected(v, i == preset)
         val hl = ink.tool == InkView.Tool.HIGHLIGHTER
         val palette = if (hl) HIGHLIGHTER_COLORS else PEN_COLORS
         val names = if (hl) HIGHLIGHTER_COLOR_NAMES else PEN_COLOR_NAMES
@@ -580,17 +600,30 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         return v
     }
 
-    private fun widthButton(factor: Double, dotPx: Int, label: Int, after: () -> Unit = {}) = View(a).apply {
+    /**
+     * A thickness preset ([EditingUi.widths] index): a dot of its size, ringed in the accent colour
+     * when it is the preset in use. Picking it saves the preset (pen, highlighter and eraser together).
+     */
+    private fun widthButton(preset: Int, dotPx: Int, label: Int, into: MutableList<Pair<Int, View>>, after: () -> Unit = {}): View = View(a).apply {
         contentDescription = a.getString(label)
         tooltipText = a.getString(label)
         val size = dimen(R.dimen.kahie_touch)
         layoutParams = LinearLayout.LayoutParams(size, size)
         val dot = dotPx * dp
         val fg = color(R.color.kahie_on_surface)
-        background = object : android.graphics.drawable.Drawable() {
-            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = fg }
-            override fun draw(c: android.graphics.Canvas) {
-                c.drawCircle(bounds.exactCenterX(), bounds.exactCenterY(), dot / 2, paint)
+        val ring = color(R.color.kahie_accent)
+        val view = this
+        background = object : Drawable() {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            override fun draw(c: Canvas) {
+                val cx = bounds.exactCenterX()
+                val cy = bounds.exactCenterY()
+                if (view.isSelected) {
+                    paint.style = Paint.Style.STROKE; paint.strokeWidth = 2 * dp; paint.color = ring
+                    c.drawCircle(cx, cy, minOf(bounds.width(), bounds.height()) / 2f - 5 * dp, paint)
+                }
+                paint.style = Paint.Style.FILL; paint.color = fg
+                c.drawCircle(cx, cy, dot / 2, paint)
             }
             override fun setAlpha(alpha: Int) {}
             override fun setColorFilter(f: android.graphics.ColorFilter?) {}
@@ -600,10 +633,37 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         isClickable = true
         isFocusable = true
         setOnClickListener {
-            ink.penWidth = 3.0 * factor
-            ink.highlighterWidth = 20.0 * factor
-            ink.eraserRadius = 9.0 * factor
+            act.widthPreset(preset)
+            update()
             after()
+        }
+        into.add(preset to this)
+    }
+
+    /**
+     * Actions on the current selection as a floating pill (duplicate, delete, more), so they are one
+     * tap away instead of behind *More → Selection*. The activity shows it while something is selected.
+     */
+    fun selectionBar(duplicate: () -> Unit, delete: () -> Unit, more: () -> Unit): View {
+        val w = dimen(R.dimen.kahie_touch)
+        return LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            val p = (4 * dp).toInt()
+            setPadding(p, p, p, p)
+            background = GradientDrawable().apply {
+                cornerRadius = 28 * dp
+                setColor(color(R.color.kahie_surface))
+                setStroke(dp.toInt(), color(R.color.kahie_divider))
+            }
+            elevation = 6 * dp
+            contentDescription = a.getString(R.string.selection_actions)
+            addView(iconButton(R.drawable.ic_copy, R.string.duplicate, w) { duplicate() })
+            addView(iconButton(R.drawable.ic_trash, R.string.delete, w) { delete() }.apply {
+                imageTintList = ColorStateList.valueOf(color(R.color.kahie_error))
+            })
+            addView(iconButton(R.drawable.ic_more, R.string.more, w) { more() })
+            visibility = View.GONE
         }
     }
 

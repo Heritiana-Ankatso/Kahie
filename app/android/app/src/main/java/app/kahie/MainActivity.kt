@@ -174,6 +174,30 @@ class MainActivity : Activity() {
                 setMargins(m, m, m, m)
             })
         }
+        // Duplicate / delete / more for the selection, one tap away while something is selected.
+        val selBar = toolbar.selectionBar(
+            duplicate = { doc?.let { d -> ink.select(d.duplicateItems(ink.selection, 24.0, 24.0)); ink.refresh(); ink.onChanged() } },
+            delete = { doc?.let { d -> d.deleteItems(ink.selection); ink.select(emptyList()); ink.refresh(); ink.onChanged() } },
+            more = { showSelectionActions() },
+        )
+        page.addView(selBar, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            val m = (12 * resources.displayMetrics.density).toInt()
+            setMargins(m, m, m, m)
+        })
+        ink.onSelectionChanged = { n ->
+            val show = n > 0 && !ink.readOnly
+            if (show) {
+                // At the top of the page; when the selection is up there under it, at the bottom, in the
+                // corner away from the page navigation pill.
+                val r = ink.selectionOnScreen()
+                val lp = selBar.layoutParams as android.widget.FrameLayout.LayoutParams
+                val top = r == null || r.top > (96 * dp)
+                lp.gravity = if (top) Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                    else Gravity.BOTTOM or (if (toolbar.leftHanded) Gravity.START else Gravity.END)
+                selBar.layoutParams = lp
+            }
+            selBar.visibility = if (show) View.VISIBLE else View.GONE
+        }
         root.addView(page, if (toolbar.side) LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
             else LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         if (toolbar.side && toolbar.leftHanded) root.addView(bar, barParams)
@@ -211,6 +235,7 @@ class MainActivity : Activity() {
         super.onPause()
         main.removeCallbacks(saveRunnable)
         saveNow()
+        editing.rememberPen()
         pageIds.getOrNull(pageIndex)?.let { prefs.edit().putString("pageId", it).apply() }
         io.execute { runCatching { notebook.save() } }
         backupIfDue()
@@ -1260,7 +1285,6 @@ class MainActivity : Activity() {
             .show()
     }
 
-    /** Duplicate / delete / deselect the current selection. */
     /** Page the clipboard was copied from: pasting there offsets the copy so it is visible. */
     private var copiedFrom: String? = null
 
@@ -1275,6 +1299,7 @@ class MainActivity : Activity() {
         ink.onChanged()
     }
 
+    /** Copy, duplicate, delete, order and the extra actions of the current selection (or paste). */
     private fun showSelectionActions() {
         val sel = ink.selection
         val d = doc ?: return
@@ -1455,59 +1480,50 @@ class MainActivity : Activity() {
         }).show()
     }
 
-    /** "More" actions of the page list, on the open page. */
+    /**
+     * "More" actions of the page list, on the open page, in groups: the page itself, its place in
+     * the notebook, sharing it, history, and deleting it last. Each label carries its action, so
+     * reordering the list cannot mismatch them.
+     */
     private fun showPageActions() {
-            run {
-                val actions = arrayOf(
-                    getString(R.string.rename_page),
-                    getString(R.string.move_page_up),
-                    getString(R.string.move_page_down),
-                    getString(R.string.move_page),
-                    getString(R.string.new_section),
-                    getString(R.string.delete_page),
-                    getString(R.string.trash),
-                    getString(R.string.export_png),
-                    getString(R.string.share_png),
-                    getString(R.string.page_versions),
-                    getString(R.string.paper_size),
-                    getString(R.string.export_svg),
-                    getString(R.string.new_page_from_template),
-                    getString(R.string.save_as_template),
-                )
-                AlertDialog.Builder(this)
-                    .setItems(actions) { _, which ->
-                        when (which) {
-                            0 -> renameCurrentPage()
-                            1 -> shiftCurrentPage(-1)
-                            2 -> shiftCurrentPage(1)
-                            3 -> moveCurrentPage()
-                            4 -> askText(R.string.section_title, "") { t ->
-                                if (t.isNotEmpty()) notebook.addSection(t)
-                                showPages()
-                            }
-                            5 -> confirmDeletePage()
-                            6 -> showTrash()
-                            7 -> startPngExport()
-                            8 -> sharePng()
-                            9 -> showVersions()
-                            10 -> choosePageSize()
-                            11 -> startSvgExport()
-                            12 -> newPageFromTemplate()
-                            else -> askText(R.string.template_name, pageTitleOrEmpty()) { name ->
-                                val d = doc ?: return@askText
-                                saveNow()
-                                io.execute {
-                                    val r = runCatching { Templates.save(this, d, name) }
-                                    main.post {
-                                        r.onSuccess { toast(getString(R.string.template_saved)) }
-                                            .onFailure { toast(getString(R.string.transfer_failed, it.message ?: "")) }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .show()
+        val actions: List<Pair<Int, () -> Unit>> = listOf(
+            R.string.rename_page to { renameCurrentPage() },
+            R.string.paper_size to { choosePageSize() },
+            R.string.new_page_from_template to { newPageFromTemplate() },
+            R.string.save_as_template to { saveCurrentPageAsTemplate() },
+            R.string.move_page_up to { shiftCurrentPage(-1) },
+            R.string.move_page_down to { shiftCurrentPage(1) },
+            R.string.move_page to { moveCurrentPage() },
+            R.string.new_section to {
+                askText(R.string.section_title, "") { t ->
+                    if (t.isNotEmpty()) notebook.addSection(t)
+                    showPages()
+                }
+            },
+            R.string.export_png to { startPngExport() },
+            R.string.share_png to { sharePng() },
+            R.string.export_svg to { startSvgExport() },
+            R.string.page_versions to { showVersions() },
+            R.string.trash to { showTrash() },
+            R.string.delete_page to { confirmDeletePage() },
+        )
+        AlertDialog.Builder(this)
+            .setItems(actions.map { getString(it.first) }.toTypedArray()) { _, which -> actions[which].second() }
+            .show()
+    }
+
+    private fun saveCurrentPageAsTemplate() {
+        askText(R.string.template_name, pageTitleOrEmpty()) { name ->
+            val d = doc ?: return@askText
+            saveNow()
+            io.execute {
+                val r = runCatching { Templates.save(this, d, name) }
+                main.post {
+                    r.onSuccess { toast(getString(R.string.template_saved)) }
+                        .onFailure { toast(getString(R.string.transfer_failed, it.message ?: "")) }
+                }
             }
+        }
     }
 
     private fun currentPageNode() =
@@ -1833,10 +1849,11 @@ class MainActivity : Activity() {
     }
 
     private fun confirmClear() {
+        if ((doc?.itemCount() ?: 0u) == 0u) return
         AlertDialog.Builder(this)
-            .setMessage(R.string.clear)
+            .setMessage(R.string.clear_confirm)
             .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
+            .setPositiveButton(R.string.clear) { _, _ ->
                 if (doc?.clear() == true) { ink.refresh(); ink.onChanged() }
             }
             .show()
@@ -1902,6 +1919,8 @@ class MainActivity : Activity() {
         },
         toolOptions = { editing.showToolOptions { updateToolbar() } },
         search = { showSearch() },
+        widthPreset = { editing.setWidth(it) },
+        currentWidthPreset = { editing.activeWidthPreset() },
     )
 
     /** Switch to `t`, or back to the pen if `t` is already on; show its hint once. */

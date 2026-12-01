@@ -40,12 +40,14 @@ class InkView(context: Context) : View(context) {
     var doc: PageDoc? = null
         set(value) {
             field = value
+            val hadSelection = selection.isNotEmpty()
             selection = emptyList()
             selBounds = null
             band = null
             paths.clear()
             fitted = false
             refresh()
+            if (hadSelection) onSelectionChanged(0)
         }
     var tool = Tool.PEN
     /** Viewer of a read-only shared notebook: touches only pan and zoom. */
@@ -445,6 +447,9 @@ class InkView(context: Context) : View(context) {
 
     private fun toPageX(x: Float) = (x - ox) / s
     private fun toPageY(y: Float) = (y - oy) / s
+
+    /** Bounds of the selection in view pixels, or null when nothing is selected. */
+    fun selectionOnScreen(): RectF? = selBounds?.let { RectF(it.left * s + ox, it.top * s + oy, it.right * s + ox, it.bottom * s + oy) }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         if (!fitted) { fit(); fitted = true }
