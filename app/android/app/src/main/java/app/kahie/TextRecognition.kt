@@ -20,8 +20,13 @@ import uniffi.nb_ffi.HwrPoint
  * Everything else (finding lines, structure, numbering) is in the Rust core.
  */
 object TextRecognition {
-    /** Languages offered, with the ML Kit tags to try for each (first that exists is used). */
-    val LANGUAGES = listOf("fr" to listOf("fr-FR", "fr"), "en" to listOf("en-US", "en"), "mg" to listOf("mg-MG", "mg"))
+    /**
+     * Languages offered, with the ML Kit tags to try for each (first that exists is used). The
+     * plain tags `fr`, `en` and `mg` (Malagasy, Latin script) are in Google's table of base models
+     * (developers.google.com/ml-kit/vision/digital-ink-recognition/base-models, checked 2026-12-01);
+     * `mg-MG` is not.
+     */
+    val LANGUAGES = listOf("fr" to listOf("fr"), "en" to listOf("en"), "mg" to listOf("mg"))
 
     private fun model(lang: String): DigitalInkRecognitionModel? {
         val tags = LANGUAGES.firstOrNull { it.first == lang }?.second ?: return null

@@ -14,7 +14,7 @@ python3 app/web/tools/serve.py 5178   # then open http://127.0.0.1:5178/
 
 ## Licence
 
-Kahie is free software under the [GNU General Public License v3.0 or later](LICENSE) (decision D1).
+Kahie is free software under the [GNU General Public License v3.0 or later](LICENSE) (decision D1). The Android app has an additional permission to link Google's ML Kit handwriting recognition: see [`LICENSE-EXCEPTION`](LICENSE-EXCEPTION).
 
 ## Where to start
 

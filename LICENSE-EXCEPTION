@@ -1,0 +1,28 @@
+Additional permission under GNU GPL version 3 section 7
+========================================================
+
+Kahie is licensed under the GNU General Public License, version 3 or (at your option)
+any later version (see the file LICENSE). The Android app (everything under
+`app/android/`, and the Kahie code it is built and linked together with) reads
+handwritten text with Google's ML Kit Digital Ink Recognition library
+(`com.google.mlkit:digital-ink-recognition`), which is not free software and is provided
+by Google under its own terms.
+
+As a special exception, the copyright holder of Kahie gives you permission to link or
+combine the Kahie Android app with the ML Kit Digital Ink Recognition library, and to
+convey the resulting work, provided that:
+
+  1. you comply with the GPL in all other respects for the Kahie code, including making
+     its Corresponding Source available; and
+  2. you comply with the terms under which Google provides ML Kit.
+
+This permission covers only ML Kit as described above. It does not cover any other
+non-free library, and it does not change the licence of any part of Kahie: the Rust core,
+the web app and all other code remain under the GPL alone.
+
+If you modify Kahie, you may extend this exception to your version, but you are not
+obliged to do so. If you do not wish to, delete this exception statement from your
+version.
+
+Granted by the copyright holder of Kahie, 2026-12-01, at the owner's request in the
+project's session on this change (see decision D2 in docs/decisions-open.md).
