@@ -7,6 +7,7 @@ pub mod instruments;
 pub mod segment;
 pub mod snap;
 pub mod structure;
+pub mod textdoc;
 
 use nb_ink::{dist, dist_to_segment, path_length, simplify, Point};
 use serde::{Deserialize, Serialize};

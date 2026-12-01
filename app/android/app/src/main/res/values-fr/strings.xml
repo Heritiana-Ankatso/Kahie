@@ -349,4 +349,18 @@
     <string name="update_download">Télécharger</string>
     <string name="update_skip">Ignorer cette version</string>
     <string name="update_later">Plus tard</string>
+    <string name="convert_to_text">Convertir en texte tapé</string>
+    <string name="convert_none">Aucune écriture à convertir</string>
+    <string name="convert_language">Langue de l\'écriture</string>
+    <string name="convert_numbering">Numérotation des titres</string>
+    <string name="numbering_decimal">1. / 1.1 / 1.1.1</string>
+    <string name="numbering_french">I. / A. / 1.</string>
+    <string name="numbering_none">Aucune</string>
+    <string name="convert_explain">Le titre, les intertitres et les listes sont repérés d\'après la taille, la position, le soulignement et des marques comme #, Chapitre 1, 1.2 ou un tiret. La première utilisation d\'une langue télécharge son modèle une fois (environ 20 Mo), puis tout fonctionne hors ligne. Annuler rend l\'écriture.</string>
+    <string name="convert_action">Convertir</string>
+    <string name="convert_downloading">Téléchargement du modèle d\'écriture (une seule fois)…</string>
+    <string name="convert_failed">Lecture de l\'écriture impossible : %1$s</string>
+    <string name="settings_text_font">Police du texte tapé</string>
+    <string name="font_handwriting">Style manuscrit</string>
+    <string name="font_system">Police du système</string>
 </resources>

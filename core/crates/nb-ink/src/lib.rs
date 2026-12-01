@@ -175,31 +175,128 @@ pub fn outline_nib(pts: &[Point], width: f64, nib: Nib) -> Vec<Point> {
     outline_with(pts, |p| nib_radius(nib, width, p.p, p.t))
 }
 
-/// Outline with the radius at each point given by `radius`.
-pub fn outline_with(pts: &[Point], radius: impl Fn(&Point) -> f64) -> Vec<Point> {
+/// Turn angle (radians, 0 = straight on) above which a vertex is a real corner: it is kept
+/// sharp when smoothing, and joined with a round arc instead of a miter.
+const CORNER: f64 = 1.2;
+
+fn unit(a: Point, b: Point) -> Option<(f64, f64)> {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let l = dx.hypot(dy);
+    (l > 1e-9).then(|| (dx / l, dy / l))
+}
+
+/// Turn angle at `v` between the segments `u -> v` and `v -> w`.
+fn turn(u: Point, v: Point, w: Point) -> f64 {
+    match (unit(u, v), unit(v, w)) {
+        (Some(a), Some(b)) => (a.0 * b.0 + a.1 * b.1).clamp(-1.0, 1.0).acos(),
+        _ => 0.0,
+    }
+}
+
+/// Corner cutting (Chaikin) that leaves the end points and real corners in place, so stored
+/// strokes (already thinned to long straight pieces) draw as smooth curves while tidied
+/// shapes keep their corners.
+fn round_corners(pts: &[Point]) -> Vec<Point> {
     let n = pts.len();
-    if n == 0 {
+    if n < 3 {
+        return pts.to_vec();
+    }
+    let mut out = Vec::with_capacity(n * 2);
+    out.push(pts[0]);
+    for i in 1..n - 1 {
+        if turn(pts[i - 1], pts[i], pts[i + 1]) > CORNER {
+            out.push(pts[i]);
+        } else {
+            out.push(pts[i - 1].lerp(pts[i], 0.75));
+            out.push(pts[i].lerp(pts[i + 1], 0.25));
+        }
+    }
+    out.push(pts[n - 1]);
+    out
+}
+
+/// Outline with the radius at each point given by `radius`.
+///
+/// The centre line is first smoothed ([`round_corners`], twice for short strokes). Each vertex
+/// then contributes offset points on both sides: one averaged point for a gentle bend, and for
+/// a sharp turn the two offsets of its segments, with a round arc on the outside, so reversals
+/// (the tip of an `f`, `y` or `t`) end in a rounded join and not in a needle.
+pub fn outline_with(pts: &[Point], radius: impl Fn(&Point) -> f64) -> Vec<Point> {
+    // Drop repeated samples: they have no direction and pinch the outline.
+    let mut c: Vec<Point> = Vec::with_capacity(pts.len());
+    for p in pts {
+        if c.last().is_none_or(|q| dist(*q, *p) > 0.05) {
+            c.push(*p);
+        }
+    }
+    if c.is_empty() {
         return vec![];
     }
-    if n == 1 || path_length(pts) < 0.5 {
-        let r = radius(&pts[0]).max(0.5);
-        return circle_poly(pts[0], r, 12);
+    if c.len() == 1 || path_length(&c) < 0.5 {
+        let r = radius(&c[0]).max(0.5);
+        return circle_poly(c[0], r, 12);
     }
-    let mut left = Vec::with_capacity(n);
-    let mut right = Vec::with_capacity(n);
+    if c.len() >= 3 {
+        c = round_corners(&c);
+        if c.len() <= 160 {
+            c = round_corners(&c);
+        }
+    }
+    let n = c.len();
+    let mut left: Vec<Point> = Vec::with_capacity(n + 8);
+    let mut right: Vec<Point> = Vec::with_capacity(n + 8);
     for i in 0..n {
-        let (a, b) = (pts[i.saturating_sub(1)], pts[(i + 1).min(n - 1)]);
-        let (mut dx, mut dy) = (b.x - a.x, b.y - a.y);
-        let len = dx.hypot(dy);
-        let len = if len > 0.0 { len } else { 1.0 };
-        dx /= len;
-        dy /= len;
-        let r = radius(&pts[i]);
-        left.push(Point::xy(pts[i].x - dy * r, pts[i].y + dx * r));
-        right.push(Point::xy(pts[i].x + dy * r, pts[i].y - dx * r));
+        let r = radius(&c[i]);
+        let d0 = if i > 0 { unit(c[i - 1], c[i]) } else { None };
+        let d1 = if i + 1 < n { unit(c[i], c[i + 1]) } else { None };
+        // Left normal of direction (dx, dy) is (-dy, dx).
+        let (d0, d1) = match (d0, d1) {
+            (Some(a), Some(b)) => (a, b),
+            (Some(a), None) | (None, Some(a)) => (a, a),
+            (None, None) => continue,
+        };
+        let cross = d0.0 * d1.1 - d0.1 * d1.0;
+        let dot = (d0.0 * d1.0 + d0.1 * d1.1).clamp(-1.0, 1.0);
+        let ang = dot.acos();
+        let p = c[i];
+        let off = |d: (f64, f64), s: f64| Point::xy(p.x - d.1 * r * s, p.y + d.0 * r * s);
+        if ang <= 0.35 {
+            // Gentle bend: the averaged normal, with the miter length limited.
+            let (mx, my) = (d0.0 + d1.0, d0.1 + d1.1);
+            let l = mx.hypot(my).max(1e-9);
+            let k = (2.0 / l).min(1.06);
+            let (nx, ny) = (-my / l * k * r, mx / l * k * r);
+            left.push(Point::xy(p.x + nx, p.y + ny));
+            right.push(Point::xy(p.x - nx, p.y - ny));
+        } else {
+            // Sharp turn: the outside side gets an arc from the incoming to the outgoing normal.
+            let arc = |s: f64| -> Vec<Point> {
+                let (n0x, n0y) = (-d0.1 * s, d0.0 * s);
+                let start = n0y.atan2(n0x);
+                // Normals turn with the direction: counter-clockwise for cross > 0.
+                let sweep = if cross >= 0.0 { ang } else { -ang };
+                let steps = ((ang / 0.3).ceil() as usize).max(2);
+                (0..=steps)
+                    .map(|k| {
+                        let t = start + sweep * (k as f64 / steps as f64);
+                        Point::xy(p.x + t.cos() * r, p.y + t.sin() * r)
+                    })
+                    .collect()
+            };
+            if cross >= 0.0 {
+                // Turning left: the right side is outside.
+                left.push(off(d0, 1.0));
+                left.push(off(d1, 1.0));
+                right.extend(arc(-1.0));
+            } else {
+                right.push(off(d0, -1.0));
+                right.push(off(d1, -1.0));
+                left.extend(arc(1.0));
+            }
+        }
     }
-    let cap_end = cap(pts[n - 1], pts[n - 2], radius(&pts[n - 1]));
-    let cap_start = cap(pts[0], pts[1], radius(&pts[0]));
+    let cap_end = cap(c[n - 1], c[n - 2], radius(&c[n - 1]));
+    let cap_start = cap(c[0], c[1], radius(&c[0]));
     right.reverse();
     let mut out = left;
     out.extend(cap_end);
@@ -421,5 +518,76 @@ mod tests {
         assert!(radius_at(4.0, 1.0, true) > radius_at(4.0, 0.1, true));
         assert_eq!(radius_at(4.0, 1.0, false), 2.0);
         assert_eq!(radius_at(4.0, 0.0, true), radius_at(4.0, 0.5, true));
+    }
+}
+
+#[cfg(test)]
+mod outline_smooth_tests {
+    use super::*;
+
+    fn area(poly: &[Point]) -> f64 {
+        let n = poly.len();
+        (0..n)
+            .map(|i| poly[i].x * poly[(i + 1) % n].y - poly[(i + 1) % n].x * poly[i].y)
+            .sum::<f64>()
+            / 2.0
+    }
+
+    /// Farthest any outline point lies from the centre line.
+    fn max_reach(poly: &[Point], line: &[Point]) -> f64 {
+        poly.iter()
+            .map(|p| {
+                line.windows(2)
+                    .map(|w| dist_to_segment(*p, w[0], w[1]))
+                    .fold(f64::MAX, f64::min)
+            })
+            .fold(0.0, f64::max)
+    }
+
+    #[test]
+    fn reversal_ends_round_not_in_a_needle() {
+        // Up the stem of an `f`, then straight back down: a 180° turn.
+        let line = vec![Point::xy(0.0, 0.0), Point::xy(0.0, -20.0), Point::xy(0.5, 0.0)];
+        let o = outline(&line, 3.0, false);
+        assert!(max_reach(&o, &line) < 1.5 * 1.2, "spike: {}", max_reach(&o, &line));
+        assert!(area(&o).abs() > 0.0);
+    }
+
+    #[test]
+    fn right_angle_keeps_its_corner_and_is_round_outside() {
+        let line = vec![Point::xy(0.0, 0.0), Point::xy(20.0, 0.0), Point::xy(20.0, 20.0)];
+        let o = outline(&line, 2.0, false);
+        assert!(max_reach(&o, &line) < 1.0 + 1e-6);
+        // The corner is not cut: the inner offset of the second segment starts at the vertex.
+        assert!(o.iter().any(|p| (p.x - 19.0).abs() < 0.05 && p.y.abs() < 0.05));
+    }
+
+    #[test]
+    fn repeated_points_and_sharp_zigzag_stay_bounded() {
+        let mut line = vec![Point::xy(0.0, 0.0); 3];
+        line.extend([
+            Point::xy(10.0, 0.0),
+            Point::xy(0.5, 1.0),
+            Point::xy(10.0, 2.0),
+            Point::xy(10.0, 2.0),
+        ]);
+        let o = outline(&line, 2.0, false);
+        assert!(o.iter().all(|p| p.x.is_finite() && p.y.is_finite()));
+        assert!(max_reach(&o, &line) < 1.0 + 1e-6, "{}", max_reach(&o, &line));
+    }
+
+    #[test]
+    fn a_curve_drawn_from_few_points_is_smoothed() {
+        // Four points of a quarter circle: the outline has many more points than the input
+        // and no vertex of the centre line sticks out of the stroke.
+        let line: Vec<Point> = (0..4)
+            .map(|i| {
+                let t = i as f64 / 3.0 * std::f64::consts::FRAC_PI_2;
+                Point::xy(30.0 * t.cos(), 30.0 * t.sin())
+            })
+            .collect();
+        let o = outline(&line, 2.0, false);
+        assert!(o.len() > 30);
+        assert!(max_reach(&o, &line) < 2.0);
     }
 }

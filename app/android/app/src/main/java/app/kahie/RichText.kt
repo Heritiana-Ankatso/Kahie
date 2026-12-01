@@ -144,6 +144,7 @@ object RichText {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = size
             this.color = opaque(color)
+            TypesetFont.current?.let { typeface = it }
         }
         val s: CharSequence = if (spans.isEmpty()) text else spannable(text, spans, size)
         return StaticLayout.Builder.obtain(s, 0, s.length, paint, width.toInt().coerceAtLeast(20)).build()

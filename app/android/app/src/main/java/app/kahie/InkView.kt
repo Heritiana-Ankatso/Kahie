@@ -328,6 +328,7 @@ class InkView(context: Context) : View(context) {
         val paint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = size
             this.color = (color.toInt() and 0xFFFFFF) or (0xFF shl 24)
+            TypesetFont.current?.let { typeface = it }
         }
         return android.text.StaticLayout.Builder.obtain(text, 0, text.length, paint, width.toInt().coerceAtLeast(20)).build()
     }

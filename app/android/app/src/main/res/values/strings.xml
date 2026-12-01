@@ -351,4 +351,18 @@
     <string name="update_download">Download</string>
     <string name="update_skip">Skip this version</string>
     <string name="update_later">Later</string>
+    <string name="convert_to_text">Convert to typeset text</string>
+    <string name="convert_none">No handwriting to convert</string>
+    <string name="convert_language">Handwriting language</string>
+    <string name="convert_numbering">Heading numbers</string>
+    <string name="numbering_decimal">1. / 1.1 / 1.1.1</string>
+    <string name="numbering_french">I. / A. / 1.</string>
+    <string name="numbering_none">None</string>
+    <string name="convert_explain">Title, headings and lists are found from size, position, underlines and markers such as #, Chapter 1, 1.2 or a dash. The first use of a language downloads its model once (about 20 MB); after that it works offline. Undo brings the handwriting back.</string>
+    <string name="convert_action">Convert</string>
+    <string name="convert_downloading">Downloading the handwriting model (once)…</string>
+    <string name="convert_failed">Could not read the handwriting: %1$s</string>
+    <string name="settings_text_font">Typeset text font</string>
+    <string name="font_handwriting">Handwriting style</string>
+    <string name="font_system">System font</string>
 </resources>

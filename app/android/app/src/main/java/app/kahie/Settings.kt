@@ -55,6 +55,11 @@ object Settings {
         val theme = choice(listOf(R.string.theme_system, R.string.theme_light, R.string.theme_dark), themes.indexOf(prefs.getString(PREF_THEME, "")).coerceAtLeast(0))
         box.addView(theme)
 
+        box.addView(heading(R.string.settings_text_font))
+        val fonts = listOf("handwriting", "system")
+        val font = choice(listOf(R.string.font_handwriting, R.string.font_system), fonts.indexOf(prefs.getString(TypesetFont.PREF, "handwriting")).coerceAtLeast(0))
+        box.addView(font)
+
         box.addView(heading(R.string.tutorials))
         box.addView(Button(a).apply {
             text = a.getString(R.string.settings_tips_reset)
@@ -126,11 +131,12 @@ object Settings {
                     .putString(Toolbar.PREF_POSITION, if (position.index() == 1) "side" else "top")
                     .putBoolean(Toolbar.PREF_LEFT_HANDED, left.isChecked)
                     .putString(PREF_THEME, themes[theme.index().coerceIn(0, 2)])
+                    .putString(TypesetFont.PREF, fonts[font.index().coerceIn(0, 1)])
                     .putBoolean(CrashReports.PREF_ENABLED, crash.isChecked)
                     .putBoolean(Updates.PREF_AUTO, updates.isChecked)
                     .commit()
                 if (!crash.isChecked) CrashReports.clear(a) // turning reports off deletes them
-                val layoutKeys = listOf(Toolbar.PREF_MODE, Toolbar.PREF_POSITION, Toolbar.PREF_LEFT_HANDED, PREF_THEME)
+                val layoutKeys = listOf(Toolbar.PREF_MODE, Toolbar.PREF_POSITION, Toolbar.PREF_LEFT_HANDED, PREF_THEME, TypesetFont.PREF)
                 if (layoutKeys.any { before[it] != prefs.all[it] }) relayout()
             }
             .show()
