@@ -86,12 +86,22 @@ object TextRecognition {
         val out = ArrayList<String>()
         fun next(i: Int) {
             if (i >= lines.size) { rec.close(); return done(out, null) }
-            val ctx = RecognitionContext.builder().setWritingArea(WritingArea(widths[i].first, widths[i].second)).build()
-            val task: Task<com.google.mlkit.vision.digitalink.RecognitionResult> = rec.recognize(ink(lines[i]), ctx)
-            task.addOnSuccessListener { r ->
-                out.add(r.candidates.firstOrNull()?.text.orEmpty())
-                next(i + 1)
-            }.addOnFailureListener { e -> rec.close(); done(null, e.message ?: "recognition failed") }
+            try {
+                // ML Kit requires the text before the ink (none here), as well as the writing area.
+                val ctx = RecognitionContext.builder()
+                    .setPreContext("")
+                    .setWritingArea(WritingArea(widths[i].first, widths[i].second))
+                    .build()
+                val task: Task<com.google.mlkit.vision.digitalink.RecognitionResult> = rec.recognize(ink(lines[i]), ctx)
+                task.addOnSuccessListener { r ->
+                    out.add(r.candidates.firstOrNull()?.text.orEmpty())
+                    next(i + 1)
+                }.addOnFailureListener { e -> rec.close(); done(null, e.message ?: "recognition failed") }
+            } catch (e: Exception) {
+                // Never let a recogniser error take the app down.
+                runCatching { rec.close() }
+                done(null, e.message ?: e.javaClass.simpleName)
+            }
         }
         next(0)
     }
