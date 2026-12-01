@@ -2,7 +2,7 @@
 generator (training/synth) with fonts the glyph model was NOT trained on.
 
 Usage (needs a Mikajy checkout, GPL-3.0-or-later after the owner's relicensing, and its dependencies):
-    python3 -I make_expr_fixtures.py <mikajy>/training <dir with held-out OFL .ttf> out.json [count]
+    python3 -I make_expr_fixtures.py <mikajy>/training <dir with held-out OFL .ttf> out.json [count] [seed]
 Each entry: {"latex", "expected" (linear syntax of nb_math::parse), "strokes": [[[x, y], ...]]}.
 """
 import json, re, sys
@@ -58,8 +58,9 @@ def lin(s):
 def main():
     train, fonts, dest = sys.argv[1:4]
     count = int(sys.argv[4]) if len(sys.argv) > 4 else 40
+    seed = int(sys.argv[5]) if len(sys.argv) > 5 else 11          # the committed test set uses 11; tune on another seed
     bank = GlyphBank(fonts)
-    rng = np.random.default_rng(11)
+    rng = np.random.default_rng(seed)
     res, tries = [], 0
     while len(res) < count and tries < count * 400:
         tries += 1

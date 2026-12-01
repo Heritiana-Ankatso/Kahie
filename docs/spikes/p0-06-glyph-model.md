@@ -15,7 +15,7 @@
 
 ## Results
 
-Held-out fonts 89.2 %, synthetic strokes 95.6 %; whole expressions on unseen fonts 3/40 exact, 51 % character error rate. Experimental: never tested on real handwriting or on a device.
+Held-out fonts 89.2 %, synthetic strokes 95.6 %; whole expressions on unseen fonts 3/40 exact, 44.8 % character error rate. Experimental: never tested on real handwriting or on a device.
 
 ## Next
 
