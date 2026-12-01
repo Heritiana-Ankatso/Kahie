@@ -92,7 +92,7 @@ Free, offline, **experimental** recognition of handwritten maths, in `core/crate
 
 Measured on 40 synthetic expressions with unseen fonts: 3 exact, character error rate 51 % (floors in `tests/expr_e2e.rs`). Per-glyph accuracy is the limit; cursive words, the variable `x`, and multi-term fractions are weak. Do not present it as finished.
 
-Licence: the code was ported from Mikajy with the owner's agreement to relicense. **The Mikajy repository itself still says PolyForm Noncommercial**: the owner must change it there. Its `seq1-research.json` (MathWriting) and `model4.f16.json` (training data unconfirmed) were *not* used.
+Licence: the code was ported from Mikajy with the copyright holder's agreement to use it under GPL-3.0-or-later (nothing to change in the Mikajy repository, per the owner). Its `seq1-research.json` (MathWriting) and `model4.f16.json` (training data unconfirmed) were *not* used.
 
 ## 4. How to work on it
 
