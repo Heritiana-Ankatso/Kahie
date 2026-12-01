@@ -14,6 +14,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import uniffi.nb_ffi.PageDoc
 
 /**
  * The page panel docked at the left of the page on wide screens: "n/m", a thumbnail per page
