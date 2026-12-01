@@ -351,4 +351,8 @@
     <string name="update_download">Download</string>
     <string name="update_skip">Skip this version</string>
     <string name="update_later">Later</string>
+    <string name="back_notebooks">Back to notebooks</string>
+    <string name="page_panel">Page panel</string>
+    <string name="more_colors">More colours</string>
+    <string name="pressure">Pressure</string>
 </resources>

@@ -64,6 +64,8 @@ class InkView(context: Context) : View(context) {
     var penWidth = 3.0
     var highlighterWidth = 20.0
     var eraserRadius = 9.0
+    /** Stylus pressure varies the line width; off, every stroke has an even width. */
+    var pressure = true
     /** Shape tidying (E2.8): free, suggest or auto; snapping to grid and shapes (E2.9). */
     var tidyMode = uniffi.nb_ffi.TidyMode.FREE
     var snapping = true
@@ -974,7 +976,7 @@ class InkView(context: Context) : View(context) {
 
     private fun pressureOf(e: MotionEvent, idx: Int, hist: Int = -1): Float {
         val stylus = e.getToolType(idx) == MotionEvent.TOOL_TYPE_STYLUS
-        if (!stylus) return 0.5f
+        if (!stylus || !pressure) return 0.5f
         return if (hist >= 0) e.getHistoricalPressure(idx, hist) else e.getPressure(idx)
     }
 
@@ -1010,7 +1012,7 @@ class InkView(context: Context) : View(context) {
         drawing = true
         val color = if (hl) (highlighterColor and 0xFFFFFF) or (90 shl 24) else penColor
         val sizePx = (widthFor(wetTool) * s).toFloat()
-        fastWet = if (guided) false else wetInk?.start(e, activePointer, hl, color, sizePx) ?: false
+        fastWet = if (guided || (!pressure && !hl)) false else wetInk?.start(e, activePointer, hl, color, sizePx) ?: false
         holdX = e.x; holdY = e.y
         if (!guided) armHold()
         invalidate()

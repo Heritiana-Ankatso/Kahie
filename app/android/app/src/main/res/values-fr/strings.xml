@@ -349,4 +349,8 @@
     <string name="update_download">Télécharger</string>
     <string name="update_skip">Ignorer cette version</string>
     <string name="update_later">Plus tard</string>
+    <string name="back_notebooks">Retour aux cahiers</string>
+    <string name="page_panel">Panneau des pages</string>
+    <string name="more_colors">Plus de couleurs</string>
+    <string name="pressure">Pression</string>
 </resources>
