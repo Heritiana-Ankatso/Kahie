@@ -350,4 +350,18 @@
     <string name="update_download">Alaina</string>
     <string name="update_skip">Avelao ity dikan-teny ity</string>
     <string name="update_later">Rehefa avy eo</string>
+    <string name="convert_to_text">Avadika ho lahatsoratra voasoratra</string>
+    <string name="convert_none">Tsy misy sora-tanana hovadina</string>
+    <string name="convert_language">Fiteny nanoratana</string>
+    <string name="convert_numbering">Laharan\'ny lohateny</string>
+    <string name="numbering_decimal">1. / 1.1 / 1.1.1</string>
+    <string name="numbering_french">I. / A. / 1.</string>
+    <string name="numbering_none">Tsy misy</string>
+    <string name="convert_explain">Ny lohateny sy ny lisitra dia fantatra amin\'ny habe, ny toerana, ny tsipika ambany ary ny marika toy ny #, Toko 1, 1.2 na tsipika. Ny fampiasana voalohany amin\'ny fiteny iray dia mampidina ny modely indray mandeha (20 Mo eo ho eo), avy eo mandeha tsy misy aterineto. Ny "Hanafoana" dia mamerina ny sora-tanana.</string>
+    <string name="convert_action">Avadika</string>
+    <string name="convert_downloading">Mampidina ny modelin\'ny sora-tanana (indray mandeha)…</string>
+    <string name="convert_failed">Tsy azo vakiana ny sora-tanana: %1$s</string>
+    <string name="settings_text_font">Endrik\'ny soratra voasoratra</string>
+    <string name="font_handwriting">Karazana sora-tanana</string>
+    <string name="font_system">Endrika an\'ny rafitra</string>
 </resources>

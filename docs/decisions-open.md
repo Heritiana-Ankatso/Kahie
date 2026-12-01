@@ -29,6 +29,8 @@ Each decision has an owner, a deadline and the work it blocks. When resolved: re
 - **Outcome (2026-11-20):** deferred to P0-06 data as recommended. Under D1 (GPL-3), the remaining options are (b) ML Kit text + in-house maths (needs a linking exception) and (c) fully in-house. P0-06 must include **Malagasy** text (D5).
 - **Update (2026-12-01):** leaning to (c), in-house with free data only: a free maths-symbol model and pipeline now exist (`docs/spikes/p0-06-glyph-model.md`). ML Kit does not list Malagasy as far as the search showed and is closed. Still open: text recognition, which needs the corpus.
 
+- **Update (2026-12-01, later):** text recognition on Android uses **ML Kit Digital Ink Recognition** (option b), chosen by the product owner so that handwriting-to-text works now (`TextRecognition.kt`, behind the engine-agnostic `TextHwr` boundary: only character reading is ML Kit, finding lines, structure and numbering are in `nb_recog::textdoc`). Consequences: ML Kit is closed source, so the copyright holder must add a **GPL linking exception** (see the note at the top of `LICENSE` once added; not done yet); the language model is downloaded once per language, then works offline; Malagasy is requested as `mg-MG`/`mg` and is **unverified**: if ML Kit has no such model the app reports it, and Malagasy needs the in-house route (`docs/spikes/p1-29-text-hwr-free.md`).
+
 ### D3 — Platforms beyond Android
 - iPads are widespread in education; Compose Multiplatform + Rust core allow iOS later. Desktop preview is already in Phase 1.
 - **Recommendation:** commit to iOS feasibility review at M2.

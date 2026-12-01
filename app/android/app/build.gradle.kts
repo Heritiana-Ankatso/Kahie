@@ -79,6 +79,8 @@ dependencies {
     implementation("androidx.ink:ink-strokes:1.0.0")
     // SVG → Picture for maths rendered by MathJax (Apache-2.0).
     implementation("com.caverock:androidsvg-aar:1.4")
+    // Handwritten text to characters, on device (ML Kit; closed source, see D2 in docs/decisions-open.md).
+    implementation("com.google.mlkit:digital-ink-recognition:18.1.0")
 }
 
 tasks.named("preBuild") { dependsOn(buildRustCore) }

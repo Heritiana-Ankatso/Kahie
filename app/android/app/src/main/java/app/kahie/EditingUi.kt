@@ -574,8 +574,85 @@ class EditingUi(
         if (ids.size == 1 && img.size == 1) out.add(activity.getString(R.string.crop_rotate) to { cropRotate(img[0]) })
         val att = d.attachmentBlocks().filter { it.id in ids }
         if (ids.size == 1 && att.size == 1) out.add(activity.getString(R.string.open_attachment) to { openAttachment(att[0].id) })
-        if (d.selectionStrokes(ids).isNotEmpty()) out.add(activity.getString(R.string.recognise_math) to { recogniseMath(ids) })
+        if (d.selectionStrokes(ids).isNotEmpty()) {
+            out.add(activity.getString(R.string.convert_to_text) to { convertToText(ids) })
+            out.add(activity.getString(R.string.recognise_math) to { recogniseMath(ids) })
+        }
         return out
+    }
+
+    /**
+     * Converts the selected handwriting to typeset text: finds the lines, reads them with ML Kit,
+     * recognises structure (title, headings, lists) with automatic numbering in the core, and
+     * replaces the ink with one text block in the typeset font. One undo step brings the ink back.
+     */
+    private fun convertToText(ids: List<String>) {
+        val d = doc() ?: return
+        val strokes = d.selectionStrokes(ids)
+        val lines = uniffi.nb_ffi.splitTextLines(strokes)
+        if (lines.isEmpty()) { toast(activity.getString(R.string.convert_none)); return }
+        val pad = (16 * dp).toInt()
+        val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
+        fun label(id: Int) = TextView(activity).apply { text = activity.getString(id); setPadding(0, pad / 2, 0, 0) }
+        fun group(names: List<String>, selected: Int) = android.widget.RadioGroup(activity).apply {
+            names.forEachIndexed { i, n -> addView(android.widget.RadioButton(activity).apply { id = 2000 + i; text = n }) }
+            check(2000 + selected)
+        }
+        val langs = TextRecognition.LANGUAGES.map { it.first }
+        val savedLang = prefs.getString("hwrLang", null) ?: java.util.Locale.getDefault().language
+        val lang = group(listOf("Français", "English", "Malagasy"), langs.indexOf(savedLang).coerceAtLeast(0))
+        val styles = listOf("decimal", "fr", "none")
+        val num = group(
+            listOf(activity.getString(R.string.numbering_decimal), activity.getString(R.string.numbering_french), activity.getString(R.string.numbering_none)),
+            styles.indexOf(prefs.getString("hwrNumbering", "decimal")).coerceAtLeast(0),
+        )
+        box.addView(label(R.string.convert_language)); box.addView(lang)
+        box.addView(label(R.string.convert_numbering)); box.addView(num)
+        box.addView(TextView(activity).apply { text = activity.getString(R.string.convert_explain); textSize = 12f; setPadding(0, pad / 2, 0, 0) })
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.convert_to_text)
+            .setView(box)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.convert_action) { _, _ ->
+                val l = langs[(lang.checkedRadioButtonId - 2000).coerceIn(0, langs.lastIndex)]
+                val n = styles[(num.checkedRadioButtonId - 2000).coerceIn(0, styles.lastIndex)]
+                prefs.edit().putString("hwrLang", l).putString("hwrNumbering", n).apply()
+                runConversion(ids, strokes, lines, l, n)
+            }
+            .show()
+    }
+
+    private fun runConversion(
+        ids: List<String>,
+        strokes: List<List<uniffi.nb_ffi.HwrPoint>>,
+        lines: List<uniffi.nb_ffi.InkTextLine>,
+        lang: String,
+        numbering: String,
+    ) {
+        TextRecognition.ensureModel(lang, { toast(activity.getString(R.string.convert_downloading)) }) { err ->
+            if (err != null) { toast(activity.getString(R.string.convert_failed, err)); return@ensureModel }
+            val perLine = lines.map { l -> l.strokes.map { strokes[it.toInt()] } }
+            val sizes = lines.map { it.w.toFloat() to it.h.toFloat() }
+            TextRecognition.recogniseLines(lang, perLine, sizes) { texts, error ->
+                val d = doc() ?: return@recogniseLines
+                if (texts == null) { toast(activity.getString(R.string.convert_failed, error ?: "")); return@recogniseLines }
+                val rec = lines.zip(texts).map { (l, t) -> uniffi.nb_ffi.RecognisedLine(t, l.x, l.y, l.w, l.h, l.underlined) }
+                val typeset = uniffi.nb_ffi.typesetLines(rec, numbering)
+                if (typeset.text.isBlank()) { toast(activity.getString(R.string.convert_none)); return@recogniseLines }
+                val b = d.boundsOf(ids)
+                if (b.size < 4) return@recogniseLines
+                // Body text is about 60 % of a line's box (ascenders and descenders included).
+                val med = lines.map { it.h }.sorted()[lines.size / 2].toFloat()
+                val size = (med * 0.6f).coerceIn(18f, 36f)
+                val width = maxOf(b[2], 240f)
+                val h = ink.measureRich(typeset.text, typeset.spans, width, size)
+                d.deleteItems(ids)
+                val id = d.addRichText(b[0].toDouble(), b[1].toDouble(), width.toDouble(), h.toDouble(), typeset.text, typeset.spans, size.toDouble(), (ink.penColor and 0xFFFFFF).toUInt())
+                ink.clearSelection()
+                changed()
+                ink.select(listOf(id))
+            }
+        }
     }
 
     /** Reads the selected ink as maths; the user picks a reading, which replaces the ink with a formula. */

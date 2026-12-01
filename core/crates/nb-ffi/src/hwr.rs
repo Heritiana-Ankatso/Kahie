@@ -183,3 +183,143 @@ mod tests {
         assert!(matches!(load_math_model("{}".into()), Err(CoreError::Format { .. })));
     }
 }
+
+// ---------- text: lines, structure, typesetting ----------
+
+/// A line of handwriting found in the selected ink.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct InkTextLine {
+    /// Indices into the stroke list given to `split_text_lines`, in writing order.
+    pub strokes: Vec<u32>,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    /// A rule under the line (its stroke is in `strokes`).
+    pub underlined: bool,
+}
+
+/// A recognised line, as handed back by the text recogniser.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct RecognisedLine {
+    pub text: String,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub underlined: bool,
+}
+
+/// The typeset result: one text block's text and formatting.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct TypesetText {
+    pub text: String,
+    pub spans: Vec<crate::editing::RichSpan>,
+}
+
+fn to_points(strokes: &[Vec<HwrPoint>]) -> Vec<Vec<Point>> {
+    strokes
+        .iter()
+        .map(|s| s.iter().map(|p| Point::xy(p.x, p.y)).collect())
+        .collect()
+}
+
+/// Splits strokes into text lines, top to bottom.
+#[uniffi::export]
+pub fn split_text_lines(strokes: Vec<Vec<HwrPoint>>) -> Vec<InkTextLine> {
+    nb_recog::textdoc::split_lines(&to_points(&strokes))
+        .into_iter()
+        .map(|l| InkTextLine {
+            strokes: l.strokes.into_iter().map(|i| i as u32).collect(),
+            x: l.bbox.x0,
+            y: l.bbox.y0,
+            w: l.bbox.w(),
+            h: l.bbox.h(),
+            underlined: l.underlined,
+        })
+        .collect()
+}
+
+/// Builds the typeset text of recognised lines: titles, headings (with automatic numbers
+/// when `numbering` is `"decimal"` or `"fr"`), bullets and numbered items.
+/// Title is heading 1; chapters then follow at heading 2, sections at heading 3.
+#[uniffi::export]
+pub fn typeset_lines(lines: Vec<RecognisedLine>, numbering: String) -> TypesetText {
+    use nb_recog::textdoc::{structure, Kind, Numbering, RecLine};
+    let rec: Vec<RecLine> = lines
+        .into_iter()
+        .map(|l| RecLine {
+            text: l.text,
+            bbox: nb_recog::segment::BBox {
+                x0: l.x,
+                y0: l.y,
+                x1: l.x + l.w,
+                y1: l.y + l.h,
+            },
+            underlined: l.underlined,
+        })
+        .collect();
+    let paras = structure(&rec, Numbering::parse(&numbering));
+    let has_title = paras.iter().any(|p| p.kind == Kind::Title);
+    let mut text = String::new();
+    let mut spans = Vec::new();
+    let mut at = 0u32; // UTF-16 offset
+    for (i, p) in paras.iter().enumerate() {
+        if i > 0 {
+            text.push('\n');
+            at += 1;
+        }
+        let len = p.text.encode_utf16().count() as u32;
+        text.push_str(&p.text);
+        let (heading, list) = match p.kind {
+            Kind::Title => (1, 0),
+            Kind::Heading(d) => ((d + u8::from(has_title)).min(3), 0),
+            Kind::Bullet => (0, 1),
+            Kind::Numbered => (0, 2),
+            Kind::Paragraph => (0, 0),
+        };
+        if heading > 0 || list > 0 {
+            spans.push(crate::editing::RichSpan {
+                start: at,
+                end: at + len,
+                bold: false,
+                italic: false,
+                underline: false,
+                color: None,
+                heading,
+                list,
+            });
+        }
+        at += len;
+    }
+    TypesetText { text, spans }
+}
+
+#[cfg(test)]
+mod text_tests {
+    use super::*;
+
+    #[test]
+    fn typeset_marks_headings_and_lists_in_utf16() {
+        let l = |t: &str, y: f64, u: bool| RecognisedLine {
+            text: t.into(),
+            x: 0.0,
+            y,
+            w: 300.0,
+            h: 20.0,
+            underlined: u,
+        };
+        let t = typeset_lines(
+            vec![
+                l("# Étude", 0.0, false),
+                l("un texte", 40.0, false),
+                l("- point", 80.0, false),
+            ],
+            "decimal".into(),
+        );
+        assert_eq!(t.text, "1. Étude\nun texte\npoint");
+        assert_eq!(t.spans.len(), 2);
+        assert_eq!((t.spans[0].start, t.spans[0].end, t.spans[0].heading), (0, 8, 1));
+        assert_eq!((t.spans[1].start, t.spans[1].list), (18, 1));
+    }
+}

@@ -1,6 +1,6 @@
 # Free text handwriting recognition (FR, EN, MG): plan
 
-**Status:** plan only. `TextHwr` (in `nb_recog::hwr`) is defined but has no implementation.
+**Status:** the free in-house plan below is still only a plan. Meanwhile (decision D2 update, 2026-12-01) Android reads text with ML Kit (`TextRecognition.kt`); the structure and typesetting layer (`nb_recog::textdoc`) is engine-independent and is what an in-house engine would plug into.
 
 ## Rule
 
