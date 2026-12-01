@@ -50,62 +50,7 @@ object PageRenderer {
 
     fun drawPaper(canvas: Canvas, template: String, lineWidth: Float, w: Float = PAGE_W, h: Float = PAGE_H) {
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = lineWidth }
-        when (template) {
-            "lined" -> {
-                p.color = 0xFFC9D8F0.toInt()
-                var y = 96f
-                while (y < h) { canvas.drawLine(0f, y, w, y, p); y += 32f }
-                p.color = 0xFFF0B4B4.toInt()
-                canvas.drawLine(80f, 0f, 80f, h, p)
-            }
-            "grid" -> {
-                p.color = 0xFFDDE3EE.toInt()
-                var v = 24f
-                while (v < w) { canvas.drawLine(v, 0f, v, h, p); v += 24f }
-                v = 24f
-                while (v < h) { canvas.drawLine(0f, v, w, v, p); v += 24f }
-            }
-            "graph" -> {
-                // Millimetre paper: 1 mm ≈ 3.78 page units; darker every 10 mm.
-                val mm = 794f / 210f
-                var i = 0
-                var v = 0f
-                while (v < w) {
-                    p.color = if (i % 10 == 0) 0xFFB9CBE4.toInt() else 0xFFE4ECF6.toInt()
-                    canvas.drawLine(v, 0f, v, h, p); v += mm; i++
-                }
-                i = 0; v = 0f
-                while (v < h) {
-                    p.color = if (i % 10 == 0) 0xFFB9CBE4.toInt() else 0xFFE4ECF6.toInt()
-                    canvas.drawLine(0f, v, w, v, p); v += mm; i++
-                }
-            }
-            "music" -> {
-                p.color = 0xFF9AA3B2.toInt()
-                var top = 80f
-                while (top + 40f < h - 40f) {
-                    for (k in 0 until 5) canvas.drawLine(40f, top + k * 10f, w - 40f, top + k * 10f, p)
-                    top += 90f
-                }
-            }
-            "cornell" -> {
-                p.color = 0xFFC9D8F0.toInt()
-                var y = 120f
-                while (y < h - 220f) { canvas.drawLine(0f, y, w, y, p); y += 32f }
-                p.color = 0xFF9AA3B2.toInt()
-                canvas.drawLine(220f, 0f, 220f, h - 220f, p)
-                canvas.drawLine(0f, h - 220f, w, h - 220f, p)
-            }
-            "dots" -> {
-                p.color = 0xFFB8C0CC.toInt()
-                var x = 24f
-                while (x < w) {
-                    var y = 24f
-                    while (y < h) { canvas.drawCircle(x, y, 1.3f, p); y += 24f }
-                    x += 24f
-                }
-            }
-        }
+        Paper.draw(canvas, template, w, h, p)
     }
 
     val curveColors = intArrayOf(0xFF2F5BD3.toInt(), 0xFFD0453A.toInt(), 0xFF2E9E5B.toInt(), 0xFF8E44AD.toInt(), 0xFFE67E22.toInt())

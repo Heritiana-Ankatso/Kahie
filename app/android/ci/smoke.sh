@@ -121,6 +121,11 @@ press "OK"; shot plot 3
 
 step pages; tool "Pages"; shot pages; adb shell input keyevent 4; sleep 1
 
+# The More sheet (icons, groups) and the paper picker (pattern thumbnails); then a new pattern.
+step "more menu"; tap "More"; shot more-menu 2
+step "paper picker"; press "Paper"; shot paper-picker 2
+press "Seyès (French school)"; sleep 1; shot paper-seyes 2
+
 adb logcat -d > "$OUT/logcat.txt"
 if grep -E "FATAL EXCEPTION|AndroidRuntime: .*Exception" "$OUT/logcat.txt"; then
   echo "app crashed while using the tools"; exit 1

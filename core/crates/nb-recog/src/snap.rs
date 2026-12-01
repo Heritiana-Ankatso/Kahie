@@ -17,7 +17,9 @@ pub fn grid_step(template: &str) -> Option<f64> {
     match template {
         "grid" | "dots" => Some(24.0),
         // Millimetre paper: snap to half centimetres.
-        "graph" => Some(794.0 / 210.0 * 5.0),
+        "graph" | "graph_red" | "graph_grey" | "squares5" => Some(794.0 / 210.0 * 5.0),
+        // Seyès: the 8 mm squares.
+        "seyes" => Some(794.0 / 210.0 * 8.0),
         _ => None,
     }
 }

@@ -576,63 +576,7 @@ class InkView(context: Context) : View(context) {
 
     private fun drawTemplate(canvas: Canvas, template: String) {
         rulePaint.strokeWidth = 1f / s * density
-        when (template) {
-            "lined" -> {
-                rulePaint.color = 0xFFC9D8F0.toInt()
-                var y = 96f
-                while (y < pageH) { canvas.drawLine(0f, y, pageW, y, rulePaint); y += 32f }
-                rulePaint.color = 0xFFF0B4B4.toInt()
-                canvas.drawLine(80f, 0f, 80f, pageH, rulePaint)
-            }
-            "grid" -> {
-                rulePaint.color = 0xFFDDE3EE.toInt()
-                var v = 24f
-                while (v < pageW) { canvas.drawLine(v, 0f, v, pageH, rulePaint); v += 24f }
-                v = 24f
-                while (v < pageH) { canvas.drawLine(0f, v, pageW, v, rulePaint); v += 24f }
-            }
-            "graph" -> {
-                // Millimetre paper: 1 mm ≈ 3.78 page units; darker every 10 mm.
-                val mm = 794f / 210f
-                var i = 0
-                var v = 0f
-                while (v < pageW) {
-                    rulePaint.color = if (i % 10 == 0) 0xFFB9CBE4.toInt() else 0xFFE4ECF6.toInt()
-                    canvas.drawLine(v, 0f, v, pageH, rulePaint); v += mm; i++
-                }
-                i = 0; v = 0f
-                while (v < pageH) {
-                    rulePaint.color = if (i % 10 == 0) 0xFFB9CBE4.toInt() else 0xFFE4ECF6.toInt()
-                    canvas.drawLine(0f, v, pageW, v, rulePaint); v += mm; i++
-                }
-            }
-            "music" -> {
-                rulePaint.color = 0xFF9AA3B2.toInt()
-                var top = 80f
-                while (top + 40f < pageH - 40f) {
-                    for (k in 0 until 5) canvas.drawLine(40f, top + k * 10f, pageW - 40f, top + k * 10f, rulePaint)
-                    top += 90f
-                }
-            }
-            "cornell" -> {
-                rulePaint.color = 0xFFC9D8F0.toInt()
-                var y = 120f
-                while (y < pageH - 220f) { canvas.drawLine(0f, y, pageW, y, rulePaint); y += 32f }
-                rulePaint.color = 0xFF9AA3B2.toInt()
-                canvas.drawLine(220f, 0f, 220f, pageH - 220f, rulePaint)
-                canvas.drawLine(0f, pageH - 220f, pageW, pageH - 220f, rulePaint)
-            }
-            "dots" -> {
-                rulePaint.color = 0xFFB8C0CC.toInt()
-                val r = 1.3f
-                var x = 24f
-                while (x < pageW) {
-                    var y = 24f
-                    while (y < pageH) { canvas.drawCircle(x, y, r, rulePaint); y += 24f }
-                    x += 24f
-                }
-            }
-        }
+        Paper.draw(canvas, template, pageW, pageH, rulePaint)
     }
 
     private fun drawWet(canvas: Canvas) {
@@ -685,7 +629,13 @@ class InkView(context: Context) : View(context) {
 
     /** Paper pattern of an infinite canvas, drawn only where visible (none when far out). */
     private fun drawInfiniteTemplate(canvas: Canvas, template: String, v: RectF) {
-        val step = when (template) { "grid", "dots" -> 24f; "graph" -> 794f / 210f * 10f; "lined" -> 32f; else -> return }
+        val step = when (template) {
+            "grid", "dots" -> 24f
+            "graph" -> 794f / 210f * 10f
+            "lined" -> 32f
+            "squares5", "seyes", "graph_red", "graph_grey" -> Paper.gridStep(template) ?: return
+            else -> return
+        }
         if (step * s < 6f) return
         rulePaint.strokeWidth = 1f / s * density
         rulePaint.color = if (template == "lined") 0xFFC9D8F0.toInt() else 0xFFDDE3EE.toInt()
