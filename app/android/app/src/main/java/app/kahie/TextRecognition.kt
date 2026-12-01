@@ -39,15 +39,20 @@ object TextRecognition {
 
     /** Makes sure the language model is on the device (downloads it once). `done(null)` = ready, else the error. */
     fun ensureModel(lang: String, onDownloadStart: () -> Unit, done: (String?) -> Unit) {
-        val m = model(lang) ?: return done("unsupported")
-        val mgr = RemoteModelManager.getInstance()
-        mgr.isModelDownloaded(m).addOnSuccessListener { have ->
-            if (have) return@addOnSuccessListener done(null)
-            onDownloadStart()
-            mgr.download(m, DownloadConditions.Builder().build())
-                .addOnSuccessListener { done(null) }
-                .addOnFailureListener { done(it.message ?: "download failed") }
-        }.addOnFailureListener { done(it.message ?: "model check failed") }
+        // ML Kit needs Google Play services: without them these calls can throw, not just fail.
+        try {
+            val m = model(lang) ?: return done("unsupported")
+            val mgr = RemoteModelManager.getInstance()
+            mgr.isModelDownloaded(m).addOnSuccessListener { have ->
+                if (have) return@addOnSuccessListener done(null)
+                onDownloadStart()
+                mgr.download(m, DownloadConditions.Builder().build())
+                    .addOnSuccessListener { done(null) }
+                    .addOnFailureListener { done(it.message ?: "download failed") }
+            }.addOnFailureListener { done(it.message ?: "model check failed") }
+        } catch (e: Exception) {
+            done(e.message ?: e.javaClass.simpleName)
+        }
     }
 
     private fun ink(strokes: List<List<HwrPoint>>): Ink {
@@ -73,16 +78,30 @@ object TextRecognition {
         done: (List<String>?, String?) -> Unit,
     ) {
         val m = model(lang) ?: return done(null, "unsupported")
-        val rec: DigitalInkRecognizer = DigitalInkRecognition.getClient(DigitalInkRecognizerOptions.builder(m).build())
+        val rec: DigitalInkRecognizer = try {
+            DigitalInkRecognition.getClient(DigitalInkRecognizerOptions.builder(m).build())
+        } catch (e: Exception) {
+            return done(null, e.message ?: e.javaClass.simpleName)
+        }
         val out = ArrayList<String>()
         fun next(i: Int) {
             if (i >= lines.size) { rec.close(); return done(out, null) }
-            val ctx = RecognitionContext.builder().setWritingArea(WritingArea(widths[i].first, widths[i].second)).build()
-            val task: Task<com.google.mlkit.vision.digitalink.RecognitionResult> = rec.recognize(ink(lines[i]), ctx)
-            task.addOnSuccessListener { r ->
-                out.add(r.candidates.firstOrNull()?.text.orEmpty())
-                next(i + 1)
-            }.addOnFailureListener { e -> rec.close(); done(null, e.message ?: "recognition failed") }
+            try {
+                // ML Kit requires the text before the ink (none here), as well as the writing area.
+                val ctx = RecognitionContext.builder()
+                    .setPreContext("")
+                    .setWritingArea(WritingArea(widths[i].first, widths[i].second))
+                    .build()
+                val task: Task<com.google.mlkit.vision.digitalink.RecognitionResult> = rec.recognize(ink(lines[i]), ctx)
+                task.addOnSuccessListener { r ->
+                    out.add(r.candidates.firstOrNull()?.text.orEmpty())
+                    next(i + 1)
+                }.addOnFailureListener { e -> rec.close(); done(null, e.message ?: "recognition failed") }
+            } catch (e: Exception) {
+                // Never let a recogniser error take the app down.
+                runCatching { rec.close() }
+                done(null, e.message ?: e.javaClass.simpleName)
+            }
         }
         next(0)
     }

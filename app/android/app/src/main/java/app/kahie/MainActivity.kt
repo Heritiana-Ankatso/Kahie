@@ -64,7 +64,6 @@ class MainActivity : Activity() {
     /** Phase 1 editing UI: tools, insert, clipboard, groups, crop (EditingUi.kt). */
     private lateinit var editing: EditingUi
 
-    private val templates = listOf("lined", "grid", "dots", "graph", "cornell", "music", "blank")
 
     private val dp get() = resources.displayMetrics.density
 
@@ -134,6 +133,7 @@ class MainActivity : Activity() {
         ink.onMathTap = { x, y, blockId -> editMath(x, y, blockId) }
         ink.onPlotTap = { x, y, blockId -> editPlot(x, y, blockId) }
         editing = EditingUi(this, ink, { doc }, io)
+        ink.onStrokeEnded = { editing.strokeEnded() }
         editing.restore()
         ink.onAttachmentTap = { editing.openAttachment(it) }
         ink.onPdfTextSelected = { showSelectedPdfText(it) }
@@ -1822,11 +1822,14 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun cycleTemplate() {
+    /** Paper picker: pattern thumbnails, and a button to the paper size. */
+    private fun choosePaper() {
         val d = doc ?: return
-        d.setTemplate(templates[(templates.indexOf(d.template()) + 1) % templates.size])
-        ink.invalidate()
-        saveAsync()
+        Paper.pick(this, d.template(), { id ->
+            d.setTemplate(id)
+            ink.invalidate()
+            saveAsync()
+        }, { choosePageSize() })
     }
 
     private fun confirmClear() {
@@ -1876,7 +1879,7 @@ class MainActivity : Activity() {
         selection = { showSelectionActions() },
         // Insert: photo (gallery or camera), clipboard, file attachment (P1-18/19).
         image = { editing.showInsertMenu() },
-        paper = { cycleTemplate() },
+        paper = { choosePaper() },
         notebooks = { showNotebooks() },
         pages = { showPages(); coach.event(Coach.Event.PAGES_OPENED) },
         fit = { ink.fit() },

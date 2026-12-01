@@ -60,6 +60,17 @@ object Settings {
         val font = choice(listOf(R.string.font_handwriting, R.string.font_system), fonts.indexOf(prefs.getString(TypesetFont.PREF, "handwriting")).coerceAtLeast(0))
         box.addView(font)
 
+        box.addView(heading(R.string.settings_handwriting))
+        val auto = CheckBox(a).apply { text = a.getString(R.string.settings_auto_convert); isChecked = prefs.getBoolean(EditingUi.PREF_AUTO_CONVERT, true) }
+        box.addView(auto)
+        val hwrLangs = listOf("fr", "en", "mg")
+        val hwrLang = choice(listOf(R.string.lang_fr, R.string.lang_en, R.string.lang_mg), hwrLangs.indexOf(prefs.getString("hwrLang", null) ?: java.util.Locale.getDefault().language).coerceAtLeast(0))
+        box.addView(hwrLang)
+        val numberings = listOf("decimal", "fr", "none")
+        val hwrNum = choice(listOf(R.string.numbering_decimal, R.string.numbering_french, R.string.numbering_none), numberings.indexOf(prefs.getString("hwrNumbering", "decimal")).coerceAtLeast(0))
+        box.addView(hwrNum)
+        box.addView(TextView(a).apply { text = a.getString(R.string.settings_auto_convert_explain) })
+
         box.addView(heading(R.string.tutorials))
         box.addView(Button(a).apply {
             text = a.getString(R.string.settings_tips_reset)
@@ -132,6 +143,9 @@ object Settings {
                     .putBoolean(Toolbar.PREF_LEFT_HANDED, left.isChecked)
                     .putString(PREF_THEME, themes[theme.index().coerceIn(0, 2)])
                     .putString(TypesetFont.PREF, fonts[font.index().coerceIn(0, 1)])
+                    .putBoolean(EditingUi.PREF_AUTO_CONVERT, auto.isChecked)
+                    .putString("hwrLang", hwrLangs[hwrLang.index().coerceIn(0, 2)])
+                    .putString("hwrNumbering", numberings[hwrNum.index().coerceIn(0, 2)])
                     .putBoolean(CrashReports.PREF_ENABLED, crash.isChecked)
                     .putBoolean(Updates.PREF_AUTO, updates.isChecked)
                     .commit()

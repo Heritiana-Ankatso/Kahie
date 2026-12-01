@@ -20,6 +20,7 @@ import android.view.ViewGroup
 import android.view.Window
 import android.widget.HorizontalScrollView
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ScrollView
@@ -281,29 +282,45 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
 
     // ---------- menus ----------
 
-    private class MoreItem(val label: Int, val danger: Boolean = false, val action: () -> Unit)
+    private class MoreItem(val icon: Int, val label: Int, val danger: Boolean = false, val action: () -> Unit)
+    private class MoreGroup(val title: Int?, val items: List<MoreItem>)
 
-    /** *More*: a bottom sheet of grouped actions (everything not on the bar, or rarely used). */
+    /**
+     * *More*: a bottom sheet of actions in titled groups, each a tile with an icon above its
+     * name (four to a row), most used first: add, find, page, tools, then settings.
+     */
     private fun showMore(anchor: View) {
-        val groups = ArrayList<List<MoreItem>>()
+        val groups = ArrayList<MoreGroup>()
         if (!advanced) {
-            groups += listOf(MoreItem(R.string.text_tool, action = act.textTool), MoreItem(R.string.math_tool, action = act.mathTool),
-                MoreItem(R.string.plot_tool, action = act.plotTool), MoreItem(R.string.insert, action = act.image))
-            groups += listOf(MoreItem(R.string.lasso_tool, action = act.lasso), MoreItem(R.string.selection, action = act.selection),
-                MoreItem(R.string.search, action = act.search), MoreItem(R.string.tool_options, action = act.toolOptions))
-            groups += listOf(MoreItem(R.string.paper, action = act.paper), MoreItem(R.string.pages, action = act.pages),
-                MoreItem(R.string.notebooks, action = act.notebooks), MoreItem(R.string.fit, action = act.fit))
+            groups += MoreGroup(R.string.more_add, listOf(
+                MoreItem(R.drawable.ic_m_text, R.string.text_tool, action = act.textTool),
+                MoreItem(R.drawable.ic_m_math, R.string.math_tool, action = act.mathTool),
+                MoreItem(R.drawable.ic_m_plot, R.string.plot_tool, action = act.plotTool),
+                MoreItem(R.drawable.ic_m_image, R.string.insert, action = act.image),
+            ))
+            groups += MoreGroup(R.string.more_select, listOf(
+                MoreItem(R.drawable.ic_select, R.string.lasso_tool, action = act.lasso),
+                MoreItem(R.drawable.ic_m_cursor, R.string.selection, action = act.selection),
+                MoreItem(R.drawable.ic_m_search, R.string.search, action = act.search),
+            ))
+            groups += MoreGroup(R.string.more_page, listOf(
+                MoreItem(R.drawable.ic_m_paper, R.string.paper, action = act.paper),
+                MoreItem(R.drawable.ic_m_pages, R.string.pages, action = act.pages),
+                MoreItem(R.drawable.ic_m_notebooks, R.string.notebooks, action = act.notebooks),
+                MoreItem(R.drawable.ic_fit, R.string.fit, action = act.fit),
+            ))
         }
         val tools = ArrayList<MoreItem>()
-        if (!advanced) tools += MoreItem(R.string.shapes_title, action = act.toggleShapes)
-        tools += MoreItem(R.string.instruments, action = act.instruments)
-        if (ink.doc?.pdfSource() != null) tools += MoreItem(R.string.pdf_text, action = act.pdfText)
-        groups += tools
+        if (!advanced) tools += MoreItem(R.drawable.ic_m_shapes, R.string.shapes_title, action = act.toggleShapes)
+        tools += MoreItem(R.drawable.ic_m_ruler, R.string.instruments, action = act.instruments)
+        if (!advanced) tools += MoreItem(R.drawable.ic_pen, R.string.tool_options, action = act.toolOptions)
+        if (ink.doc?.pdfSource() != null) tools += MoreItem(R.drawable.ic_m_paper, R.string.pdf_text, action = act.pdfText)
+        groups += MoreGroup(R.string.more_tools, tools)
         val last = ArrayList<MoreItem>()
-        last += MoreItem(R.string.tutorials, action = act.tutorials)
-        last += MoreItem(R.string.settings, action = act.settings)
-        if (!advanced) last += MoreItem(R.string.clear, danger = true, action = act.clear)
-        groups += last
+        last += MoreItem(R.drawable.ic_m_settings, R.string.settings, action = act.settings)
+        last += MoreItem(R.drawable.ic_m_help, R.string.tutorials, action = act.tutorials)
+        if (!advanced) last += MoreItem(R.drawable.ic_trash, R.string.clear, danger = true, action = act.clear)
+        groups += MoreGroup(null, last)
 
         val dialog = Dialog(a)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -321,38 +338,65 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         sheet.addView(View(a).apply {
             background = GradientDrawable().apply { cornerRadius = 2 * dp; setColor(color(R.color.kahie_divider)) }
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LinearLayout.LayoutParams((36 * dp).toInt(), (4 * dp).toInt()).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = (8 * dp).toInt() })
+        }, LinearLayout.LayoutParams((36 * dp).toInt(), (4 * dp).toInt()).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = (4 * dp).toInt() })
         groups.forEachIndexed { gi, group ->
-            if (gi > 0) sheet.addView(View(a).apply {
-                setBackgroundColor(color(R.color.kahie_divider))
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp.toInt()).apply { setMargins(0, (4 * dp).toInt(), 0, (4 * dp).toInt()) })
-            for (pair in group.chunked(2)) {
+            if (group.title != null) {
+                sheet.addView(TextView(a).apply {
+                    text = a.getString(group.title)
+                    setTextColor(color(R.color.kahie_on_surface_muted))
+                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, a.resources.getDimension(R.dimen.kahie_text_small))
+                    isAllCaps = true
+                    isAccessibilityHeading = true
+                    setPadding((8 * dp).toInt(), (10 * dp).toInt(), 0, (2 * dp).toInt())
+                })
+            } else if (gi > 0) {
+                sheet.addView(View(a).apply {
+                    setBackgroundColor(color(R.color.kahie_divider))
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp.toInt()).apply { setMargins(0, (10 * dp).toInt(), 0, (4 * dp).toInt()) })
+            }
+            for (row4 in group.items.chunked(4)) {
                 val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
-                for (item in pair) row.addView(sheetRow(item) { dialog.dismiss(); item.action() }, LinearLayout.LayoutParams(0, dimen(R.dimen.kahie_touch), 1f))
-                if (pair.size == 1) row.addView(View(a), LinearLayout.LayoutParams(0, dimen(R.dimen.kahie_touch), 1f))
+                for (item in row4) row.addView(tile(item) { dialog.dismiss(); item.action() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                for (k in row4.size until 4) row.addView(View(a), LinearLayout.LayoutParams(0, 1, 1f))
                 sheet.addView(row)
             }
         }
         dialog.setContentView(ScrollView(a).apply { addView(sheet) })
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setLayout(minOf(a.resources.displayMetrics.widthPixels, (480 * dp).toInt()), ViewGroup.LayoutParams.WRAP_CONTENT)
+            setLayout(minOf(a.resources.displayMetrics.widthPixels, (520 * dp).toInt()), ViewGroup.LayoutParams.WRAP_CONTENT)
             setGravity(Gravity.BOTTOM)
             attributes = attributes.apply { windowAnimations = android.R.style.Animation_InputMethod }
         }
         dialog.show()
     }
 
-    private fun sheetRow(item: MoreItem, onClick: () -> Unit) = TextView(a).apply {
-        text = a.getString(item.label)
-        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, a.resources.getDimension(R.dimen.kahie_text_body))
-        setTextColor(color(if (item.danger) R.color.kahie_error else R.color.kahie_on_surface))
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding((12 * dp).toInt(), 0, (8 * dp).toInt(), 0)
+    /** An icon above its name, at least a touch target high. */
+    private fun tile(item: MoreItem, onClick: () -> Unit) = LinearLayout(a).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding((2 * dp).toInt(), (8 * dp).toInt(), (2 * dp).toInt(), (6 * dp).toInt())
+        minimumHeight = (72 * dp).toInt()
         isClickable = true
         isFocusable = true
+        contentDescription = a.getString(item.label)
         background = pressable(10 * dp, 0, selected = false)
+        val tint = color(if (item.danger) R.color.kahie_error else R.color.kahie_on_surface)
+        addView(ImageView(a).apply {
+            setImageResource(item.icon)
+            imageTintList = ColorStateList.valueOf(tint)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams((28 * dp).toInt(), (28 * dp).toInt()))
+        addView(TextView(a).apply {
+            text = a.getString(item.label)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, a.resources.getDimension(R.dimen.kahie_text_small))
+            setTextColor(tint)
+            gravity = Gravity.CENTER
+            maxLines = 2
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            setPadding(0, (4 * dp).toInt(), 0, 0)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         setOnClickListener { onClick() }
     }
 

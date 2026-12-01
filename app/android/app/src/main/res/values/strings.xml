@@ -365,4 +365,27 @@
     <string name="settings_text_font">Typeset text font</string>
     <string name="font_handwriting">Handwriting style</string>
     <string name="font_system">System font</string>
+    <string name="settings_handwriting">Handwriting</string>
+    <string name="settings_auto_convert">Convert handwriting to typeset text automatically</string>
+    <string name="settings_auto_convert_explain">When you pause for a moment after writing with the pen, the new handwriting becomes typeset text, with titles, headings and lists recognised. Undo brings the handwriting back. Select handwriting and choose Convert to typeset text to do it by hand.</string>
+    <string name="lang_fr">Français</string>
+    <string name="lang_en">English</string>
+    <string name="lang_mg">Malagasy</string>
+    <string name="convert_auto_done">Converted to text. Undo restores your handwriting.</string>
+    <string name="paper_blank">Blank</string>
+    <string name="paper_lined">Lined</string>
+    <string name="paper_wide">Wide ruled, margin</string>
+    <string name="paper_seyes">Seyès (French school)</string>
+    <string name="paper_squares5">Small squares 5 mm, margin</string>
+    <string name="paper_grid">Grid</string>
+    <string name="paper_dots">Dots</string>
+    <string name="paper_graph_blue">Millimetre (blue)</string>
+    <string name="paper_graph_red">Millimetre (red)</string>
+    <string name="paper_graph_grey">Graph paper (grey)</string>
+    <string name="paper_cornell">Cornell</string>
+    <string name="paper_music">Music staves</string>
+    <string name="more_add">Add</string>
+    <string name="more_select">Select and find</string>
+    <string name="more_page">Page</string>
+    <string name="more_tools">Tools</string>
 </resources>

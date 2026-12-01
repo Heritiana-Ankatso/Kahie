@@ -30,7 +30,7 @@ class Ink {
 class WritingArea(w: Float, h: Float)
 
 class RecognitionContext {
-    class Builder { fun setWritingArea(a: WritingArea): Builder = this; fun build() = RecognitionContext() }
+    class Builder { fun setPreContext(c: String): Builder = this; fun setWritingArea(a: WritingArea): Builder = this; fun build() = RecognitionContext() }
     companion object { fun builder() = Builder() }
 }
 
