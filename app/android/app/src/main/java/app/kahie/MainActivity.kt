@@ -134,6 +134,7 @@ class MainActivity : Activity() {
         ink.onMathTap = { x, y, blockId -> editMath(x, y, blockId) }
         ink.onPlotTap = { x, y, blockId -> editPlot(x, y, blockId) }
         editing = EditingUi(this, ink, { doc }, io)
+        ink.onStrokeEnded = { editing.strokeEnded() }
         editing.restore()
         ink.onAttachmentTap = { editing.openAttachment(it) }
         ink.onPdfTextSelected = { showSelectedPdfText(it) }

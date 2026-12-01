@@ -87,6 +87,10 @@ class EditingUi(
         const val REQ_PICK_IMAGE = 63
         /** Label of clips Kahie puts on the system clipboard (so Paste prefers its own copy). */
         const val CLIP_LABEL = "Kahie"
+        /** Setting: convert new handwriting to typeset text after a pause (default on). */
+        const val PREF_AUTO_CONVERT = "autoConvertText"
+        /** Pause after the last stroke before automatic conversion. */
+        const val AUTO_PAUSE_MS = 2500L
         /** Largest attachment stored in a page (they sync with it). */
         const val MAX_ATTACHMENT = 25 * 1024 * 1024
         /** Largest TIFF file read for insertion (scans can be big; decoded and downsized by the core). */
@@ -622,20 +626,64 @@ class EditingUi(
             .show()
     }
 
+    // ---------- automatic conversion ----------
+
+    private val autoHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val autoRun = Runnable { runAuto() }
+    private var autoErrorShown = false
+
+    /** Handwriting language: the saved choice, else the app language when supported, else French. */
+    private fun handwritingLanguage(): String {
+        val saved = prefs.getString("hwrLang", null)
+        val codes = TextRecognition.LANGUAGES.map { it.first }
+        return saved?.takeIf { it in codes } ?: java.util.Locale.getDefault().language.takeIf { it in codes } ?: "fr"
+    }
+
+    /** A pen stroke was committed: convert the new handwriting once the writer pauses. */
+    fun strokeEnded() {
+        autoHandler.removeCallbacks(autoRun)
+        if (prefs.getBoolean(PREF_AUTO_CONVERT, true)) autoHandler.postDelayed(autoRun, AUTO_PAUSE_MS)
+    }
+
+    private fun runAuto() {
+        val d = doc() ?: return
+        if (ink.isDrawing) { strokeEnded(); return }
+        val ids = d.freshStrokes()
+        if (ids.isEmpty()) return
+        d.clearFresh()
+        val strokes = d.selectionStrokes(ids)
+        val lines = uniffi.nb_ffi.splitTextLines(strokes)
+        if (lines.isEmpty()) return
+        runConversion(ids, strokes, lines, handwritingLanguage(), prefs.getString("hwrNumbering", "decimal") ?: "decimal", auto = true)
+    }
+
     private fun runConversion(
         ids: List<String>,
         strokes: List<List<uniffi.nb_ffi.HwrPoint>>,
         lines: List<uniffi.nb_ffi.InkTextLine>,
         lang: String,
         numbering: String,
+        auto: Boolean = false,
     ) {
         TextRecognition.ensureModel(lang, { toast(activity.getString(R.string.convert_downloading)) }) { err ->
-            if (err != null) { toast(activity.getString(R.string.convert_failed, err)); return@ensureModel }
+            if (err != null) {
+                if (!auto || !autoErrorShown) toast(activity.getString(R.string.convert_failed, err))
+                if (auto) autoErrorShown = true
+                return@ensureModel
+            }
             val perLine = lines.map { l -> l.strokes.map { strokes[it.toInt()] } }
             val sizes = lines.map { it.w.toFloat() to it.h.toFloat() }
             TextRecognition.recogniseLines(lang, perLine, sizes) { texts, error ->
                 val d = doc() ?: return@recogniseLines
-                if (texts == null) { toast(activity.getString(R.string.convert_failed, error ?: "")); return@recogniseLines }
+                if (texts == null) {
+                    if (!auto || !autoErrorShown) toast(activity.getString(R.string.convert_failed, error ?: ""))
+                    if (auto) autoErrorShown = true
+                    return@recogniseLines
+                }
+                // Automatic mode leaves drawings and doodles alone: it needs real words.
+                if (auto && texts.joinToString("").count { it.isLetterOrDigit() } < 2) return@recogniseLines
+                // The ink may have changed while recognition ran (undo, erase, a new stroke).
+                if (auto && d.selectionStrokes(ids).size != strokes.size) return@recogniseLines
                 val rec = lines.zip(texts).map { (l, t) -> uniffi.nb_ffi.RecognisedLine(t, l.x, l.y, l.w, l.h, l.underlined) }
                 val typeset = uniffi.nb_ffi.typesetLines(rec, numbering)
                 if (typeset.text.isBlank()) { toast(activity.getString(R.string.convert_none)); return@recogniseLines }
@@ -650,7 +698,7 @@ class EditingUi(
                 val id = d.addRichText(b[0].toDouble(), b[1].toDouble(), width.toDouble(), h.toDouble(), typeset.text, typeset.spans, size.toDouble(), (ink.penColor and 0xFFFFFF).toUInt())
                 ink.clearSelection()
                 changed()
-                ink.select(listOf(id))
+                if (auto) toast(activity.getString(R.string.convert_auto_done)) else ink.select(listOf(id))
             }
         }
     }

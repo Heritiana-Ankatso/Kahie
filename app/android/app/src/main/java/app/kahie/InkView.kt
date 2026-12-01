@@ -87,6 +87,10 @@ class InkView(context: Context) : View(context) {
 
     /** Called after every committed change (stroke, erase, undo…). */
     var onChanged: () -> Unit = {}
+    /** Called when a finger or pen stroke has just been committed (automatic handwriting conversion waits for a pause after it). */
+    var onStrokeEnded: () -> Unit = {}
+    /** True while a stroke is being drawn. */
+    val isDrawing: Boolean get() = drawing
 
     /** Selected item ids (Select tool); empty when nothing is selected. */
     var selection: List<String> = emptyList()
@@ -1072,6 +1076,7 @@ class InkView(context: Context) : View(context) {
         snapPreview = null
         refresh()
         onChanged()
+        onStrokeEnded()
         suggested?.let { onShapeSuggested(it) }
     }
 

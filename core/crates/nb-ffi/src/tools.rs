@@ -185,8 +185,32 @@ impl PageDoc {
                 frame: IDENTITY,
             }),
         };
+        let pen = matches!(
+            cur.tool,
+            crate::InkTool::Pen | crate::InkTool::Pencil | crate::InkTool::Brush
+        );
         let op = Op::add(st.doc.page(), vec![item]);
-        (st.commit(op) && suggestion).then_some(id)
+        let ok = st.commit(op);
+        if ok && pen {
+            st.fresh.push(id.clone());
+        }
+        (ok && suggestion).then_some(id)
+    }
+
+    /// Ids of pen strokes drawn since the last `clear_fresh` that are still on the page, in
+    /// drawing order.
+    pub fn fresh_strokes(&self) -> Vec<String> {
+        let st = self.state.lock().unwrap();
+        st.fresh
+            .iter()
+            .filter(|id| st.doc.page().items.iter().any(|it| &it.id == *id))
+            .cloned()
+            .collect()
+    }
+
+    /// Forget the fresh strokes (after converting them, or when they should be left as ink).
+    pub fn clear_fresh(&self) {
+        self.state.lock().unwrap().fresh.clear();
     }
 
     /// Show the tidied shape (`true`) or the original ink (`false`) of these strokes, as one
@@ -273,6 +297,26 @@ mod tests {
 
     fn last_id(doc: &PageDoc) -> String {
         doc.state.lock().unwrap().doc.page().items.last().unwrap().id.clone()
+    }
+
+    #[test]
+    fn fresh_strokes_track_new_pen_ink_only() {
+        let doc = PageDoc::new_in_memory();
+        draw(&doc, &line(0.0, 0.0, 30.0, 5.0));
+        doc.end_stroke(1.0, false);
+        let a = last_id(&doc);
+        // A highlighter stroke is not handwriting.
+        doc.begin_stroke_tilt(InkTool::Highlighter, 0, 8.0, 0.0, 40.0, 0.5, 0.0);
+        doc.add_points_tilt(vec![30.0, 40.0, 0.5, 0.0]);
+        doc.end_stroke(1.0, false);
+        draw(&doc, &line(0.0, 60.0, 30.0, 65.0));
+        doc.end_stroke(1.0, false);
+        let b = last_id(&doc);
+        assert_eq!(doc.fresh_strokes(), vec![a.clone(), b.clone()]);
+        assert!(doc.delete_items(vec![a]));
+        assert_eq!(doc.fresh_strokes(), vec![b], "erased strokes drop out");
+        doc.clear_fresh();
+        assert!(doc.fresh_strokes().is_empty());
     }
 
     #[test]

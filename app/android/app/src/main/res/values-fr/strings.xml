@@ -363,4 +363,11 @@
     <string name="settings_text_font">Police du texte tapé</string>
     <string name="font_handwriting">Style manuscrit</string>
     <string name="font_system">Police du système</string>
+    <string name="settings_handwriting">Écriture manuscrite</string>
+    <string name="settings_auto_convert">Convertir automatiquement l\'écriture en texte tapé</string>
+    <string name="settings_auto_convert_explain">Quand vous faites une courte pause après avoir écrit au stylet, la nouvelle écriture devient du texte tapé, avec titres, intertitres et listes reconnus. Annuler rend l\'écriture. Pour le faire à la main, sélectionnez l\'écriture et choisissez Convertir en texte tapé.</string>
+    <string name="lang_fr">Français</string>
+    <string name="lang_en">English</string>
+    <string name="lang_mg">Malagasy</string>
+    <string name="convert_auto_done">Converti en texte. Annuler rend votre écriture.</string>
 </resources>

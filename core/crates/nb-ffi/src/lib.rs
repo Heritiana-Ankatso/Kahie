@@ -329,6 +329,9 @@ pub(crate) struct State {
     /// Partial eraser gesture (P1-11): the eraser path so far and its largest radius.
     partial: Option<(Vec<(Point, Point)>, f64)>,
     seq: u64,
+    /// Ink strokes drawn with a pen since the last `clear_fresh` (for converting new
+    /// handwriting to text automatically); may name strokes erased or undone since.
+    pub(crate) fresh: Vec<String>,
     /// Instrument lying on the page (E2.10); per view, not saved.
     pub(crate) instrument: Option<tools::InstrumentSpec>,
 }
@@ -1553,6 +1556,7 @@ impl PageDoc {
                 partial: None,
                 instrument: None,
                 seq: 0,
+                fresh: Vec::new(),
             }),
         }
     }

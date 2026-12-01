@@ -98,6 +98,14 @@ def main():
         if uses and not all(re.search(r"R\.string\.\w+", u) for u in uses):
             print(f"icon {icon} is used without a label: {uses}")
             bad += 1
+    # Icons: SVG arc flags must be separated from the next number ("a2 2 0 0 1 3 3", not
+    # "a2 2 0 013 3"). Android's vector parser reads "013" as one number and drops the whole
+    # path, so the icon is invisible (this hid the pen, eraser, undo and redo icons).
+    for f in sorted(RES.glob("drawable*/*.xml")):
+        for d in re.findall(r'android:pathData="([^"]*)"', f.read_text()):
+            if re.search(r"[aA]\s*[-+]?[\d.]+[\s,]+[-+]?[\d.]+[\s,]+[-+]?[\d.]+[\s,]*[01]\s*,?\s*[01](?=[\d.\-+])", d):
+                print(f"{f.name}: arc flags run into the next number in {d[:60]!r}")
+                bad += 1
     print("a11y-check:", "OK" if not bad else f"{bad} problem(s)")
     return 1 if bad else 0
 
