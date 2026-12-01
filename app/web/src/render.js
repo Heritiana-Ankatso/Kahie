@@ -135,13 +135,17 @@ export function plotPrimitives(item) {
   const { sx, sy } = plotGeometry(item);
   const prim = { grid: [], axes: [], ticks: [], curves: [], errors: [] };
   const sxStep = tickStep(x1 - x0), syStep = tickStep(y1 - y0);
+  // Labels on the frame itself would be cut in half by it: grid lines go to the edges, labels stop short.
+  const edge = 12;
   for (let v = Math.ceil(x0 / sxStep) * sxStep; v <= x1 + 1e-9; v += sxStep) {
     prim.grid.push([[sx(v), sy(y0)], [sx(v), sy(y1)]]);
-    if (Math.abs(v) > sxStep / 2) prim.ticks.push({ x: sx(v), y: sy(Math.min(Math.max(0, y0), y1)) + 4, text: fmt(v), align: 'center' });
+    const inside = sx(v) > item.x + edge && sx(v) < item.x + item.w - edge;
+    if (Math.abs(v) > sxStep / 2 && inside) prim.ticks.push({ x: sx(v), y: sy(Math.min(Math.max(0, y0), y1)) + 4, text: fmt(v), align: 'center' });
   }
   for (let v = Math.ceil(y0 / syStep) * syStep; v <= y1 + 1e-9; v += syStep) {
     prim.grid.push([[sx(x0), sy(v)], [sx(x1), sy(v)]]);
-    if (Math.abs(v) > syStep / 2) prim.ticks.push({ x: sx(Math.min(Math.max(0, x0), x1)) - 4, y: sy(v) - 6, text: fmt(v), align: 'right' });
+    const inside = sy(v) > item.y + edge && sy(v) < item.y + item.h - edge;
+    if (Math.abs(v) > syStep / 2 && inside) prim.ticks.push({ x: sx(Math.min(Math.max(0, x0), x1)) - 4, y: sy(v) - 6, text: fmt(v), align: 'right' });
   }
   if (y0 <= 0 && y1 >= 0) prim.axes.push([[sx(x0), sy(0)], [sx(x1), sy(0)]]);
   if (x0 <= 0 && x1 >= 0) prim.axes.push([[sx(0), sy(y0)], [sx(0), sy(y1)]]);

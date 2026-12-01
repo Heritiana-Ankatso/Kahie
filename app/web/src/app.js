@@ -2,7 +2,7 @@
 
 import * as store from './store.js';
 import { t, setLang, getLang, LANGS } from './i18n.js';
-import { h, modal, promptText, confirmBox, toast, menu, pickFile, shortDate, showHelp, applyTheme, THEMES } from './ui.js';
+import { h, modal, promptText, confirmBox, toast, menu, pickFile, shortDate, showHelp, applyTheme, THEMES, choiceGroup } from './ui.js';
 import { icon } from './icons.js';
 import { newNotebook, newPage, uid, normaliseImport, TEMPLATES, PAGE_SIZES } from './model.js';
 import { search } from './search.js';
@@ -41,7 +41,9 @@ async function route() {
     else await showLibrary(my);
   } catch (e) {
     console.error(e);
-    location.hash = '';
+    // Fall back to the library; when the hash is already empty no hashchange would fire, so show it directly.
+    if (location.hash.length > 1) location.hash = '';
+    else if (my === routeSeq) { app.replaceChildren(); await showLibrary(my).catch(console.error); }
   }
 }
 
@@ -110,7 +112,7 @@ async function showLibrary(my) {
 
   const emptyBox = h('div', { class: 'empty', hidden: !empty },
     h('span', { html: emptyArt() }), h('h2', {}, t('emptyTitle')), h('p', {}, t('emptyText')),
-    h('button', { class: 'btn primary', onclick: createNotebook, html: icon('plus', 18) + `<span style="display:inline">${t('newNotebook')}</span>` }));
+    h('button', { class: 'btn primary has-label', onclick: createNotebook, html: icon('plus', 18) + `<span>${t('newNotebook')}</span>` }));
 
   const top = h('header', { class: 'lib-top' },
     h('div', { class: 'brand' }, h('img', { src: 'icons/icon.svg', alt: '', width: 32, height: 32 }), h('span', {}, 'Kahie')),
@@ -253,7 +255,8 @@ function pageMenu(anchor, nb, pages, i) {
       const copy = { ...structuredClone(p), id: uid(), order: p.order + 0.5, created: Date.now(), updated: Date.now() };
       const all = [...pages, copy].sort((a, b) => a.order - b.order);
       all.forEach((pg, k) => (pg.order = k));
-      await store.putMany([], all);
+      nb.updated = Date.now();
+      await store.putMany([nb], all);
       route();
     } },
     { label: t('moveUp'), onClick: () => reorder(i - 1) },
@@ -265,23 +268,9 @@ function pageMenu(anchor, nb, pages, i) {
 
 async function newPageDialog(nb, pages, after = null) {
   let template = settings.lastTemplate || 'lined', size = settings.lastSize || 'A4';
-  // ARIA radio group: one tab stop, arrow keys move and select.
-  const opts = (list, cur, label, set) => h('div', { class: 'choice-row', role: 'radiogroup', 'aria-label': label,
-    onkeydown: (e) => {
-      const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-      if (!d) return;
-      e.preventDefault();
-      const bs = [...e.currentTarget.querySelectorAll('.choice')];
-      const n = bs[(bs.indexOf(document.activeElement) + d + bs.length) % bs.length];
-      n.focus(); n.click();
-    } },
-    list.map((v) => h('button', {
-      class: 'choice' + (v === cur ? ' active' : ''), type: 'button', role: 'radio', 'aria-checked': String(v === cur), tabindex: v === cur ? '0' : '-1',
-      onclick: (e) => { set(v); e.currentTarget.parentNode.querySelectorAll('.choice').forEach((b) => { const on = b === e.currentTarget; b.classList.toggle('active', on); b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }); },
-    }, t(v))));
   const ok = await modal(t('newPage'), h('div', {},
-    h('h3', {}, t('template')), opts(TEMPLATES, template, t('template'), (v) => (template = v)),
-    h('h3', {}, t('size')), opts(Object.keys(PAGE_SIZES), size, t('size'), (v) => (size = v))),
+    h('h3', {}, t('template')), choiceGroup(TEMPLATES, template, t('template'), (v) => (template = v)),
+    h('h3', {}, t('size')), choiceGroup(Object.keys(PAGE_SIZES), size, t('size'), (v) => (size = v))),
   [{ label: t('cancel'), value: false }, { label: t('ok'), value: true, primary: true }]);
   if (!ok) return null;
   settings.lastTemplate = template; settings.lastSize = size; saveSettings();
@@ -305,7 +294,7 @@ async function importPdf(nb, pages) {
   let created;
   try { created = await pdfToPages(nb, pages, await file.arrayBuffer(), file.name.replace(/\.pdf$/i, ''), (n, total) => toast(t('pdfLoading', n, total), 60000)); }
   catch (e) { console.error(e); toast(t('importFail')); return; }
-  toast('✓', 1200);
+  toast(t('pdfImported', created.length));
   if (created[0]) go(`#/page/${created[0].id}`);
 }
 
@@ -405,7 +394,7 @@ function showHint() {
 
 // ---------- boot ----------
 (async function boot() {
-  setLang(getLang());
+  setLang(getLang(), false);
   applyTheme(settings.theme);
   await store.open();
   window.addEventListener('hashchange', route);

@@ -178,3 +178,15 @@ test('service worker precaches every app module and vendored file', async () => 
     assert.ok(fs.existsSync(new URL('../' + f, import.meta.url)), `${f} missing on disk`);
   }
 });
+
+test('plot tick labels stay inside the frame', async () => {
+  const { plotPrimitives } = await import('../src/render.js');
+  const item = { type: 'plot', x: 0, y: 0, w: 420, h: 300, x0: -5, x1: 5, y0: -4, y1: 4, exprs: ['x'] };
+  const { ticks } = plotPrimitives(item);
+  assert.ok(ticks.length > 0);
+  for (const tk of ticks) {
+    assert.ok(tk.x > 0 && tk.x < item.w, `x label ${tk.text} at ${tk.x}`);
+    assert.ok(tk.y > 0 && tk.y < item.h - 6, `y label ${tk.text} at ${tk.y}`);
+  }
+  assert.ok(!ticks.some((tk) => tk.text === '−5' || tk.text === '5'), 'no labels on the left/right edges');
+});

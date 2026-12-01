@@ -391,6 +391,8 @@ h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: v
 textarea.field { resize: vertical; }
 .math-editor, .plot-editor { display: flex; flex-direction: column; gap: 10px; }
 .snippets { display: flex; flex-wrap: wrap; gap: 6px; }
+.field-error { color: var(--danger); font-size: 13px; min-height: 1.2em; margin: 4px 0 0; }
+.field-error:empty { display: none; }
 .math-preview { min-height: 70px; display: grid; place-items: center; background: #fff; color: #1d1d1f; border-radius: var(--r-md); border: 1px solid var(--line); padding: 10px; overflow-x: auto; color-scheme: light; }
 .math-preview svg { max-width: 100%; height: auto; }
 .range { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s2); align-items: end; }

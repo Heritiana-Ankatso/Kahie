@@ -37,7 +37,8 @@ export function modal(title, body, buttons = [{ label: t('ok'), value: true, pri
         if (!box.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
         else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-      } else if (e.key === 'Enter' && !(e.target instanceof HTMLTextAreaElement) && !(e.target instanceof HTMLButtonElement)) {
+      } else if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement) && (!(e.target instanceof HTMLTextAreaElement) || e.ctrlKey || e.metaKey)) {
+        // Enter confirms; in a multi-line field Ctrl/Cmd+Enter does, so Enter can still start a new line.
         const p = buttons.find((b) => b.primary);
         if (p) { e.preventDefault(); e.stopPropagation(); close(typeof p.value === 'function' ? p.value() : p.value); }
       }
@@ -66,11 +67,33 @@ export async function promptText(title, value = '', placeholder = '') {
   return v === null ? null : v.trim();
 }
 
-export function confirmBox(text, danger = true) {
+// `label` names the action ("Delete", "Clear page"…) so the button says what it will do.
+export function confirmBox(text, { label = t('delete'), danger = true } = {}) {
   return modal('', h('p', {}, text), [
     { label: t('cancel'), value: false },
-    { label: danger ? t('delete') : t('ok'), value: true, primary: true, danger },
+    { label, value: true, primary: true, danger },
   ]);
+}
+
+// A row of chips that behaves as one ARIA radio group: one tab stop, arrow keys move and select.
+export function choiceGroup(values, current, groupLabel, onPick, labelOf = t) {
+  const mark = (row, on) => row.querySelectorAll('.choice').forEach((b) => {
+    const sel = b === on;
+    b.classList.toggle('active', sel); b.setAttribute('aria-checked', String(sel)); b.tabIndex = sel ? 0 : -1;
+  });
+  return h('div', { class: 'choice-row', role: 'radiogroup', 'aria-label': groupLabel,
+    onkeydown: (e) => {
+      const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!d) return;
+      e.preventDefault();
+      const bs = [...e.currentTarget.querySelectorAll('.choice')];
+      const n = bs[(bs.indexOf(document.activeElement) + d + bs.length) % bs.length];
+      n.focus(); n.click();
+    } },
+  values.map((v) => h('button', {
+    class: 'choice' + (v === current ? ' active' : ''), type: 'button', role: 'radio', 'aria-checked': String(v === current), tabindex: v === current ? '0' : '-1',
+    onclick: (e) => { onPick(v); mark(e.currentTarget.parentNode, e.currentTarget); },
+  }, labelOf(v))));
 }
 
 // Keyboard shortcuts help (also shown from the library and editor menus, and with "?").
@@ -173,11 +196,6 @@ export function readAsDataURL(file) {
     r.onerror = () => reject(r.error);
     r.readAsDataURL(file);
   });
-}
-
-export function timeAgo(ts) {
-  const d = new Date(ts);
-  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 }
 
 // Short, single-line date: "today", "3 days ago", "12 Nov", "12 Nov 2024".
