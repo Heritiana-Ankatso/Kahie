@@ -60,6 +60,11 @@ jobs:
         run: |
           id=$(gh run list -R "$GITHUB_REPOSITORY" -w giac-android.yml -b "${{ github.head_ref || github.ref_name }}" \
             -s success -L 1 --json databaseId -q '.[0].databaseId')
+          # Branches that do not touch the CAS reuse the libraries built on main.
+          if [[ -z "$id" ]]; then
+            id=$(gh run list -R "$GITHUB_REPOSITORY" -w giac-android.yml -b main \
+              -s success -L 1 --json databaseId -q '.[0].databaseId')
+          fi
           echo "giac-android run: ${id:-none}"
           echo "id=$id" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4

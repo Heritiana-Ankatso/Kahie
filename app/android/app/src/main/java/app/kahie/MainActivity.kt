@@ -165,6 +165,14 @@ class MainActivity : Activity() {
             ink.wetInk = wet
             page.addView(wet.view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
+        // Page navigation floats in the corner under the free hand (the rail carries it on a side bar).
+        toolbar.pageNav()?.let { nav ->
+            val edge = if (toolbar.leftHanded) Gravity.END else Gravity.START
+            page.addView(nav, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or edge).apply {
+                val m = (12 * resources.displayMetrics.density).toInt()
+                setMargins(m, m, m, m)
+            })
+        }
         root.addView(page, if (toolbar.side) LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
             else LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         if (toolbar.side && toolbar.leftHanded) root.addView(bar, barParams)
