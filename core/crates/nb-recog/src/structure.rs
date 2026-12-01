@@ -424,12 +424,34 @@ fn linear_run(all: &[Glyph], order: &[usize]) -> String {
             let inner: Vec<usize> = order[k + 1..k + 1 + n].to_vec();
             out.push_str(&format!("sqrt({})", linear_run(all, &inner)));
             k += 1 + n;
+        } else if c == '*' && !is_times(all, order, k) {
+            out.push('x');
+            k += 1;
         } else {
             out.push_str(&atom(g));
             k += 1;
         }
     }
     out
+}
+
+/// A ×-shaped glyph is a multiplication between two operands, otherwise the variable `x`
+/// (the model has no `x` class; this is Mikajy's "variable position" rule).
+fn is_times(all: &[Glyph], order: &[usize], k: usize) -> bool {
+    let operand_end = k > 0 && {
+        let p = &all[order[k - 1]];
+        let c = p.ch();
+        c.is_ascii_digit()
+            || matches!(c, ')' | '.' | 'π' | '!')
+            || (is_letter(c) && !p.word)
+            || (p.sup && !matches!(c, '+' | '-' | '*' | '/' | '='))
+    };
+    let operand_start = k + 1 < order.len() && {
+        let n = &all[order[k + 1]];
+        let c = n.ch();
+        !n.sup && (c.is_ascii_digit() || matches!(c, '(' | '.' | 'π' | '√') || is_letter(c))
+    };
+    operand_end && operand_start
 }
 
 #[cfg(test)]
@@ -475,6 +497,20 @@ mod tests {
         assign_sup(&mut a);
         assert!(a.iter().all(|g| !g.sup));
         assert_eq!(to_linear(&a), "1+2");
+    }
+
+    #[test]
+    fn times_glyph_is_x_or_multiplication_by_position() {
+        let mk = |cs: &str| -> Vec<Glyph> {
+            cs.chars()
+                .enumerate()
+                .map(|(k, c)| g(c, 40.0 * k as f64, 40.0, 30.0, 40.0))
+                .collect()
+        };
+        assert_eq!(to_linear(&mk("3*4")), "3*4");
+        assert_eq!(to_linear(&mk("2*+1")), "2x+1");
+        assert_eq!(to_linear(&mk("*+1")), "x+1");
+        assert_eq!(to_linear(&mk("5*")), "5x");
     }
 
     #[test]
