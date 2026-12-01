@@ -17,9 +17,9 @@ Turn handwriting into editable, typeset text and mathematics, and strokes into c
 
 | Component | Approach | Alternatives |
 |---|---|---|
-| Text HWR (Android) | Google ML Kit Digital Ink Recognition (on-device, per-language model download) | MyScript iink SDK; in-house model |
+| Text HWR (Android) | In-house model, free data only (plan: `docs/spikes/p1-29-text-hwr-free.md`). ML Kit and MyScript are closed and excluded by GPL-3 (D1) | — |
 | Text HWR (desktop) | In-house/open model via ONNX Runtime, or MyScript | — |
-| Maths HWR | In-house online HWR model: stroke-sequence encoder → LaTeX token decoder (transformer), trained on **CROHME** + **MathWriting** + synthetic data + own corpus; quantised (int8) for mobile via ONNX Runtime / LiteRT | MyScript (commercial) |
+| Maths HWR | First step shipped (experimental): glyph CNN + structure rules, `nb-recog` (`models/MODEL.md`). Target: in-house online HWR model: stroke-sequence encoder → LaTeX token decoder (transformer), trained on synthetic data and a consented corpus released under CC0/CC BY (CROHME is research-only and MathWriting is CC BY-NC-SA: neither can be used for shipped weights); quantised (int8) for mobile via ONNX Runtime / LiteRT | MyScript (commercial) |
 | Ink classification | Lightweight classifier (text / maths / drawing) on stroke-group features; user can override via tool mode ("maths pen") | Explicit modes only |
 | Primitives | Deterministic geometric fitting (least squares / RANSAC: line, circle, ellipse; Douglas–Peucker for polylines; corner detection) + small classifier for ambiguous cases | — |
 | Post-processing | Maths: grammar-constrained decoding + CAS parse validation; n-best list exposed to UI | — |

@@ -1,22 +1,22 @@
 # Glyph classifier from Mikajy (D2 option c, first step)
 
-**Status:** code ported; weights **not** in the repository yet.
+**Status:** code ported, free model trained and shipped as **experimental**. Text recognition is not started (needs the corpus).
 
-## What was done
+## What exists
 
-`core/crates/nb-recog/src/glyph.rs` ports the Mikajy glyph classifier: strokes are drawn to a 112 px canvas (longer side 80 px, pen 11.6 px), averaged to 28x28, and fed to a CNN (conv3x3 - pool - conv3x3 - pool - fc - fc, 39 classes: digits, operators, brackets, `π √ ! %` and a few letters). Weights load at run time from Mikajy's JSON layout (float16 or float32). Tests cover float16 decoding, base64, rasterisation (centring, scale independence) and a tiny synthetic model. With the real weights, set `KAHIE_GLYPH_MODEL=<file>` to run the extra check.
+`core/crates/nb-recog`: `glyph.rs` (rasteriser + CNN), `segment.rs` (grouping, fraction split), `structure.rs` (exponents, function words, fractions, roots, linear writer), `hwr.rs` (`MathHwr`, `ClassicMath`). `nb-ffi/src/hwr.rs` exposes `load_math_model` and `read_math`. The Android app has "Recognise as maths" on selected ink. Details, numbers and the training record: `core/crates/nb-recog/models/MODEL.md`.
 
 ## Licence position
 
-- The code is the owner's own work; the owner has agreed to relicense it. It is GPL-3.0-or-later here, as the rest of Kahie. The change must also be made in the Mikajy repository itself (a `LICENSE` file replacing PolyForm Noncommercial) before anything is copied from it; this session could not push there.
-- **Not free, must not be used:** `web/model/seq1-research.json` (trained on MathWriting, CC BY-NC-SA 4.0). A non-commercial or share-alike-with-NC licence is not a free-software licence, so weights trained on it cannot go in a GPL app.
-- **Unresolved: `web/model/model4.f16.json`.** Mikajy's README says its training data is only its own synthetic strokes from OFL fonts, but `training/train4.py` can also train on MNIST (unclear licence), and the repository does not record whether the shipped file was trained with `--no-mnist`. Until the owner confirms this, treat the file as unclear.
-- **Clean path:** retrain with `train4.py --no-mnist` (fonts under SIL OFL 1.1 only) and ship those weights. The trainer needs JAX and the font set from `training/fetch_assets.sh`.
+- The code comes from the owner's own project Mikajy. The owner agreed to relicense it for Kahie; here it is GPL-3.0-or-later. **The licence file in the Mikajy repository still has to be changed there by the owner** (this work could not push to it).
+- **Not used, not free:** `web/model/seq1-research.json` (trained on MathWriting, CC BY-NC-SA 4.0): a non-commercial licence is not a free-software licence.
+- **Not used, provenance unconfirmed:** Mikajy's `web/model/model4.f16.json` (its trainer can use MNIST, whose licence is unclear; the owner does not know if it did).
+- **Used:** `models/glyph-v1.f16.json`, retrained here from Mikajy's synthetic stroke templates and 36 OFL fonts (manifest with hashes and licences), no MNIST. Weights are not Font Software; the manifest records the fonts regardless.
 
-## Not ported yet
+## Results
 
-Grouping strokes into glyphs, the heuristics in `recognizer.js` (exponents, fractions, function words, cursive cuts), and the stroke-sequence transformer (`seq-core.js`, 10 MB). The sequence model needs retraining on free data before it can be used.
+Held-out fonts 89.2 %, synthetic strokes 95.6 %; whole expressions on unseen fonts 3/40 exact, 51 % character error rate. Experimental: never tested on real handwriting or on a device.
 
-## Still missing for the decision
+## Next
 
-Malagasy, French and English **text** recognition has no equivalent here; this classifier is maths symbols only.
+Context rules (`ctxfix`) and cursive cutting (`segmentStroke`) from Mikajy; a stroke-sequence model trained on free data; real-handwriting evaluation set from the consented corpus; text recognition (`docs/spikes/p1-29-text-hwr-free.md`).

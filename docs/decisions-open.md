@@ -27,6 +27,7 @@ Each decision has an owner, a deadline and the work it blocks. When resolved: re
 - **Trade-off:** (a) saves ≈ 12 engineer-months and reduces risk R3; costs licence fees and vendor dependence, incompatible with GPL (D1-a).
 - **Recommendation:** decide after P0-06 data; meanwhile keep `TextHwr`/`MathHwr` traits engine-agnostic.
 - **Outcome (2026-11-20):** deferred to P0-06 data as recommended. Under D1 (GPL-3), the remaining options are (b) ML Kit text + in-house maths (needs a linking exception) and (c) fully in-house. P0-06 must include **Malagasy** text (D5).
+- **Update (2026-12-01):** leaning to (c), in-house with free data only: a free maths-symbol model and pipeline now exist (`docs/spikes/p0-06-glyph-model.md`). ML Kit does not list Malagasy as far as the search showed and is closed. Still open: text recognition, which needs the corpus.
 
 ### D3 — Platforms beyond Android
 - iPads are widespread in education; Compose Multiplatform + Rust core allow iOS later. Desktop preview is already in Phase 1.

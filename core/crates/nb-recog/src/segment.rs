@@ -66,6 +66,65 @@ pub struct Group {
     pub tiny: bool,
 }
 
+/// Splits the strokes of a line into independent sets for [`group`]: every fraction bar with
+/// strokes above and below it becomes its own set, its numerator and denominator are split
+/// again (nested fractions), and the rest forms one set. Without this, the denominator would
+/// be absorbed into the bar's glyph because its centre lies under the bar.
+/// Returns sets of stroke indices; empty strokes are dropped.
+pub fn split_fractions(strokes: &[Vec<Point>]) -> Vec<Vec<usize>> {
+    let all: Vec<usize> = (0..strokes.len()).filter(|&i| !strokes[i].is_empty()).collect();
+    let boxes: Vec<Option<BBox>> = strokes.iter().map(|s| BBox::of(s)).collect();
+    split_set(&boxes, &all, 0)
+}
+
+fn split_set(boxes: &[Option<BBox>], set: &[usize], depth: usize) -> Vec<Vec<usize>> {
+    let b = |i: usize| boxes[i].expect("non-empty stroke");
+    if set.len() < 3 || depth > 4 {
+        return vec![set.to_vec()];
+    }
+    let mut hs: Vec<f64> = set
+        .iter()
+        .filter(|&&i| b(i).h() >= 0.2 * b(i).w())
+        .map(|&i| b(i).h())
+        .collect();
+    hs.sort_by(f64::total_cmp);
+    let ref_h = hs.get(hs.len() / 2).copied().unwrap_or(30.0).max(30.0);
+    let is_bar = |i: usize| b(i).w() >= 1.5 * ref_h && b(i).h() < 0.2 * b(i).w();
+    // Widest bar that has strokes both above and below it.
+    let mut bars: Vec<usize> = set.iter().copied().filter(|&i| is_bar(i)).collect();
+    bars.sort_by(|&x, &y| b(y).w().total_cmp(&b(x).w()));
+    for bar in bars {
+        let bb = b(bar);
+        let inside = |i: usize| i != bar && b(i).cx() >= bb.x0 - 12.0 && b(i).cx() <= bb.x1 + 12.0;
+        let up: Vec<usize> = set
+            .iter()
+            .copied()
+            .filter(|&i| inside(i) && b(i).cy() < bb.cy() - 4.0)
+            .collect();
+        let dn: Vec<usize> = set
+            .iter()
+            .copied()
+            .filter(|&i| inside(i) && b(i).cy() > bb.cy() + 4.0)
+            .collect();
+        if up.is_empty() || dn.is_empty() {
+            continue;
+        }
+        let rest: Vec<usize> = set
+            .iter()
+            .copied()
+            .filter(|i| *i != bar && !up.contains(i) && !dn.contains(i))
+            .collect();
+        let mut out = vec![vec![bar]];
+        out.extend(split_set(boxes, &up, depth + 1));
+        out.extend(split_set(boxes, &dn, depth + 1));
+        if !rest.is_empty() {
+            out.extend(split_set(boxes, &rest, depth + 1));
+        }
+        return out;
+    }
+    vec![set.to_vec()]
+}
+
 /// Groups `strokes` (writing order). `vin[i]` marks the √ stroke whose cover bar was split off
 /// by the caller; such a glyph never absorbs strokes by horizontal overlap. Empty strokes are ignored.
 pub fn group(strokes: &[Vec<Point>], vin: &[bool]) -> Vec<Group> {
@@ -163,6 +222,29 @@ pub(crate) mod tests {
         assert_eq!(g.len(), 2);
         assert_eq!(g[0].strokes, vec![0, 1]);
         assert_eq!(g[1].strokes, vec![2]);
+    }
+
+    #[test]
+    fn fraction_parts_are_split_before_grouping() {
+        // 1 over 2, bar between them.
+        let s = vec![
+            line((50.0, 0.0), (50.0, 50.0)),
+            line((10.0, 62.0), (100.0, 62.0)),
+            line((40.0, 80.0), (60.0, 80.0)),
+            line((60.0, 80.0), (60.0, 130.0)),
+        ];
+        let sets = split_fractions(&s);
+        assert_eq!(sets.len(), 3);
+        assert!(sets.iter().any(|x| x == &vec![1]));
+        // Without the split the bar swallows the denominator.
+        assert!(group(&s, &[]).len() < 3);
+        // An equals sign is not a fraction.
+        let eq = vec![
+            line((0.0, 85.0), (60.0, 85.0)),
+            line((0.0, 115.0), (60.0, 115.0)),
+            line((200.0, 60.0), (200.0, 130.0)),
+        ];
+        assert_eq!(split_fractions(&eq).len(), 1);
     }
 
     #[test]

@@ -1,0 +1,22 @@
+--- /home/user/heritiana-ankatso/mikajy-atlas/training/train4.py	2026-12-01 06:12:30.985833247 +0000
++++ train/train4.py	2026-12-01 06:42:30.354428342 +0000
+@@ -124,10 +124,8 @@
+     c=a[ys.min():ys.max()+1,xs.min():xs.max()+1];h,w=c.shape;s=20/max(h,w);nh,nw=max(1,round(h*s)),max(1,round(w*s))
+     im=Image.fromarray((c*255).astype(np.uint8)).resize((nw,nh),Image.BILINEAR)
+     o=np.zeros((28,28),np.float32);y0=(28-nh)//2;x0=(28-nw)//2;o[y0:y0+nh,x0:x0+nw]=np.asarray(im)/255;return o.ravel()
+-tr,va,te=pickle.load(gzip.open(ASSETS+'/mnist.pkl.gz','rb'),encoding='latin1')
+-Xm=np.array([norm(v) for v in np.vstack([tr[0],va[0]])[:42000]]);Ym=np.concatenate([tr[1],va[1]])[:42000]
+-if NO_MNIST:Xm=Xm[:0];Ym=Ym[:0]
+-Xt=np.array([norm(v) for v in te[0]]);Yt=te[1]
++assert NO_MNIST,'free-data build: run with --no-mnist'
++Xm=np.zeros((0,784),np.float32);Ym=np.zeros(0,np.int64);Xt=np.zeros((0,784),np.float32);Yt=np.zeros(0,np.int64)
+ trainf=[f for f in fonts if os.path.basename(f)[:-4] not in HELD];heldf=[f for f in fonts if os.path.basename(f)[:-4] in HELD]
+ print('fonts',len(trainf),len(heldf),flush=True)
+ X=[Xm];Y=[Ym];t0=time.time()
+@@ -185,5 +183,5 @@
+         j=perm[i*B:(i+1)*B];xb=X[j].reshape(B,28,28)
+         xb=np.roll(xb,(np.random.randint(-1,2),np.random.randint(-1,2)),(1,2))
+         key,k=jax.random.split(key);P,S=step(P,S,jnp.asarray(xb[...,None]),jnp.asarray(Y[j]),k)
+-    print(e,'mnist',ev(Xt,Yt),'synthetic',ev(Xs,Ys),'heldout-fonts',ev(Xh,Yh),'heldout-cursive-pieces',ev(Xc,Yc),int(time.time()-t0),'s',flush=True);save();pickle.dump((jax.tree_util.tree_map(np.asarray,P),jax.tree_util.tree_map(np.asarray,S),e),open('ckpt4.pkl','wb'))
++    print(e,'synthetic',ev(Xs,Ys),'heldout-fonts',ev(Xh,Yh),'heldout-cursive-pieces',ev(Xc,Yc),int(time.time()-t0),'s',flush=True);save();pickle.dump((jax.tree_util.tree_map(np.asarray,P),jax.tree_util.tree_map(np.asarray,S),e),open('ckpt4.pkl','wb'))
+ print('done',flush=True)

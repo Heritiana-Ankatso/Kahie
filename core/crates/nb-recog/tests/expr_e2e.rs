@@ -79,5 +79,5 @@ fn expressions_on_unseen_fonts() {
     assert!(cer <= CER_CEILING, "character error rate rose to {cer:.3}");
 }
 
-const EXACT_FLOOR: f64 = 0.0;
-const CER_CEILING: f64 = 1.0;
+const EXACT_FLOOR: f64 = 0.05;
+const CER_CEILING: f64 = 0.55;

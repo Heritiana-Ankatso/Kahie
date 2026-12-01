@@ -3,7 +3,7 @@
 //! -> a linear expression string that `nb_math::parse` accepts.
 
 use crate::glyph::GlyphModel;
-use crate::segment::{group, BBox};
+use crate::segment::{group, split_fractions, BBox};
 use crate::structure::{assign_sup, to_linear, word_fix, Cand, Glyph};
 use nb_ink::Point;
 
@@ -53,7 +53,15 @@ impl ClassicMath {
 
     /// Glyphs of a line in left-to-right order, structure not yet analysed.
     pub fn glyphs(&self, strokes: &[Vec<Point>]) -> Vec<Glyph> {
-        let groups = group(strokes, &[]);
+        // Fraction parts are grouped separately so that a denominator is not absorbed by its bar.
+        let mut groups = Vec::new();
+        for set in split_fractions(strokes) {
+            let sub: Vec<Vec<Point>> = set.iter().map(|&i| strokes[i].clone()).collect();
+            for mut g in group(&sub, &[]) {
+                g.strokes = g.strokes.iter().map(|&k| set[k]).collect();
+                groups.push(g);
+            }
+        }
         let many = groups.len() > 1;
         let mut out: Vec<Glyph> = Vec::new();
         for g in &groups {
