@@ -44,6 +44,10 @@ class MainActivity : Activity() {
     private lateinit var aids: DrawingAidsUi
     /** Page toolbar (Toolbar.kt): simple/advanced, top/side, left-handed (P1-38, P1-41). */
     private lateinit var toolbar: Toolbar
+    /** Page thumbnails at the left of the page (wide screens only). */
+    private var pagePanel: PagePanel? = null
+    /** The floating ‹ n / m › pill, hidden while the page panel shows. */
+    private var pageNavView: View? = null
     private val pageLabel: TextView get() = toolbar.pageLabel
     /** One-time tips and the interactive tutorials (P1-40). */
     private lateinit var coach: Coach
@@ -167,7 +171,8 @@ class MainActivity : Activity() {
             page.addView(wet.view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
         // Page navigation floats in the corner under the free hand (the rail carries it on a side bar).
-        toolbar.pageNav()?.let { nav ->
+        pageNavView = toolbar.pageNav()
+        pageNavView?.let { nav ->
             val edge = if (toolbar.leftHanded) Gravity.END else Gravity.START
             page.addView(nav, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or edge).apply {
                 val m = (12 * resources.displayMetrics.density).toInt()
@@ -198,8 +203,30 @@ class MainActivity : Activity() {
             }
             selBar.visibility = if (show) View.VISIBLE else View.GONE
         }
-        root.addView(page, if (toolbar.side) LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-            else LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        // Wide screens: the page panel (thumbnails) docked at the left of the page.
+        if (!toolbar.side && resources.configuration.screenWidthDp >= 600) {
+            val panel = PagePanel(this, object : PagePanel.Host {
+                override fun pageIds() = this@MainActivity.pageIds
+                override fun current() = pageIndex
+                override fun pagePath(id: String) = notebook.pagePath(id)
+                override fun openDoc() = doc
+                override fun open(index: Int) { if (index != pageIndex) goToPage(index) }
+                override fun addPage() = this@MainActivity.addPage()
+                override fun pageActions(index: Int) = showPageActions()
+            })
+            pagePanel = panel
+            val showPanel = prefs.getBoolean("pagePanel", true)
+            panel.view.visibility = if (showPanel) View.VISIBLE else View.GONE
+            if (showPanel) pageNavView?.visibility = View.GONE
+            val content = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            content.addView(panel.view, LinearLayout.LayoutParams((136 * resources.displayMetrics.density).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
+            content.addView(page, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+            root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        } else {
+            root.addView(page, if (toolbar.side) LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                else LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+        toolbar.onPageChanged = { pagePanel?.refresh() }
         if (toolbar.side && toolbar.leftHanded) root.addView(bar, barParams)
         root.setOnApplyWindowInsetsListener { v, insets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
@@ -270,6 +297,7 @@ class MainActivity : Activity() {
         }
         prefs.edit().putString("notebook", dir.name).apply()
         notebookDir = dir
+        toolbar.setTitle(notebook.title())
         noteOpened(dir, folder)
         PdfPages.reset()
         PdfPages.notebookDir = dir.path
@@ -346,6 +374,7 @@ class MainActivity : Activity() {
 
     private fun setNotebookTitle(title: String) {
         notebook.setTitle(title)
+        toolbar.setTitle(title)
         notebookDir?.let { library.setNotebookTitle(it.name, title) }
     }
 
@@ -1921,6 +1950,17 @@ class MainActivity : Activity() {
         search = { showSearch() },
         widthPreset = { editing.setWidth(it) },
         currentWidthPreset = { editing.activeWidthPreset() },
+        togglePanel = {
+            val panel = pagePanel
+            if (panel == null) showPages()
+            else {
+                val show = panel.view.visibility != View.VISIBLE
+                panel.view.visibility = if (show) View.VISIBLE else View.GONE
+                pageNavView?.visibility = if (show) View.GONE else View.VISIBLE
+                prefs.edit().putBoolean("pagePanel", show).apply()
+                if (show) panel.refresh()
+            }
+        },
     )
 
     /** Switch to `t`, or back to the pen if `t` is already on; show its hint once. */

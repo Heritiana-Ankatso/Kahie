@@ -389,4 +389,8 @@
     <!-- Audit de l’interface (2026-12-01) -->
     <string name="clear_confirm">Effacer cette page ? Tout ce qu’elle contient est retiré ; Annuler le rétablit.</string>
     <string name="selection_actions">Actions sur la sélection</string>
+    <string name="back_notebooks">Retour aux cahiers</string>
+    <string name="page_panel">Panneau des pages</string>
+    <string name="more_colors">Plus de couleurs</string>
+    <string name="pressure">Pression</string>
 </resources>
