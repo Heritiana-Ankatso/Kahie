@@ -8,12 +8,12 @@ An offline, installable notebook and maths workspace for stylus, touch and keybo
 |---|---|
 | Library | Notebooks with coloured covers, pages with thumbnails, rename, reorder, duplicate, delete |
 | Pages | A4, A5, A4 landscape, Letter and infinite canvas; blank, lined, squared, dotted and axes paper |
-| Ink | Pressure-sensitive pen, highlighter, stroke eraser, undo/redo, smoothing |
+| Ink | Pressure-sensitive pen, highlighter, stroke eraser (it erases ink only; text, maths, plots and images are removed with Select), undo/redo, smoothing |
 | Palm rejection | After the first stylus touch, fingers only pan and zoom (can be turned back on with *Draw with finger*) |
 | Shapes | Hold the pen still at the end of a stroke to turn it into a clean line, circle, ellipse, rectangle, triangle or polygon. The raw ink is kept, and *Show my ink* switches back. In Advanced mode, *Tidy shapes* does this automatically |
 | Text | Typed text boxes, wrapped and editable |
 | Maths | LaTeX blocks rendered by MathJax, with a live preview and a snippet bar |
-| Plots | Functions of `x` (`y = x^2 - 2`, `2sin(x)`, `1/x`, …) over a chosen window. The expression parser is safe (no `eval`) |
+| Plots | Functions of `x` (`y = x^2 - 2`, `2sin(x)`, `1/x`, …) over a chosen window; a line that cannot be read is flagged while typing. The expression parser is safe (no `eval`) |
 | Images and PDF | Insert photos (downscaled); import a PDF as pages to annotate |
 | Selection | Tap or drag a box to select; move, duplicate, recolour, delete; resize images, plots, maths and text |
 | Search | Across notebook titles, page titles, text and LaTeX; accent-insensitive |
@@ -21,6 +21,8 @@ An offline, installable notebook and maths workspace for stylus, touch and keybo
 | Modes | Simple (the essential tools) and Advanced (maths, plots, images, shapes, pan tool, custom colours) |
 | Languages | French and English (follows the device, switchable in the library menu) |
 | Offline | A service worker caches the whole app; data stays in IndexedDB on the device |
+
+The page's *More* menu holds *Paper and size…*, export, *Draw with finger* and *Clear page*. In the maths and plot dialogs, `Ctrl+Enter` confirms.
 
 Shortcuts: `P` pen, `H` highlighter, `E` eraser, `V` select, `T` text, `M` maths, `G` plot (the last two in Advanced mode), `Ctrl+Z` / `Ctrl+Shift+Z` undo/redo, `Delete` delete the selection, `Ctrl+D` duplicate, `+`/`-`/`0` zoom, hold `Space` to pan with the mouse.
 
@@ -35,7 +37,7 @@ Then open <http://127.0.0.1:5178/>. Add `?nosw` while developing so the service 
 ## Tests
 
 ```bash
-cd app/web && node --test tests/*.test.mjs
+cd app/web && npm test        # same as: node --test tests/*.test.mjs
 ```
 
 ## Install on an Android tablet

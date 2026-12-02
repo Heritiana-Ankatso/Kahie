@@ -812,8 +812,10 @@ mod tests {
 
         const SECRET: &str = "Interrogation surprise mardi 8h";
         const TITLE: &str = "Physique-chimie 2nde B";
+        // Each sync stops after this long without a message. 300 ms was too short on a busy CI
+        // runner: the teacher could stop listening before the colleague's stroke arrived.
         let once = |p: &Arc<PageDoc>, doc: &str, key: &str| {
-            sync_page_once(p.clone(), url.clone(), String::new(), doc.into(), key.into(), 300).unwrap()
+            sync_page_once(p.clone(), url.clone(), String::new(), doc.into(), key.into(), 1500).unwrap()
         };
 
         // Control: a plain code leaves the text readable on the relay.

@@ -7,7 +7,7 @@ Kahie is a notebook for stylus, finger and keyboard. Everything is saved on the 
 Kahie opens on a blank page with the pen selected: just write. Nothing to sign up for, nothing to allow.
 
 - **The toolbar** (Simple mode, the default) has seven buttons: pen, highlighter, eraser, select, undo, redo and *More* (⋯). Next to them: the page arrows, the page number and **+** (add a page after this one).
-- **Colour and thickness**: tap the pen (or highlighter) again when it is already selected.
+- **Colour and thickness**: tap the pen (or highlighter) again when it is already selected. The pen, its colours and its thickness are remembered when you leave the app or change a setting.
 - **More** holds everything else: Text, Maths, Plot, Image, Selection, Paper, Pages, Notebooks, Fit, Clear page, *PDF text* (on a PDF page), *Tutorials* and *Settings*.
 - **Tips** appear once, at the bottom of the page, the first time they are useful; *Got it* closes them (they also go away by themselves). *Settings → Show the tips again* brings them back.
 - **Tutorials** (*More → Tutorials*), done on your real page, one step at a time: *Write and erase*, *Organise pages and notebooks*, *Annotate a PDF* (with a sample worksheet if you have no PDF at hand). *Stop* ends a tutorial at any time.
@@ -16,7 +16,7 @@ Kahie opens on a blank page with the pen selected: just write. Nothing to sign u
 
 | Setting | What it does |
 |---|---|
-| Mode | *Simple* (essential tools) or *Advanced*: every tool on the bar, colour swatches and widths, and *Style…* (any pen colour as `#RRGGBB`, exact pen and highlighter thickness, eraser size). Switching never changes or hides what is on your pages |
+| Mode | *Simple* (essential tools) or *Advanced*: the frequent tools on the bar as icons, in groups (pen, highlighter, eraser, select · colours · thin/medium/thick and *Style…* (any pen colour as `#RRGGBB`, exact pen and highlighter thickness, eraser size) · undo, redo · text, maths, plot, insert · shapes, instruments · paper, pages, notebooks, search · fit, *More*). *Lasso*, *Selection*, *Tools* and *Clear page* are in *More*. Switching never changes or hides what is on your pages |
 | Toolbar | At the top, or on the side |
 | Left-handed | The side toolbar goes to the right, and the top toolbar's order is mirrored, so the tools sit under your free hand |
 | Theme | Like the system, light, or dark. In dark mode the toolbars and the desk turn dark; the paper stays white so ink keeps its colours |
@@ -56,7 +56,8 @@ Kahie never downloads or installs anything by itself. Test builds older than the
 | Compute | In the text dialog, *Compute* evaluates the last line (e.g. `factor(x^2-5*x+6)`, `solve(x^2=2,x)`). The buttons under the text apply an operation to the last line without typing the command: *Solve* (`x^2 = 2`, or an expression = 0), *Factor*, *Expand*, *Simplify*, *d/dx*, *∫ dx*, *≈* (decimal value). Results are exact unless you choose ≈. In builds that include the maths engine |
 | Undo / redo | Arrows in the toolbar, or tap with two fingers (undo) / three fingers (redo) |
 | Select | *Select* drags a rectangle, *Lasso* draws around what you want (ink, text, images, formulas…). Drag the selection to move it, the square handle at its corner to resize it, the round handle above it to rotate it (it snaps every 15°); each is one Undo step. Text, images and formulas stay upright when rotated |
-| Selection menu | *Selection* → copy (also to other apps: text as text, a single image as an image), duplicate, delete, bring to front / send to back, *Group* (grouped items are then always selected together) / *Ungroup*, *Crop / rotate image* for a single image. With nothing selected it offers *Paste*: what you copied last, in Kahie or in another app |
+| Selection bar | While something is selected, a bar at the top of the page (at the bottom, away from the page arrows, when the selection is up there) offers *Duplicate*, *Delete* and *More* (the selection menu below) |
+| Selection menu | *Selection* (or *More* on the selection bar) → copy (also to other apps: text as text, a single image as an image), duplicate, delete, bring to front / send to back, *Group* (grouped items are then always selected together) / *Ungroup*, *Crop / rotate image* for a single image. With nothing selected it offers *Paste*: what you copied last, in Kahie or in another app |
 | Rich text | In the text dialog, select words and use **B**, *I*, U, H1–H3 (headings), • and 1. (lists), A (colour) and ⌫ (clear formatting) |
 | Insert | *Insert* → a photo from the gallery or the camera, text or an image from the clipboard, or any other file as an attachment. An attachment is a labelled box on the page; tap it with *Select* (or *Selection → Open file*) to open it in another app. Files up to 25 MB; they sync and export with the page |
 | Maths | *Maths*, tap the page and type LaTeX (e.g. `\frac{a}{b}`), or use the buttons under the field (fraction, root, power, index, integral, sum, limit, vector, cases, matrix, symbols and Greek letters): the cursor lands in the first empty slot. The formula is previewed as you type. Tap a formula to edit it |

@@ -30,6 +30,8 @@ const STRINGS = {
     emptyTitle: 'Your shelf is empty', emptyText: 'Start a notebook to write, sketch and do maths with your stylus.',
     dismiss: 'Dismiss', saveError: 'Not saved', tools: 'Tools', style: 'Colour and width', renameNotebook: 'Rename notebook',
     'A4-landscape': 'A4 landscape', letter: 'Letter',
+    pageTitle: 'Page title', pageSetup: 'Paper and size…', pdfImported: 'Imported {0} page(s).', noShape: 'No shape recognised.',
+    shapesOn: 'Tidy shapes: on', shapesOff: 'Tidy shapes: off', plotError: 'Cannot read “{0}”: {1}', ctrlEnter: 'Ctrl+Enter to confirm',
   },
   fr: {
     library: 'Bibliothèque', search: 'Chercher carnets, pages, texte, maths…', newNotebook: 'Nouveau carnet',
@@ -60,6 +62,8 @@ const STRINGS = {
     emptyTitle: 'Votre étagère est vide', emptyText: 'Créez un carnet pour écrire, dessiner et faire des maths au stylet.',
     dismiss: 'Fermer', saveError: 'Non enregistré', tools: 'Outils', style: 'Couleur et épaisseur', renameNotebook: 'Renommer le carnet',
     'A4-landscape': 'A4 paysage', letter: 'Lettre US',
+    pageTitle: 'Titre de la page', pageSetup: 'Papier et format…', pdfImported: '{0} page(s) importée(s).', noShape: 'Aucune forme reconnue.',
+    shapesOn: 'Formes nettes : activées', shapesOff: 'Formes nettes : désactivées', plotError: 'Illisible « {0} » : {1}', ctrlEnter: 'Ctrl+Entrée pour valider',
   },
 };
 
@@ -73,9 +77,10 @@ export function t(key, ...args) {
 }
 
 export const getLang = () => lang;
-export function setLang(l) {
+// `remember` = false applies the language without storing it, so an unchosen language keeps following the device.
+export function setLang(l, remember = true) {
   lang = STRINGS[l] ? l : 'en';
-  try { localStorage.setItem('kahie.lang', lang); } catch {}
+  if (remember) try { localStorage.setItem('kahie.lang', lang); } catch {}
   document.documentElement.lang = lang;
 }
 export const LANGS = { en: 'English', fr: 'Français' };

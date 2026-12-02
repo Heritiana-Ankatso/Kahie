@@ -1,6 +1,6 @@
 # Hand-off
 
-**Date:** 2026-12-01 (handwriting addendum, see §3a; the rest dates from 2026-11-24) · **`main`:** `dca9ced` (PR #7) · **Working branch:** `ccr-121ac074-e1jgb6`, same content as `main` · **Open PRs:** none
+**Date:** 2026-12-01 (UI audit, see §3b; handwriting addendum, §3a; the rest dates from 2026-11-24) · **`main`:** `bf3b8d1` (PR #22) · Branches and PRs: check `git branch -r` and the open PRs, this line is not kept current
 
 This page is for whoever picks up Kahie next, whether a person or an agent session. It covers the current state, what changed in the last session, how to work on the code, and what remains. `docs/STATUS.md` keeps the detailed, item-by-item status. `docs/user-guide.md` describes every feature from the user's side.
 
@@ -93,6 +93,19 @@ Free, offline, **experimental** recognition of handwritten maths, in `core/crate
 Measured on 40 synthetic expressions with unseen fonts: 3 exact, character error rate 44.8 % (floors in `tests/expr_e2e.rs`). Per-glyph accuracy is the limit; cursive words (`sin`, `log`: Mikajy's `segmentStroke` is not ported), the variable `x`, and multi-term fractions are weak. Tune on a development set (`tools/make_expr_fixtures.py ... <count> <seed>` with another seed, run with `KAHIE_EXPR_FIXTURES=<file>`), not on the committed test set. Do not present it as finished.
 
 Licence: the code was ported from Mikajy with the copyright holder's agreement to use it under GPL-3.0-or-later (nothing to change in the Mikajy repository, per the owner). Its `seq1-research.json` (MathWriting) and `model4.f16.json` (training data unconfirmed) were *not* used.
+
+## 3b. UI and UX audit (2026-12-01)
+
+| Area | Change |
+|---|---|
+| Android: pen state | Tool, pen and highlighter colours and exact widths are saved on pause and restored (`EditingUi.restore` / `rememberPen`). Before, every restart, language or theme change, or toolbar setting (all `recreate()`) reset to a black medium pen. |
+| Android: widths | The bar's thin/medium/thick are presets 1–3 of `EditingUi.widths` (one width system instead of two), saved, and the one in use is ringed. |
+| Android: Advanced bar | Icons instead of text labels, grouped: draw · colours · widths, *Style…* · history · text, maths, plot, insert · shapes, instruments · paper, pages, notebooks, search · fit, *More*. Text, maths and plot show as selected tools. *Clear page* left the bar for *More* (both modes); *Lasso*, *Selection* and *Tools* are in *More*. |
+| Android: selection | A floating bar (duplicate, delete, more) while something is selected (`Toolbar.selectionBar`, `InkView.selectionOnScreen`). |
+| Android: dialogs | *Clear page* asks with a real sentence and a *Clear page* button, and does nothing on an empty page. *Pages → More* is grouped (page, place, share, history, delete last) and built from label/action pairs. The *Tools* dialog uses theme colours (its width dots were invisible in dark mode). |
+| Web | *More* menu shortened (paper and size in one dialog, no duplicates of bar buttons), eraser erases ink only, plot lines checked while typing, `Ctrl+Enter` confirms maths/plot, plot edge labels no longer cut, readable toasts, accessible names. `npm test` in `app/web`. |
+
+Only compiled (`kt-check.sh`) and, for the web, checked in headless Chromium: test the Android changes on a device.
 
 ## 4. How to work on it
 

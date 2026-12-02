@@ -1,13 +1,14 @@
 // Page editor: canvas view, stylus/touch/mouse input, tools, selection, inline editors.
 
 import { t } from './i18n.js';
-import { h, modal, menu, toast, pickFile, readAsDataURL, confirmBox, showHelp } from './ui.js';
+import { h, modal, menu, toast, pickFile, readAsDataURL, confirmBox, showHelp, choiceGroup } from './ui.js';
 import { icon } from './icons.js';
 import { History, opAdd, opRemove, opUpdate, uid, itemBounds, interpPoints, translateItem, rectsIntersect, unionBounds, TEMPLATES, PAGE_SIZES } from './model.js';
 import { finishPoints, hitPolyline, segmentHitsPolyline } from './ink.js';
 import { recognize } from './shapes.js';
 import { drawPage, drawItem, drawWetSegment, drawStroke, pageSize, textHeight, setImageLoadHandler } from './render.js';
 import { onMathReady, texToSvg } from './mathtex.js';
+import { compile } from './expr.js';
 import { pageToPngBlob, pageToSvg, download, safeName, printPages } from './export.js';
 
 export const COLORS = ['#1d1d1f', '#2b59c3', '#d1495b', '#2a9d8f', '#e09f3e'];
@@ -57,11 +58,11 @@ export class Editor {
   // ---------- layout ----------
   build() {
     this.titleInput = h('input', {
-      class: 'page-title', value: this.page.title, placeholder: t('untitled'), 'aria-label': t('page'),
+      class: 'page-title', value: this.page.title, placeholder: t('untitled'), 'aria-label': t('pageTitle'),
       onchange: () => { this.page.title = this.titleInput.value.trim(); this.markDirty(); },
       onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); },
     });
-    this.toolbar = h('div', { class: 'toolbar', role: 'toolbar', 'aria-label': t('page') });
+    this.toolbar = h('div', { class: 'toolbar', role: 'toolbar', 'aria-label': t('tools') });
     this.status = h('span', { class: 'save-status', 'aria-live': 'polite', 'data-s': '' }, h('span', { class: 'dot', 'aria-hidden': 'true' }), h('span', { class: 'lbl' }));
     this.pageNav = h('div', { class: 'page-nav' });
     const top = h('header', { class: 'editor-top' },
@@ -103,11 +104,11 @@ export class Editor {
     });
     const tools = ['pen', 'highlighter', 'eraser', 'select', 'text'];
     if (adv) tools.push('math', 'plot', 'hand');
-    const group1 = h('div', { class: 'tb-group', role: 'group', 'aria-label': t('tools') }, tools.map(toolBtn),
+    const group1 = h('div', { class: 'tb-group', role: 'group' }, tools.map(toolBtn),
       adv ? h('button', { class: 'tool', title: t('image'), 'aria-label': t('image'), html: icon('image'), onclick: () => this.insertImage() }) : null,
       adv ? h('button', {
         class: 'tool toggle' + (this.settings.autoShapes ? ' active' : ''), title: t('shapes'), 'aria-label': t('shapes'), 'aria-pressed': String(!!this.settings.autoShapes),
-        html: icon('wand'), onclick: () => { this.settings.autoShapes = !this.settings.autoShapes; this.saveSettings(); this.renderToolbar(); toast(t('shapes') + (this.settings.autoShapes ? ' ✓' : ' ✗')); },
+        html: icon('wand'), onclick: () => { this.settings.autoShapes = !this.settings.autoShapes; this.saveSettings(); this.renderToolbar(); toast(t(this.settings.autoShapes ? 'shapesOn' : 'shapesOff')); },
       }) : null);
 
     const isHl = this.tool === 'highlighter';
@@ -129,7 +130,7 @@ export class Editor {
     this.undoBtn = h('button', { class: 'tool', title: t('undo') + ' (Ctrl+Z)', 'aria-label': t('undo'), 'aria-keyshortcuts': 'Control+Z', html: icon('undo'), onclick: () => this.undo() });
     this.redoBtn = h('button', { class: 'tool', title: t('redo') + ' (Ctrl+Shift+Z)', 'aria-label': t('redo'), 'aria-keyshortcuts': 'Control+Shift+Z', html: icon('redo'), onclick: () => this.redo() });
     const more = h('button', { class: 'tool', title: t('more'), 'aria-label': t('more'), html: icon('more'), onclick: (e) => this.openMenu(e.currentTarget) });
-    const fit = h('button', { class: 'tool fit-btn', title: t('fitPage') + ' (0)', 'aria-label': t('fitPage'), 'aria-keyshortcuts': '0', html: icon('fit'), onclick: () => { this.fit(true); } });
+    const fit = this.fitBtn = h('button', { class: 'tool fit-btn', title: t('fitPage') + ' (0)', 'aria-label': t('fitPage'), 'aria-keyshortcuts': '0', html: icon('fit'), onclick: () => { this.fit(true); } });
     // A toggle with a constant label ("Advanced"), so its visible text is its accessible name and its state is aria-pressed.
     const modeBtn = h('button', { class: 'mode-btn' + (adv ? ' active' : ''), type: 'button', 'aria-pressed': String(adv), title: t('mode') + ': ' + (adv ? t('advanced') : t('simple')),
       onclick: () => this.toggleMode() }, h('span', { html: icon(adv ? 'check' : 'sparkle', 16) }), t('advanced'));
@@ -226,27 +227,43 @@ export class Editor {
     this.renderToolbar();
   }
 
+  // More: what is not on the toolbar. Fit and the Simple/Advanced switch are on the bar already (Fit only
+  // when the bar has room for it); paper and size are one dialog instead of ten menu rows.
   openMenu(anchor) {
     const p = this.page;
-    const items = [{ label: t('fitPage'), hint: '0', onClick: () => this.fit(true) }, { sep: true }, { header: t('template') }];
-    for (const tp of TEMPLATES) items.push({ label: t(tp), checked: p.template === tp, onClick: () => { p.template = tp; this.markDirty(); this.requestRender(); } });
-    if (p.size !== 'custom') {
-      items.push({ sep: true }, { header: t('size') });
-      for (const sz of Object.keys(PAGE_SIZES)) items.push({ label: t(sz), checked: p.size === sz, onClick: () => { p.size = sz; this.markDirty(); this.fit(); } });
-    }
-    items.push({ sep: true }, { header: t('export') },
-      { label: t('exportPng'), onClick: async () => download(await pageToPngBlob(p), safeName(p.title || this.notebook.title) + '.png') },
-      { label: t('exportSvg'), onClick: async () => download(new Blob([await pageToSvg(p)], { type: 'image/svg+xml' }), safeName(p.title || this.notebook.title) + '.svg') },
+    const name = safeName(p.title || this.notebook.title);
+    const fitHidden = !this.fitBtn?.offsetParent;
+    menu(anchor, [
+      ...(fitHidden ? [{ label: t('fitPage'), hint: '0', onClick: () => this.fit(true) }] : []),
+      { label: t('pageSetup'), onClick: () => this.pageSetup() },
+      { sep: true }, { header: t('export') },
+      { label: t('exportPng'), onClick: async () => download(await pageToPngBlob(p), name + '.png') },
+      { label: t('exportSvg'), onClick: async () => download(new Blob([await pageToSvg(p)], { type: 'image/svg+xml' }), name + '.svg') },
       { label: t('print'), onClick: () => printPages([p]) },
       { sep: true },
       { label: t('fingerDraw'), checked: !!this.settings.fingerDraw, toggle: true, onClick: () => { this.settings.fingerDraw = !this.settings.fingerDraw; this.saveSettings(); } },
-      { label: t('clear'), danger: true, onClick: async () => { if (await confirmBox(t('confirmClear'))) this.apply(opRemove(p, p.items.map((i) => i.id))); } },
-      { sep: true }, { header: t('mode') },
-      { label: t('simple'), checked: this.settings.mode !== 'advanced', onClick: () => { if (this.settings.mode === 'advanced') this.toggleMode(); } },
-      { label: t('advanced'), checked: this.settings.mode === 'advanced', onClick: () => { if (this.settings.mode !== 'advanced') this.toggleMode(); } },
+      { label: t('shortcuts'), hint: '?', onClick: showHelp },
       { sep: true },
-      { label: t('shortcuts'), hint: '?', onClick: showHelp });
-    menu(anchor, items);
+      { label: t('clear'), danger: true, onClick: async () => {
+        if (p.items.length && await confirmBox(t('confirmClear'), { label: t('clear') })) this.apply(opRemove(p, p.items.map((i) => i.id)));
+      } },
+    ]);
+  }
+
+  // Paper and size of this page. Pages imported from a PDF keep the PDF's size.
+  async pageSetup() {
+    const p = this.page;
+    let template = p.template, size = p.size;
+    const custom = p.size === 'custom';
+    const ok = await modal(t('pageSetup').replace(/…$/, ''), h('div', {},
+      h('h3', {}, t('template')), choiceGroup(TEMPLATES, template, t('template'), (v) => (template = v)),
+      custom ? null : [h('h3', {}, t('size')), choiceGroup(Object.keys(PAGE_SIZES), size, t('size'), (v) => (size = v))]),
+    [{ label: t('cancel'), value: false }, { label: t('ok'), value: true, primary: true }]);
+    if (!ok || (template === p.template && size === p.size)) return;
+    const resized = size !== p.size;
+    p.template = template; p.size = size;
+    this.markDirty();
+    if (resized) this.fit(); else this.requestRender();
   }
 
   // ---------- view ----------
@@ -736,17 +753,11 @@ export class Editor {
   eraseSegment(a, b) {
     const r = this.currentWidth() / 2 / this.view.s;
     const act = this.action;
+    // Ink only: wiping a word next to a plot, a photo or a text box must not delete them (Select + Delete does).
     for (const it of this.page.items) {
-      if (act.removed.has(it.id)) continue;
-      let hit = false;
-      if (it.type === 'stroke') {
-        const pts = it.interp?.show ? interpPoints(it.interp) : it.points;
-        hit = segmentHitsPolyline(pts, a, b, r + it.width / 2);
-      } else {
-        const bb = itemBounds(it);
-        hit = b[0] >= bb.x && b[0] <= bb.x + bb.w && b[1] >= bb.y && b[1] <= bb.y + bb.h;
-      }
-      if (hit) { act.removed.add(it.id); this.hidden.add(it.id); }
+      if (it.type !== 'stroke' || act.removed.has(it.id)) continue;
+      const pts = it.interp?.show ? interpPoints(it.interp) : it.points;
+      if (segmentHitsPolyline(pts, a, b, r + it.width / 2)) { act.removed.add(it.id); this.hidden.add(it.id); }
     }
     this.requestRender();
   }
@@ -789,9 +800,12 @@ export class Editor {
     }
     const b = unionBounds(items);
     const [sx, sy] = this.toScreen(b.x + b.w / 2, b.y);
-    const bw = this.selBar.offsetWidth || 120;
+    const bottom = this.toScreen(0, b.y + b.h)[1];
+    const bw = this.selBar.offsetWidth || 120, bh = this.selBar.offsetHeight || 48;
     this.selBar.style.left = Math.max(8, Math.min(this.W - bw - 8, sx - bw / 2)) + 'px';
-    this.selBar.style.top = Math.max(8, sy - 56) + 'px';
+    // Above the selection; below it when there is no room above; never off the visible stage.
+    const above = sy - bh - 12, below = bottom + 16;
+    this.selBar.style.top = Math.max(8, Math.min(this.H - bh - 8, above >= 8 ? above : below)) + 'px';
   }
 
   toggleShapes(strokes, show) {
@@ -802,7 +816,7 @@ export class Editor {
         if (interp) updated.push({ ...s, interp: { ...interp, show: true } });
       } else if (s.interp) updated.push({ ...s, interp: { ...s.interp, show: false } });
     }
-    if (!updated.length) { toast('—'); return; }
+    if (!updated.length) { toast(t('noShape')); return; }
     this.apply(opUpdate(this.page, updated));
   }
 
@@ -884,7 +898,7 @@ export class Editor {
       },
     }, s)));
     update();
-    const latex = await modal(t('math'), h('div', { class: 'math-editor' }, input, snippets, preview), [
+    const latex = await modal(t('math'), h('div', { class: 'math-editor' }, input, snippets, preview, h('p', { class: 'muted small' }, t('ctrlEnter'))), [
       { label: t('cancel'), value: null },
       { label: t('ok'), value: () => input.value.trim(), primary: true },
     ]);
@@ -904,7 +918,19 @@ export class Editor {
     const num = (v, label) => h('label', { class: 'num' }, label, h('input', { class: 'field', type: 'number', step: 'any', value: v, 'aria-label': label }));
     const fx0 = num(item?.x0 ?? -5, 'x min'), fx1 = num(item?.x1 ?? 5, 'x max'), fy0 = num(item?.y0 ?? -4, 'y min'), fy1 = num(item?.y1 ?? 4, 'y max');
     const val = (l) => Number(l.querySelector('input').value);
-    const res = await modal(t('plotTitle'), h('div', { class: 'plot-editor' }, exprs, h('div', { class: 'range' }, h('span', {}, t('range')), fx0, fx1, fy0, fy1)), [
+    // Say at once which line cannot be read, instead of drawing an empty plot.
+    const problem = h('p', { class: 'field-error', 'aria-live': 'polite' });
+    const check = () => {
+      let msg = '';
+      for (const line of exprs.value.split('\n').map((x) => x.trim()).filter(Boolean)) {
+        try { compile(line); } catch (e) { msg = t('plotError', line, e.message); break; }
+      }
+      problem.textContent = msg;
+      exprs.setAttribute('aria-invalid', String(!!msg));
+    };
+    exprs.addEventListener('input', check);
+    check();
+    const res = await modal(t('plotTitle'), h('div', { class: 'plot-editor' }, exprs, problem, h('div', { class: 'range' }, h('span', {}, t('range')), fx0, fx1, fy0, fy1)), [
       { label: t('cancel'), value: null },
       { label: t('ok'), value: () => ({ exprs: exprs.value.split('\n').map((s) => s.trim()).filter(Boolean), x0: val(fx0), x1: val(fx1), y0: val(fy0), y1: val(fy1) }), primary: true },
     ]);

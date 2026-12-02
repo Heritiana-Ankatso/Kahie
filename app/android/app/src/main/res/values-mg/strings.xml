@@ -387,4 +387,7 @@
     <string name="more_select">Hifidy sy hikaroka</string>
     <string name="more_page">Pejy</string>
     <string name="more_tools">Fitaovana</string>
+    <!-- UI audit (2026-12-01): draft, needs a native speaker -->
+    <string name="clear_confirm">Hamafa ity pejy ity? Esorina daholo izay ao aminy; ny «Foano» no mamerina azy.</string>
+    <string name="selection_actions">Asa amin’ny voafantina</string>
 </resources>
