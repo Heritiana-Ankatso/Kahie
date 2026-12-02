@@ -13,7 +13,7 @@ This page is for whoever picks up Kahie next, whether a person or an agent sessi
   - Done: E2.3–E2.7, E2.12, E2.13.
   - Partly done: E2.8–E2.11.
   - Not started: E2.1, E2.2, layers.
-  - Exit criteria: the curriculum suite passes 296/300 with Giac (4 known gaps, all 42 symbolic tasks verified, run in CI job `cas`), and the 100 constructions with instruments are reproduced (§3c). Still open: the 4 gaps.
+  - Exit criteria: the curriculum suite passes **300/300** with Giac (no gaps left; run in CI job `cas`), and the 100 constructions with instruments are reproduced (§3c).
 - **CI:** all 16 checks green on PR #7 (`09721d6`), including the APK build and the emulator smoke test; `main` (`dca9ced`) has exactly that content.
 - **Everything is merged:** no open PRs, no unmerged work on any branch (§2). Start new work from `main`.
 - **Not tested on a real device.** Every UI change has only been compiled and smoke-tested on an emulator.
@@ -62,12 +62,12 @@ PR #7 (squash `dca9ced`) brought into `main`:
 ### Curriculum suite
 
 - **Files:** `core/crates/nb-math/tests/curriculum.rs` with `tests/curriculum/{seconde,premiere,terminale}.json` (100 + 102 + 98 tasks).
-- **Run it:** `cargo test -p nb-math --test curriculum -- --nocapture` prints the pass count per file and in total. Result with Giac (`--features giac`, CI job `cas`): **296/300 passed, 4 known gaps**. Without the CAS: 254 passed and the 42 symbolic tasks are not run.
+- **Run it:** `cargo test -p nb-math --test curriculum -- --nocapture` prints the pass count per file and in total. Result with Giac (`--features giac`, CI job `cas`): **300/300 passed, no known gaps**. Without the CAS: 258 passed and the 42 symbolic tasks are not run.
 - **Check kinds:** `eval`, `derivative`, `roots`, `inflections`, `vertical_asymptotes`, `extrema`, `intersections`, `tangent`, `asymptote`, `integral`, `construction`, `constraints`, `sum`, `recurrence`, `threshold`, `cas`. The module documentation in `curriculum.rs` describes the format.
 - **Expected values were written from the mathematics, not taken from the engine.** A deliberately wrong expectation was confirmed to fail.
-- **Gaps:** a task the engine cannot do yet gets `"gap": "<reason>"`. Such tasks are run and reported but do not fail the test, and the test fails if a gap starts to pass. The four gaps: a recurrence that uses n (expressions have one variable), a circle given by its Cartesian equation, and two space-geometry tasks (constructions are plane only).
+- **Gaps:** a task the engine cannot do yet gets `"gap": "<reason>"`. Such tasks are run and reported but do not fail the test, and the test fails if a gap starts to pass. The four original gaps were closed on 2026-12-02 by engine features: `nb_math::seq` (sequences, explicit or by recurrence uₙ₊₁ = f(uₙ, n), with a second expression variable `Expr::Y`), `circle(<equation>)` in `geo` (any equation that reduces to a(x² + y²) + dx + ey + f = 0), and points in space `A = (x, y, z)` in `geo` (only `midpoint` and `distance`; not drawn).
 - **Symbolic tasks (42, check `cas`)** were first run against Giac 1.9 (Ubuntu `libgiac-dev`) on 2026-12-02: all 42 pass, and all 42 fail when every expectation is corrupted, so the comparisons really test something. Run `cargo test -p nb-math --features giac --test curriculum -- --nocapture` with `libgiac-dev` (Fedora: `giac-devel`). With the feature on, the test also fails if any symbolic task is not run.
-- **Sequences:** the engine has no sequence object. For `sum`, `recurrence` and `threshold` the test iterates and the engine only evaluates each term.
+- **Sequences:** `sum`, `recurrence` and `threshold` use `nb_math::seq::Sequence`. It is in the engine only; no UI shows sequences yet.
 
 ### Other changes
 
@@ -111,7 +111,7 @@ Only compiled (`kt-check.sh`) and, for the web, checked in headless Chromium: te
 
 | Suite | Command | Result |
 |---|---|---|
-| Curriculum (300 lycée tasks) | `cargo test -p nb-math --features giac --test curriculum -- --nocapture` (needs `libgiac-dev`) | 296/300, 4 known gaps; CI job `cas` in `ci.yml` |
+| Curriculum (300 lycée tasks) | `cargo test -p nb-math --features giac --test curriculum -- --nocapture` (needs `libgiac-dev`) | 300/300; CI job `cas` in `ci.yml` |
 | Constructions with instruments (100) | `cargo test -p nb-ffi --test constructions -- --nocapture` | 100/100; part of the normal `core` job |
 
 The construction suite (`core/crates/nb-ffi/tests/constructions.rs`) drives a `PageDoc` through its public API, like the app: it places the ruler, compass or protractor (`set_instrument`), draws a wobbly hand stroke that starts on it, checks the stroke was guided, and reads the stored ink back (`fresh_strokes`, `selection_strokes`). Lines are fitted to ruler and protractor ink. Compass ink must lie on the circle the compass was set to, and its drawn range is taken from the ink. Every later step uses intersections found on that ink, and an intersection counts only if it lies on what was drawn.
@@ -151,8 +151,7 @@ Conventions:
 
 ### Next engineering steps, in order
 
-1. **Close the four curriculum gaps** (§3): sequences in n, circles from a Cartesian equation, space geometry (two tasks).
-2. (Done 2026-12-02: symbolic tasks run with Giac in CI; 100-construction suite, §3c.)
+1. (Done 2026-12-02: symbolic tasks run with Giac in CI; 100-construction suite, §3c; the four curriculum gaps closed, 300/300.) Possible follow-ups: show sequences in the UI (`nb_math::seq`), and real space geometry (lines, planes, a 3D view) beyond midpoint and distance.
 3. **Finish E2.9–E2.10:**
    - smart guides (alignment lines while moving)
    - snapping while moving or resizing objects

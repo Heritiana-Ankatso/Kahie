@@ -12,14 +12,15 @@
 //! - `tangent` + `at`: `[slope, intercept]`;  `asymptote` + `dir` (±1): `[slope, intercept]` or null;
 //! - `integral` + `on`: the value;  `derivative` + `at`: f′(x);
 //! - `construction: [lines…]`: `expect` maps names to a point `[x, y]`, a number (measure
-//!   or circle radius), `"undefined"`, or `{ "c": [x, y], "r": r }` for circles;
+//!   or circle radius), `"undefined"`, or `{ "c": [x, y], "r": r }` for circles; a point in
+//!   space is `[x, y, z]`;
 //! - `constraints: [lines…]` (points `A = (x, y)` as starting positions, `constrain …` lines):
 //!   solved, then `expect` as for constructions, evaluated on the solved positions
 //!   (`"conflict": true` expects the solver to report a conflict);
-//! - sequences, with the term written in `x`: `recurrence: f, "u0", "n"` is uₙ for u₀ = u0 and
-//!   uₖ₊₁ = f(uₖ); `threshold: f, "u0"` and `"above"` or `"below"` expects the first n with uₙ
-//!   past the bound; `sum: f, "from", "to"` is Σ f(k). The engine has no sequence object, so
-//!   the test does the iteration and the engine parses and evaluates each term;
+//! - sequences (`nb_math::seq`), the term written `x` or `u` and the index `n`:
+//!   `recurrence: f, "u0", "n"` is uₙ for u₀ = u0 and uₖ₊₁ = f(uₖ, k); `threshold: f, "u0"` and
+//!   `"above"` or `"below"` expects the first n with uₙ past the bound; `sum: f, "from", "to"`
+//!   is Σ f(k), with k written `n` or `x`;
 //! - `cas: command` + `mode`: a symbolic task, evaluated and compared inside the CAS:
 //!   `"expr"` (default): `simplify(command − expect)` is 0; `"list"`: the same values in any
 //!   order; `"str"`: the same printed form (inequalities). These need the `giac` feature
@@ -32,6 +33,7 @@
 use nb_math::analysis::{self, Extremum};
 use nb_math::cas;
 use nb_math::geo::{self, Def, Value};
+use nb_math::seq::Sequence;
 use nb_math::{parse, solve};
 use serde_json::Value as J;
 use std::fs;
@@ -146,29 +148,28 @@ fn run_cas(c: &J) -> Result<(), String> {
 const MAX_TERMS: u32 = 10_000;
 
 fn run_sequence(c: &J, expect: &J) -> Result<(), String> {
+    let text = |key: &str| c.get(key).and_then(J::as_str).ok_or(format!("missing \"{key}\""));
+    let bad = |s: &str, e: nb_math::ParseError| format!("parse {s}: {}", e.0);
     if c.get("sum").is_some() {
-        let f = expr(c, "sum")?;
-        let (a, b) = (whole(c, "from")?, whole(c, "to")?);
-        return same_number((a..=b).map(|k| f.eval(f64::from(k))).sum(), expect);
+        let s = text("sum")?;
+        let u = Sequence::explicit(s).map_err(|e| bad(s, e))?;
+        return same_number(u.sum(whole(c, "from")?, whole(c, "to")?), expect);
     }
     if c.get("recurrence").is_some() {
-        let f = expr(c, "recurrence")?;
-        let u = (0..whole(c, "n")?).fold(field(c, "u0")?, |u, _| f.eval(u));
-        return same_number(u, expect);
+        let s = text("recurrence")?;
+        let u = Sequence::recurrence(s, field(c, "u0")?).map_err(|e| bad(s, e))?;
+        return same_number(u.term(whole(c, "n")?), expect);
     }
-    let f = expr(c, "threshold")?;
+    let s = text("threshold")?;
+    let u = Sequence::recurrence(s, field(c, "u0")?).map_err(|e| bad(s, e))?;
     let (above, bound) = match c.get("above") {
         Some(b) => (true, num(b)?),
         None => (false, field(c, "below")?),
     };
-    let mut u = field(c, "u0")?;
-    for n in 0..MAX_TERMS {
-        if (above && u > bound) || (!above && u < bound) {
-            return same_number(f64::from(n), expect);
-        }
-        u = f.eval(u);
-    }
-    Err(format!("bound {bound} not passed after {MAX_TERMS} terms"))
+    let n = u
+        .first(MAX_TERMS, |v| if above { v > bound } else { v < bound })
+        .ok_or(format!("bound {bound} not passed after {MAX_TERMS} terms"))?;
+    same_number(f64::from(n), expect)
 }
 
 /// Compare the evaluated objects with `expect`.
@@ -186,6 +187,10 @@ fn check_values(defs: &[(String, Def)], expect: &J) -> Result<(), String> {
             (Value::Point(p), J::Array(_)) => {
                 let x = nums(w)?;
                 x.len() == 2 && close(p.0, x[0]) && close(p.1, x[1])
+            }
+            (Value::Point3(p), J::Array(_)) => {
+                let x = nums(w)?;
+                x.len() == 3 && close(p.0, x[0]) && close(p.1, x[1]) && close(p.2, x[2])
             }
             (Value::Measure(m, ..), J::Number(_)) => close(*m, num(w)?),
             (Value::Circle { r, .. }, J::Number(_)) => close(*r, num(w)?),

@@ -8,6 +8,7 @@ pub mod cas;
 pub mod geo;
 pub mod mathsearch;
 pub mod plot;
+pub mod seq;
 pub mod solve;
 pub mod texout;
 
@@ -17,6 +18,9 @@ use std::fmt;
 pub enum Expr {
     Num(f64),
     X,
+    /// A second variable, for the few places that need two: `y` in a Cartesian equation
+    /// (`geo`), the index `n` in a recurrence (`seq`). See [`parse_in2`] and [`Expr::eval2`].
+    Y,
     Neg(Box<Expr>),
     Bin(char, Box<Expr>, Box<Expr>),
     Call(Func, Box<Expr>),
@@ -145,6 +149,7 @@ impl std::error::Error for ParseError {}
 enum Tok {
     Num(f64),
     X,
+    Y,
     Const(f64),
     Fn(Func),
     Binom,
@@ -155,7 +160,7 @@ fn err<T>(msg: impl Into<String>) -> Result<T, ParseError> {
     Err(ParseError(msg.into()))
 }
 
-fn tokenize(src: &str, var: char) -> Result<Vec<Tok>, ParseError> {
+fn tokenize(src: &str, var: char, second: Option<char>) -> Result<Vec<Tok>, ParseError> {
     let c: Vec<char> = src.chars().collect();
     let mut toks = vec![];
     let mut i = 0;
@@ -193,7 +198,7 @@ fn tokenize(src: &str, var: char) -> Result<Vec<Tok>, ParseError> {
                 j += 1;
             }
             let word: String = c[i..j].iter().collect();
-            split_ident(&word, var, &mut toks)?;
+            split_ident(&word, var, second, &mut toks)?;
             i = j;
         } else {
             match ch {
@@ -212,7 +217,7 @@ fn tokenize(src: &str, var: char) -> Result<Vec<Tok>, ParseError> {
 }
 
 /// "xsin" → x, sin ; "pix" → pi, x. Longest known name first.
-fn split_ident(word: &str, var: char, out: &mut Vec<Tok>) -> Result<(), ParseError> {
+fn split_ident(word: &str, var: char, second: Option<char>, out: &mut Vec<Tok>) -> Result<(), ParseError> {
     let mut rest = word;
     while !rest.is_empty() {
         if let Some((name, f)) = FUNCS.iter().find(|(n, _)| rest.starts_with(n)) {
@@ -232,6 +237,9 @@ fn split_ident(word: &str, var: char, out: &mut Vec<Tok>) -> Result<(), ParseErr
             rest = r;
         } else if let Some(r) = rest.strip_prefix(var) {
             out.push(Tok::X);
+            rest = r;
+        } else if let Some(r) = second.and_then(|v| rest.strip_prefix(v)) {
+            out.push(Tok::Y);
             rest = r;
         } else if var == 't' && rest.starts_with('θ') {
             // Polar curves may use θ or t.
@@ -259,7 +267,7 @@ impl Parser {
     fn starts_atom(&self) -> bool {
         matches!(
             self.peek(),
-            Some(Tok::Num(_) | Tok::X | Tok::Const(_) | Tok::Fn(_) | Tok::Binom | Tok::Op('('))
+            Some(Tok::Num(_) | Tok::X | Tok::Y | Tok::Const(_) | Tok::Fn(_) | Tok::Binom | Tok::Op('('))
         )
     }
     fn expr(&mut self) -> Result<Expr, ParseError> {
@@ -316,6 +324,7 @@ impl Parser {
         match tok {
             Tok::Num(v) | Tok::Const(v) => Ok(Expr::Num(v)),
             Tok::X => Ok(Expr::X),
+            Tok::Y => Ok(Expr::Y),
             Tok::Fn(f) => {
                 // sin x, sin(x), sin^2 x
                 let exp = if self.peek_op('^') {
@@ -388,11 +397,17 @@ pub fn parse(src: &str) -> Result<Expr, ParseError> {
 /// Parse an expression whose variable is `var` (`x`, `t`; with `t`, `θ` is accepted too).
 /// With any other character (e.g. `'\0'`), the expression must be a constant.
 pub fn parse_in(body: &str, var: char) -> Result<Expr, ParseError> {
+    parse_in2(body, var, None)
+}
+
+/// Like [`parse_in`] with a second variable `second`, read as [`Expr::Y`]: `('x', Some('y'))`
+/// for a Cartesian equation, `('u', Some('n'))` for a recurrence.
+pub fn parse_in2(body: &str, var: char, second: Option<char>) -> Result<Expr, ParseError> {
     if body.trim().is_empty() {
         return err("empty expression");
     }
     let mut p = Parser {
-        toks: tokenize(body, var)?,
+        toks: tokenize(body, var, second)?,
         k: 0,
     };
     let tree = p.expr()?;
@@ -413,14 +428,21 @@ pub fn parse_number(src: &str) -> Result<f64, ParseError> {
 }
 
 impl Expr {
+    /// Value at `x` (a second variable, if any, is undefined: NaN).
     pub fn eval(&self, x: f64) -> f64 {
+        self.eval2(x, f64::NAN)
+    }
+
+    /// Value with [`Expr::X`] = `x` and [`Expr::Y`] = `y`.
+    pub fn eval2(&self, x: f64, y: f64) -> f64 {
         match self {
             Expr::Num(v) => *v,
             Expr::X => x,
-            Expr::Neg(a) => -a.eval(x),
-            Expr::Call(f, a) => f.apply(a.eval(x)),
+            Expr::Y => y,
+            Expr::Neg(a) => -a.eval2(x, y),
+            Expr::Call(f, a) => f.apply(a.eval2(x, y)),
             Expr::Bin(op, a, b) => {
-                let (a, b) = (a.eval(x), b.eval(x));
+                let (a, b) = (a.eval2(x, y), b.eval2(x, y));
                 match op {
                     '+' => a + b,
                     '-' => a - b,

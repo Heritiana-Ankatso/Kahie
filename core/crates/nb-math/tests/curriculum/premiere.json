@@ -933,8 +933,7 @@
    "u0": 0,
    "n": 5,
    "expect": 25
-  },
-  "gap": "expressions have one variable: a recurrence cannot use n"
+  }
  },
  {
   "id": "1re-proba-001",
@@ -1473,7 +1472,6 @@
      "r": 3
     }
    }
-  },
-  "gap": "no curves or circles defined by a Cartesian equation"
+  }
  }
 ]

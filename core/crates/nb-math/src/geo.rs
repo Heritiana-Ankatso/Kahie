@@ -11,7 +11,7 @@
 //! | `A = (1, 2)` | free point (draggable) |
 //! | `M = midpoint(A, B)` · `milieu` | point |
 //! | `d = line(A, B)` · `droite` | line; also `segment(A, B)`, `ray(A, B)` · `demidroite` |
-//! | `c = circle(A, B)` · `cercle` | circle with centre A through B; `circle(A, 2)`: radius 2 |
+//! | `c = circle(A, B)` · `cercle` | circle with centre A through B; `circle(A, 2)`: radius 2; `circle((x-1)^2 + (y-2)^2 = 9)` or `circle(x^2 + y^2 - 2x = 3)`: from its Cartesian equation |
 //! | `p = perpendicular(d, A)` · `perpendiculaire` | line through A perpendicular to d |
 //! | `q = parallel(d, A)` · `parallele` | line through A parallel to d |
 //! | `m = bisector(A, B)` · `mediatrice` | perpendicular bisector of [AB] |
@@ -22,10 +22,12 @@
 //! | `rotate(T, O, 60)` · `dilate(c, O, 2)` · `homothetie` · `translate(T, A, B)` | image of any object (E2.11) |
 //! | `T = polygon(A, B, C)` · `polygone` | polygon |
 //! | `distance(A, B)` · `angle(A, B, C)` | measurements, shown as labels |
+//! | `A = (1, 2, 3)` | point in space: only `midpoint` and `distance` take points in space, and they are not drawn |
 
-use crate::{parse_number, ParseError};
+use crate::{parse_in2, parse_number, ParseError};
 
 type P = (f64, f64);
+type P3 = (f64, f64, f64);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LineKind {
@@ -38,6 +40,8 @@ pub enum LineKind {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
     Point(P),
+    /// A point in space (not drawn; only `midpoint` and `distance` use it).
+    Point3(P3),
     /// Through `a` and `b` (distinct).
     Line {
         a: P,
@@ -70,6 +74,10 @@ pub enum Tf {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Def {
     Free(f64, f64),
+    /// A point in space.
+    Free3(f64, f64, f64),
+    /// A circle given by its Cartesian equation: centre and radius.
+    CircleFixed(P, f64),
     Midpoint(String, String),
     Line(String, String, LineKind),
     CircleThrough(String, String),
@@ -154,6 +162,8 @@ pub fn parse_line(line: &str, index: usize) -> Result<Option<(String, Def)>, Par
     let s = line.trim();
     let (name, rhs) = match s.split_once('=') {
         Some((l, r)) if valid_name(l.trim()) => (l.trim().to_string(), r.trim()),
+        // An unnamed call whose argument holds an equation: `circle((x-1)^2 + y^2 = 4)`.
+        Some(_) if call(s).is_some_and(|(k, _)| kw(k).is_some()) => (format!("#{index}"), s),
         Some(_) => return Ok(None),
         None => (format!("#{index}"), s),
     };
@@ -161,11 +171,18 @@ pub fn parse_line(line: &str, index: usize) -> Result<Option<(String, Def)>, Par
     // Free point: A = (x, y) — only with a name starting with a capital letter.
     if rhs.starts_with('(') && name.chars().next().is_some_and(|c| c.is_uppercase()) {
         if let Some((_, args)) = call(rhs) {
-            if let [x, y] = args.as_slice() {
-                return Ok(Some((name, Def::Free(parse_number(x)?, parse_number(y)?))));
+            match args.as_slice() {
+                [x, y] => return Ok(Some((name, Def::Free(parse_number(x)?, parse_number(y)?)))),
+                [x, y, z] => {
+                    return Ok(Some((
+                        name,
+                        Def::Free3(parse_number(x)?, parse_number(y)?, parse_number(z)?),
+                    )))
+                }
+                _ => {}
             }
         }
-        return err("write a point as A = (x, y)".into());
+        return err("write a point as A = (x, y), or A = (x, y, z) in space".into());
     }
     let Some((k, args)) = call(rhs) else { return Ok(None) };
     let Some(k) = kw(k) else { return Ok(None) };
@@ -198,6 +215,10 @@ pub fn parse_line(line: &str, index: usize) -> Result<Option<(String, Def)>, Par
                 _ => LineKind::Ray,
             };
             Def::Line(a(0)?, a(1)?, kind)
+        }
+        "circle" if n == 1 && args[0].contains('=') => {
+            let (c, r) = circle_from_equation(args[0])?;
+            Def::CircleFixed(c, r)
         }
         "circle" => {
             need(2)?;
@@ -361,6 +382,40 @@ fn norm(a: P) -> f64 {
 }
 const EPS: f64 = 1e-12;
 
+/// Centre and radius of the circle with Cartesian equation `eq` (in x and y), which must
+/// reduce to a(x² + y²) + dx + ey + f = 0 with a ≠ 0 and a positive radius.
+pub fn circle_from_equation(eq: &str) -> Result<(P, f64), ParseError> {
+    let fail = |m: &str| Err(ParseError(format!("{m}: {}", eq.trim())));
+    let Some((l, r)) = eq.split_once('=') else {
+        return fail("expected an equation");
+    };
+    let (l, r) = (parse_in2(l, 'x', Some('y'))?, parse_in2(r, 'x', Some('y'))?);
+    let f = |x: f64, y: f64| l.eval2(x, y) - r.eval2(x, y);
+    // Coefficients of a x² + b xy + c y² + d x + e y + k from a few values, then checked.
+    let k = f(0.0, 0.0);
+    let (px, mx, py, my) = (f(1.0, 0.0), f(-1.0, 0.0), f(0.0, 1.0), f(0.0, -1.0));
+    let (a, d) = ((px + mx) / 2.0 - k, (px - mx) / 2.0);
+    let (c, e) = ((py + my) / 2.0 - k, (py - my) / 2.0);
+    let b = f(1.0, 1.0) - a - c - d - e - k;
+    let poly = |x: f64, y: f64| a * x * x + b * x * y + c * y * y + d * x + e * y + k;
+    let scale = [a, b, c, d, e, k].iter().fold(1.0f64, |m, v| m.max(v.abs()));
+    let quadratic = [(2.3, -1.7), (-3.1, 0.4), (0.7, 5.2), (-4.4, -2.9)]
+        .iter()
+        .all(|&(x, y)| (f(x, y) - poly(x, y)).abs() <= 1e-9 * scale * (1.0 + x * x + y * y));
+    if !(quadratic && [a, b, c, d, e, k].iter().all(|v| v.is_finite())) {
+        return fail("not the equation of a circle");
+    }
+    if a.abs() < 1e-12 * scale || (a - c).abs() > 1e-9 * scale || b.abs() > 1e-9 * scale {
+        return fail("not the equation of a circle (x² and y² need the same coefficient, and no xy)");
+    }
+    let centre = (-d / (2.0 * a), -e / (2.0 * a));
+    let r2 = centre.0 * centre.0 + centre.1 * centre.1 - k / a;
+    if r2.is_nan() || r2 <= 1e-12 * (1.0 + centre.0.abs() + centre.1.abs()) {
+        return fail("this equation has no circle (radius² ≤ 0)");
+    }
+    Ok((centre, r2.sqrt()))
+}
+
 /// Intersections of the infinite line (a, b) with the circle (c, r), ordered along a→b.
 fn line_circle(a: P, b: P, c: P, r: f64) -> Vec<P> {
     let d = sub(b, a);
@@ -462,7 +517,18 @@ pub fn evaluate(defs: &[(String, Def)]) -> Vec<Result<Value, String>> {
             match get(n)? {
                 Value::Point(p) => Ok(Some(p)),
                 Value::Undefined => Ok(None),
+                Value::Point3(_) => Err(format!("{n} is a point in space: only midpoint and distance take one")),
                 _ => Err(format!("{n} is not a point")),
+            }
+        };
+        // Two points in space; Ok(None) if neither is one; an error if only one is.
+        let pt3 = |a: &String, b: &String| -> Result<Option<(P3, P3)>, String> {
+            match (get(a)?, get(b)?) {
+                (Value::Point3(p), Value::Point3(q)) => Ok(Some((p, q))),
+                (Value::Point3(_), _) | (_, Value::Point3(_)) => {
+                    Err(format!("{a} and {b}: mixing points in space and in the plane"))
+                }
+                _ => Ok(None),
             }
         };
         let line = |n: &String| -> Result<Option<(P, P)>, String> {
@@ -475,6 +541,18 @@ pub fn evaluate(defs: &[(String, Def)]) -> Vec<Result<Value, String>> {
         let r: Result<Value, String> = (|| {
             Ok(match def {
                 Def::Free(x, y) => Value::Point((*x, *y)),
+                Def::Free3(x, y, z) => Value::Point3((*x, *y, *z)),
+                Def::CircleFixed(c, r) => Value::Circle { c: *c, r: *r },
+                Def::Midpoint(a, b) | Def::Distance(a, b) if pt3(a, b)?.is_some() => {
+                    let (p, q) = pt3(a, b)?.expect("checked");
+                    let m = ((p.0 + q.0) / 2.0, (p.1 + q.1) / 2.0, (p.2 + q.2) / 2.0);
+                    if matches!(def, Def::Midpoint(..)) {
+                        Value::Point3(m)
+                    } else {
+                        let d = ((q.0 - p.0).powi(2) + (q.1 - p.1).powi(2) + (q.2 - p.2).powi(2)).sqrt();
+                        Value::Measure(d, format!("{a}{b} = {}", fmt(d)), (m.0, m.1))
+                    }
+                }
                 Def::Midpoint(a, b) => match (pt(a)?, pt(b)?) {
                     (Some(a), Some(b)) => Value::Point(mul(add(a, b), 0.5)),
                     _ => Value::Undefined,
@@ -601,6 +679,7 @@ pub fn evaluate(defs: &[(String, Def)]) -> Vec<Result<Value, String>> {
                         Value::Polygon(ps) => Value::Polygon(ps.into_iter().map(&map).collect()),
                         Value::Undefined => Value::Undefined,
                         Value::Measure(..) => return Err(format!("{o}: a measurement cannot be transformed")),
+                        Value::Point3(_) => return Err(format!("{o}: transformations are plane only")),
                     }
                 }
                 Def::Polygon(ps) => {
@@ -830,5 +909,46 @@ mod tests {
         near(point(&v[8]), (1.2, 1.6));
         assert!(matches!(&v[9], Ok(Value::Polygon(p)) if (p[0].0 - 2.0).abs() < 1e-12 && (p[0].1 - 1.0).abs() < 1e-12));
         assert!(v[10].as_ref().unwrap_err().contains("unknown object Z"));
+    }
+
+    #[test]
+    fn circles_from_cartesian_equations() {
+        let (c, r) = circle_from_equation("(x-1)^2 + (y-2)^2 = 9").unwrap();
+        assert!((c.0 - 1.0).abs() < 1e-12 && (c.1 - 2.0).abs() < 1e-12 && (r - 3.0).abs() < 1e-12);
+        // Expanded and scaled: 2x² + 2y² − 4x + 8y − 22 = 0 is centre (1, −2), radius 4.
+        let (c, r) = circle_from_equation("2x^2 + 2y^2 - 4x + 8y - 22 = 0").unwrap();
+        assert!((c.0 - 1.0).abs() < 1e-12 && (c.1 + 2.0).abs() < 1e-12 && (r - 4.0).abs() < 1e-12);
+        for bad in [
+            "x^2 + 2y^2 = 4",
+            "x*y = 1",
+            "x^2 + y^2 = -1",
+            "x^3 + y^2 = 1",
+            "x + y = 1",
+            "x^2 + y^2",
+        ] {
+            assert!(circle_from_equation(bad).is_err(), "{bad}");
+        }
+        let v = run(&["c = circle((x-1)^2 + (y-2)^2 = 9)", "circle(x^2 + y^2 = 1)"]);
+        assert_eq!(v[0], Ok(Value::Circle { c: (1.0, 2.0), r: 3.0 }));
+        assert_eq!(v[1], Ok(Value::Circle { c: (0.0, 0.0), r: 1.0 }));
+        assert_eq!(parse_line("y = x^2", 0), Ok(None), "plots are not geometry");
+        assert_eq!(parse_line("f(x) = sin(x)", 0), Ok(None));
+    }
+
+    #[test]
+    fn points_in_space_take_midpoint_and_distance_only() {
+        let v = run(&[
+            "A = (0, 0, 0)",
+            "B = (2, 3, 6)",
+            "M = midpoint(A, B)",
+            "d = distance(A, B)",
+            "C = (1, 1)",
+            "e = distance(A, C)",
+            "l = line(A, B)",
+        ]);
+        assert_eq!(v[2], Ok(Value::Point3((1.0, 1.5, 3.0))));
+        assert!(matches!(&v[3], Ok(Value::Measure(d, ..)) if (d - 7.0).abs() < 1e-12));
+        assert!(v[5].as_ref().unwrap_err().contains("mixing"));
+        assert!(v[6].as_ref().unwrap_err().contains("in space"));
     }
 }
