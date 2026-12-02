@@ -390,4 +390,8 @@
     <!-- UI audit (2026-12-01): draft, needs a native speaker -->
     <string name="clear_confirm">Hamafa ity pejy ity? Esorina daholo izay ao aminy; ny «Foano» no mamerina azy.</string>
     <string name="selection_actions">Asa amin’ny voafantina</string>
+    <string name="back_notebooks">Hiverina any amin\'ny kahie</string>
+    <string name="page_panel">Lisitry ny pejy</string>
+    <string name="more_colors">Loko hafa</string>
+    <string name="pressure">Tsindry</string>
 </resources>

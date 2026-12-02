@@ -81,6 +81,8 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         val widthPreset: (Int) -> Unit = {},
         /** The width preset in use, to mark its button. */
         val currentWidthPreset: () -> Int = { -1 },
+        /** Show or hide the page panel (wide screens), or open the page list. */
+        val togglePanel: () -> Unit = {},
     )
 
     companion object {
@@ -89,6 +91,11 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         const val PREF_LEFT_HANDED = "leftHanded"
         /** Thin, medium and thick on the bar: indices into [EditingUi.widths] (0.6, 1.0, 1.6). */
         private val BAR_WIDTHS = listOf(Triple(1, 7, R.string.width_thin), Triple(2, 11, R.string.width_medium), Triple(3, 16, R.string.width_thick))
+        const val PREF_PRESSURE = "pressure"
+        const val OPAQUE = 0xFF shl 24
+        /** Page units per millimetre (A4 is 794 units across 210 mm). */
+        const val UNITS_PER_MM = 794.0 / 210.0
+        val PEN_FAMILY = setOf(InkView.Tool.PEN, InkView.Tool.PENCIL, InkView.Tool.BRUSH)
 
         val PEN_COLORS = intArrayOf(0xFF1D1D1F.toInt(), 0xFF2B59C3.toInt(), 0xFFD1495B.toInt(), 0xFF2A9D8F.toInt(), 0xFFE09F3E.toInt())
         val HIGHLIGHTER_COLORS = intArrayOf(0xFFFFE066.toInt(), 0xFF9BE564.toInt(), 0xFF7CC6FE.toInt(), 0xFFFF99C8.toInt(), 0xFFFFB86B.toInt())
@@ -130,11 +137,13 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         swatches.clear()
         widthViews.clear()
         shapesBtn = null
+        ink.pressure = prefs.getBoolean(PREF_PRESSURE, true)
+        if (!side && !advanced) return buildTopBar()
         val touch = dimen(R.dimen.kahie_touch)
         val m = dimen(R.dimen.kahie_space_m)
         val dividerSpace = (2 * m + dp).toInt()
         itemW = if (side || advanced) touch
-        else ((a.resources.displayMetrics.widthPixels - 2 * m - dividerSpace) / 7).coerceIn((44 * dp).toInt(), (52 * dp).toInt())
+        else ((a.resources.displayMetrics.widthPixels - 2 * m - dividerSpace) / 7).coerceIn((36 * dp).toInt(), (52 * dp).toInt())
 
         val bar = LinearLayout(a).apply {
             orientation = if (side) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
@@ -243,9 +252,19 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         }
         nav += syncDot
         nav += iconButton(R.drawable.ic_next, R.string.next_page, w) { act.nextPage() }
-        nav += iconButton(R.drawable.ic_plus, R.string.add_page, w) { act.addPage() }.apply {
+        if (!soft) nav += iconButton(R.drawable.ic_plus, R.string.add_page, w) { act.addPage() }.apply {
             imageTintList = ColorStateList.valueOf(color(R.color.kahie_accent))
         }
+        // Mirror the page number into the app bar's subtitle, and tell the page panel.
+        pageLabel.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(e: android.text.Editable?) {
+                val parts = e.toString().split("/").map { it.trim().toIntOrNull() }
+                subtitleView?.text = if (parts.size == 2 && parts[0] != null && parts[1] != null) a.getString(R.string.page_of, parts[0]!!, parts[1]!!) else e.toString()
+                onPageChanged?.invoke()
+            }
+        })
         return nav
     }
 
@@ -273,7 +292,9 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
 
     /** Refresh selected states, swatch rings and undo/redo. */
     fun update() {
-        for ((t, b) in toolButtons) styleSelected(b, t == ink.tool)
+        for ((t, b) in toolButtons) styleSelected(b, t == ink.tool || (t == InkView.Tool.PEN && ink.tool in PEN_FAMILY))
+        if (ink.tool in PEN_FAMILY) lastNib = ink.tool
+        refreshPalette()
         val preset = act.currentWidthPreset()
         for ((i, v) in widthViews) { styleSelected(v, i == preset); v.invalidate() }
         val hl = ink.tool == InkView.Tool.HIGHLIGHTER
@@ -283,13 +304,375 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         for ((i, v) in swatches) ringSwatch(v, palette[i], palette[i] == current, names[i])
         shapesBtn?.let { styleSelected(it, ink.autoShapes) }
         // The pen and highlighter buttons carry a dot in their current colour.
-        (toolButtons[InkView.Tool.PEN] as? ToolButton)?.let { it.dot = ink.penColor or (0xFF shl 24); it.invalidate() }
-        (toolButtons[InkView.Tool.HIGHLIGHTER] as? ToolButton)?.let { it.dot = ink.highlighterColor or (0xFF shl 24); it.invalidate() }
+        if (!soft) {
+            (toolButtons[InkView.Tool.PEN] as? ToolButton)?.let { it.dot = ink.penColor or OPAQUE; it.invalidate() }
+            (toolButtons[InkView.Tool.HIGHLIGHTER] as? ToolButton)?.let { it.dot = ink.highlighterColor or OPAQUE; it.invalidate() }
+        }
     }
 
     fun updateHistory(canUndo: Boolean, canRedo: Boolean) {
         undoBtn.isEnabled = canUndo
         redoBtn.isEnabled = canRedo
+    }
+
+    // ---------- top bar (simple mode): app bar + tool row ----------
+
+    /** The two-row top bar of simple mode: soft (tinted) selection instead of a filled square. */
+    private val soft get() = !side && !advanced
+    private val wide get() = a.resources.configuration.screenWidthDp >= 600
+    private var titleView: TextView? = null
+    private var subtitleView: TextView? = null
+    private var paletteRow: LinearLayout? = null
+    private var paletteKey = ""
+    private var lastNib = InkView.Tool.PEN
+    /** Called when the page shown changes (number or count): the activity refreshes its page panel. */
+    var onPageChanged: (() -> Unit)? = null
+
+    /** The notebook's name, at the top left. */
+    fun setTitle(title: String) {
+        titleView?.text = title.ifBlank { a.getString(R.string.untitled) }
+    }
+
+    /**
+     * App bar: back to the notebooks, the notebook's name and page (tap: the pages), undo, redo,
+     * add a page, search (wide screens), more. Tool row under it: text, pen, highlighter, eraser,
+     * lasso, then the colours of the current tool, always in view, with "more colours".
+     * Tapping the selected pen, highlighter or eraser opens its settings.
+     */
+    private fun buildTopBar(): View {
+        itemW = (44 * dp).toInt()
+        val s = dimen(R.dimen.kahie_space_s)
+        val m = dimen(R.dimen.kahie_space_m)
+        val col = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(color(R.color.kahie_surface))
+            elevation = 4 * dp
+        }
+        undoBtn = iconButton(R.drawable.ic_undo, R.string.undo) { act.undo() }
+        redoBtn = iconButton(R.drawable.ic_redo, R.string.redo) { act.redo() }
+
+        val app = LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(s, s, s, 0)
+        }
+        app.addView(iconButton(R.drawable.ic_back, R.string.back_notebooks) { act.notebooks() })
+        val titles = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(m, 0, m, 0)
+            minimumHeight = dimen(R.dimen.kahie_touch)
+            isClickable = true
+            isFocusable = true
+            background = pressable(10 * dp, 0, selected = false)
+            setOnClickListener { act.pages() }
+        }
+        titleView = TextView(a).apply {
+            textSize = 17f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(color(R.color.kahie_on_surface))
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            text = a.getString(R.string.untitled)
+        }
+        subtitleView = TextView(a).apply {
+            textSize = 13f
+            setTextColor(color(R.color.kahie_on_surface_muted))
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        titles.addView(titleView)
+        titles.addView(subtitleView)
+        app.addView(titles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (wide) app.addView(iconButton(R.drawable.ic_panel, R.string.page_panel) { act.togglePanel() })
+        app.addView(undoBtn)
+        app.addView(redoBtn)
+        app.addView(iconButton(R.drawable.ic_plus, R.string.add_page) { act.addPage() })
+        if (wide) app.addView(iconButton(R.drawable.ic_search, R.string.search) { act.search() })
+        app.addView(iconButton(R.drawable.ic_more, R.string.more) { showMore(it) })
+        col.addView(app)
+
+        val row = LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(m, 0, m, s)
+        }
+        row.addView(tool(InkView.Tool.TEXT, R.drawable.ic_keyboard, R.string.text_tool) { act.textTool() })
+        row.addView(tool(InkView.Tool.PEN, R.drawable.ic_pen, R.string.pen))
+        row.addView(tool(InkView.Tool.HIGHLIGHTER, R.drawable.ic_highlighter, R.string.highlighter))
+        row.addView(tool(InkView.Tool.ERASER, R.drawable.ic_eraser, R.string.eraser))
+        row.addView(tool(InkView.Tool.SELECT, R.drawable.ic_select, R.string.lasso_tool) { act.lasso() })
+        row.addView(divider())
+        paletteRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        paletteKey = ""
+        row.addView(paletteRow)
+        // Scrolls only when it does not fit; the faded edge shows there is more.
+        col.addView(HorizontalScrollView(a).apply {
+            isHorizontalScrollBarEnabled = false
+            isHorizontalFadingEdgeEnabled = true
+            setFadingEdgeLength((32 * dp).toInt())
+            isFillViewport = true
+            addView(row, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        col.addView(View(a).apply { setBackgroundColor(color(R.color.kahie_divider)) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp.toInt().coerceAtLeast(1)))
+
+        navItems = navViews()
+        update()
+        return col
+    }
+
+    private fun recentKey(hl: Boolean) = if (hl) "recentHighlighterColors" else "recentPenColors"
+
+    private fun recentColors(hl: Boolean): List<Int> =
+        prefs.getString(recentKey(hl), "")!!.split(",").mapNotNull { it.toIntOrNull() }
+
+    private fun addRecent(hl: Boolean, c: Int) {
+        val list = (listOf(c) + recentColors(hl).filter { it != c }).take(3)
+        prefs.edit().putString(recentKey(hl), list.joinToString(",")).apply()
+    }
+
+    /** The swatches of the current tool (pen colours, or highlighter colours), rebuilt when they change. */
+    private fun refreshPalette() {
+        val row = paletteRow ?: return
+        val hl = ink.tool == InkView.Tool.HIGHLIGHTER
+        val base = if (hl) HIGHLIGHTER_COLORS else PEN_COLORS
+        val names = if (hl) HIGHLIGHTER_COLOR_NAMES else PEN_COLOR_NAMES
+        val current = (if (hl) ink.highlighterColor else ink.penColor) or OPAQUE
+        val colors = LinkedHashSet<Int>().apply {
+            base.forEach { add(it or OPAQUE) }
+            recentColors(hl).forEach { add(it or OPAQUE) }
+            add(current)
+        }.toList()
+        val key = "$hl|${colors.joinToString(",")}|$current"
+        if (key == paletteKey) return
+        paletteKey = key
+        row.removeAllViews()
+        for (c in colors) {
+            val i = base.indexOfFirst { (it or OPAQUE) == c }
+            val name = if (i >= 0) a.getString(names[i]) else a.getString(R.string.color) + " #%06X".format(c and 0xFFFFFF)
+            row.addView(SwatchView(c, c == current, name).apply { setOnClickListener { chooseColor(c, hl) } })
+        }
+        row.addView(iconButton(R.drawable.ic_plus, R.string.more_colors, (44 * dp).toInt()) {
+            val palette = if (hl) EditingUi.highlighterPalette else EditingUi.penPalette
+            EditingUi.pickColor(a, palette, R.string.more_colors, allowDefault = false) { c ->
+                if (c != null) { addRecent(hl, c or OPAQUE); chooseColor(c or OPAQUE, hl) }
+            }
+        })
+    }
+
+    private fun chooseColor(c: Int, hl: Boolean) {
+        if (hl) ink.highlighterColor = c
+        else {
+            ink.penColor = c
+            if (ink.tool !in PEN_FAMILY) { ink.clearSelection(); ink.tool = lastNib }
+        }
+        update()
+        act.toolChosen(ink.tool)
+    }
+
+    /** A colour dot; the selected one carries a check mark. */
+    private inner class SwatchView(private val c: Int, sel: Boolean, name: String) : View(a) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val check = android.graphics.Path()
+        init {
+            isSelected = sel
+            contentDescription = name
+            tooltipText = name
+            stateDescription = if (sel) a.getString(R.string.selected) else null
+            isClickable = true
+            isFocusable = true
+            background = pressable(22 * dp, (2 * dp).toInt(), selected = false)
+            layoutParams = LinearLayout.LayoutParams((40 * dp).toInt(), dimen(R.dimen.kahie_touch))
+        }
+        override fun onDraw(cv: Canvas) {
+            super.onDraw(cv)
+            val cx = width / 2f
+            val cy = height / 2f
+            val r = 13 * dp
+            paint.style = Paint.Style.FILL
+            paint.color = c
+            cv.drawCircle(cx, cy, r, paint)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = dp
+            paint.color = color(R.color.kahie_divider)
+            cv.drawCircle(cx, cy, r, paint)
+            if (isSelected) {
+                paint.strokeWidth = 2.4f * dp
+                paint.strokeCap = Paint.Cap.ROUND
+                paint.strokeJoin = Paint.Join.ROUND
+                paint.color = if (Color.luminance(c) > 0.5f) 0xFF1D1D1F.toInt() else Color.WHITE
+                check.reset()
+                check.moveTo(cx - 5.5f * dp, cy + 0.5f * dp)
+                check.lineTo(cx - 1.5f * dp, cy + 4.5f * dp)
+                check.lineTo(cx + 6f * dp, cy - 4f * dp)
+                cv.drawPath(check, paint)
+            }
+        }
+    }
+
+    /**
+     * Settings of the selected pen, highlighter or eraser, under its button: the nib (pen, pencil,
+     * brush), a live preview of the stroke, the width in millimetres, and pressure on or off.
+     */
+    private fun showToolSettings(anchor: View) {
+        val pad = (16 * dp).toInt()
+        val box = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (12 * dp).toInt(), pad, pad)
+            background = GradientDrawable().apply {
+                cornerRadius = 16 * dp
+                setColor(color(R.color.kahie_surface))
+                setStroke(dp.toInt(), color(R.color.kahie_divider))
+            }
+            elevation = 10 * dp
+        }
+        val popup = PopupWindow(box, (300 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT, true)
+        popup.setOnDismissListener { update() }
+        val penFamily = ink.tool in PEN_FAMILY
+        val eraser = ink.tool == InkView.Tool.ERASER
+        val preview = StrokePreview()
+
+        if (penFamily) {
+            val nibs = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
+            val chips = ArrayList<Pair<InkView.Tool, TextView>>()
+            fun paintChips() = chips.forEach { (t, v) ->
+                val on = ink.tool == t
+                v.isSelected = on
+                v.setTextColor(color(if (on) R.color.kahie_accent else R.color.kahie_on_surface))
+                v.typeface = if (on) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
+                v.stateDescription = if (on) a.getString(R.string.selected) else null
+            }
+            for ((t, label) in listOf(InkView.Tool.PEN to R.string.pen, InkView.Tool.PENCIL to R.string.pencil, InkView.Tool.BRUSH to R.string.brush)) {
+                val v = TextView(a).apply {
+                    text = a.getString(label)
+                    gravity = Gravity.CENTER
+                    textSize = 14f
+                    isClickable = true
+                    isFocusable = true
+                    background = pressable(10 * dp, (2 * dp).toInt())
+                    setOnClickListener { ink.tool = t; lastNib = t; paintChips(); preview.invalidate(); act.toolChosen(t) }
+                }
+                chips += t to v
+                nibs.addView(v, LinearLayout.LayoutParams(0, dimen(R.dimen.kahie_touch), 1f))
+            }
+            paintChips()
+            box.addView(nibs)
+        }
+
+        if (!eraser) box.addView(preview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (72 * dp).toInt()).apply { topMargin = (8 * dp).toInt() })
+
+        // Width in millimetres: pen 0.1–3 mm, highlighter 1–12 mm, eraser 1–20 mm across.
+        val (minMm, maxMm) = when {
+            eraser -> 1.0 to 20.0
+            ink.tool == InkView.Tool.HIGHLIGHTER -> 1.0 to 12.0
+            else -> 0.1 to 3.0
+        }
+        fun currentMm() = when {
+            eraser -> ink.eraserRadius * 2 / UNITS_PER_MM
+            ink.tool == InkView.Tool.HIGHLIGHTER -> ink.highlighterWidth / UNITS_PER_MM
+            else -> ink.penWidth / UNITS_PER_MM
+        }
+        val valueView = TextView(a).apply {
+            textSize = 14f
+            setTextColor(color(R.color.kahie_on_surface_muted))
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            minWidth = (64 * dp).toInt()
+        }
+        val steps = ((maxMm - minMm) * 10).toInt()
+        val slider = SeekBar(a).apply {
+            max = steps
+            progress = ((currentMm() - minMm) * 10).toInt().coerceIn(0, steps)
+            contentDescription = a.getString(if (eraser) R.string.style_eraser_size else if (ink.tool == InkView.Tool.HIGHLIGHTER) R.string.style_highlighter_width else R.string.style_pen_width)
+            progressTintList = ColorStateList.valueOf(color(R.color.kahie_accent))
+            thumbTintList = ColorStateList.valueOf(color(R.color.kahie_accent))
+        }
+        fun show(mm: Double) { valueView.text = "%.1f mm".format(mm) }
+        show(currentMm())
+        slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                val mm = minMm + p / 10.0
+                when {
+                    eraser -> ink.eraserRadius = mm * UNITS_PER_MM / 2
+                    ink.tool == InkView.Tool.HIGHLIGHTER -> ink.highlighterWidth = mm * UNITS_PER_MM
+                    else -> ink.penWidth = mm * UNITS_PER_MM
+                }
+                show(mm)
+                sb.stateDescription = valueView.text
+                preview.invalidate()
+            }
+            override fun onStartTrackingTouch(sb: SeekBar) {}
+            override fun onStopTrackingTouch(sb: SeekBar) {}
+        })
+        val widthRow = LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(slider, LinearLayout.LayoutParams(0, dimen(R.dimen.kahie_touch), 1f))
+            addView(valueView)
+        }
+        box.addView(widthRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (4 * dp).toInt() })
+
+        if (penFamily) {
+            box.addView(android.widget.CheckBox(a).apply {
+                text = a.getString(R.string.pressure)
+                textSize = 15f
+                setTextColor(color(R.color.kahie_on_surface))
+                buttonTintList = ColorStateList.valueOf(color(R.color.kahie_accent))
+                isChecked = ink.pressure
+                minHeight = dimen(R.dimen.kahie_touch)
+                setOnCheckedChangeListener { _, on ->
+                    ink.pressure = on
+                    prefs.edit().putBoolean(PREF_PRESSURE, on).apply()
+                    preview.invalidate()
+                }
+            })
+        }
+        popup.showAsDropDown(anchor, 0, (4 * dp).toInt())
+    }
+
+    /** A wave drawn with the current tool, colour and width, on a strip of paper. */
+    private inner class StrokePreview : View(a) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val paper = GradientDrawable().apply {
+            cornerRadius = 8 * dp
+            setColor(color(R.color.kahie_paper))
+            setStroke(dp.toInt(), color(R.color.kahie_divider))
+        }
+        init { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+        override fun onDraw(cv: Canvas) {
+            paper.setBounds(0, 0, width, height)
+            paper.draw(cv)
+            val hl = ink.tool == InkView.Tool.HIGHLIGHTER
+            // On screen, a page unit is about a third of a millimetre: draw at roughly 1:1 with the page at 100 %.
+            val scale = a.resources.displayMetrics.xdpi / 25.4f / UNITS_PER_MM.toFloat()
+            val base = ((if (hl) ink.highlighterWidth else ink.penWidth) * scale).toFloat().coerceAtLeast(1f)
+            paint.style = Paint.Style.FILL
+            paint.color = if (hl) (ink.highlighterColor and 0xFFFFFF) or 0x80000000.toInt() else ink.penColor or OPAQUE
+            val left = 16 * dp
+            val right = width - 16 * dp
+            val mid = height / 2f
+            val amp = height * 0.22f
+            val n = 80
+            var px = left
+            var py = mid
+            for (k in 1..n) {
+                val t = k / n.toFloat()
+                val x = left + (right - left) * t
+                val y = mid - amp * kotlin.math.sin(t * 2 * Math.PI).toFloat()
+                // Pressure: thin at the ends, full in the middle, as a pen stroke would be.
+                val p = if (!ink.pressure || hl) 1f else when (ink.tool) {
+                    InkView.Tool.BRUSH -> 0.25f + 1.2f * kotlin.math.sin(t * Math.PI).toFloat()
+                    InkView.Tool.PENCIL -> 0.7f + 0.3f * kotlin.math.sin(t * Math.PI).toFloat()
+                    else -> 0.55f + 0.6f * kotlin.math.sin(t * Math.PI).toFloat()
+                }
+                paint.strokeWidth = base * p
+                paint.style = Paint.Style.STROKE
+                paint.strokeCap = if (hl) Paint.Cap.SQUARE else Paint.Cap.ROUND
+                cv.drawLine(px, py, x, y, paint)
+                px = x
+                py = y
+            }
+        }
     }
 
     // ---------- menus ----------
@@ -501,7 +884,8 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
      */
     private fun pressable(radius: Float, inset: Int, selected: Boolean = true): Drawable {
         val fill = StateListDrawable().apply {
-            if (selected) addState(intArrayOf(android.R.attr.state_selected), GradientDrawable().apply { cornerRadius = radius; setColor(color(R.color.kahie_accent)) })
+            val on = if (soft) (color(R.color.kahie_accent) and 0xFFFFFF) or 0x2E000000 else color(R.color.kahie_accent)
+            if (selected) addState(intArrayOf(android.R.attr.state_selected), GradientDrawable().apply { cornerRadius = radius; setColor(on) })
             addState(intArrayOf(), GradientDrawable().apply { cornerRadius = radius; setColor(Color.TRANSPARENT) })
         }
         val mask = GradientDrawable().apply { cornerRadius = radius; setColor(Color.BLACK) }
@@ -514,7 +898,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         val faded = (color(R.color.kahie_on_surface) and 0xFFFFFF) or 0x59000000
         return ColorStateList(
             arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_selected), intArrayOf()),
-            intArrayOf(faded, color(R.color.kahie_on_accent), color(R.color.kahie_on_surface)),
+            intArrayOf(faded, color(if (soft) R.color.kahie_accent else R.color.kahie_on_accent), color(R.color.kahie_on_surface)),
         )
     }
 
@@ -554,13 +938,15 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
     /** A tool button; tapping the selected pen or highlighter opens its style (simple mode). */
     private fun tool(t: InkView.Tool, icon: Int, label: Int, onSelect: (() -> Unit)? = null): View {
         val b = configure(ToolButton(), icon, label, itemW) { v ->
-            val again = ink.tool == t
+            val again = ink.tool == t || (t == InkView.Tool.PEN && ink.tool in PEN_FAMILY)
             if (onSelect != null) {
                 onSelect()
             } else {
                 ink.clearSelection()
-                ink.tool = t
-                if (again && !advanced && (t == InkView.Tool.PEN || t == InkView.Tool.HIGHLIGHTER)) showQuickStyle(v)
+                if (!again) ink.tool = if (t == InkView.Tool.PEN) lastNib else t
+                if (again && !advanced && (t == InkView.Tool.PEN || t == InkView.Tool.HIGHLIGHTER || t == InkView.Tool.ERASER)) {
+                    if (soft) showToolSettings(v) else if (t != InkView.Tool.ERASER) showQuickStyle(v)
+                }
             }
             update()
             act.toolChosen(ink.tool)

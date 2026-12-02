@@ -391,4 +391,8 @@
     <!-- UI audit (2026-12-01) -->
     <string name="clear_confirm">Clear this page? Everything on it is removed; Undo brings it back.</string>
     <string name="selection_actions">Selection actions</string>
+    <string name="back_notebooks">Back to notebooks</string>
+    <string name="page_panel">Page panel</string>
+    <string name="more_colors">More colours</string>
+    <string name="pressure">Pressure</string>
 </resources>
