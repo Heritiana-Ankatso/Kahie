@@ -1351,8 +1351,7 @@
      4
     ]
    }
-  },
-  "gap": "constructions are plane only: no points in space"
+  }
  },
  {
   "id": "tle-space-002",
@@ -1368,7 +1367,6 @@
    "expect": {
     "d": 7
    }
-  },
-  "gap": "constructions are plane only: no points in space"
+  }
  }
 ]

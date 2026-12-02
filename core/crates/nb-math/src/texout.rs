@@ -59,6 +59,7 @@ impl Expr {
         match self {
             Expr::Num(v) => num(*v),
             Expr::X => var.to_string(),
+            Expr::Y => "y".into(),
             Expr::Neg(a) => format!("-{}", wrap(a, 2)),
             Expr::Bin('+', a, b) => format!("{} + {}", a.to_latex(var), wrap(b, 1)),
             Expr::Bin('-', a, b) => format!("{} - {}", a.to_latex(var), wrap(b, 2)),
@@ -106,6 +107,7 @@ impl Expr {
                 }
             }
             Expr::X => var.to_string(),
+            Expr::Y => "y".into(),
             Expr::Neg(a) => format!("(-({}))", a.to_pgf(var)),
             Expr::Bin('C', a, b) => {
                 let (n, k) = (a.to_pgf(var), b.to_pgf(var));

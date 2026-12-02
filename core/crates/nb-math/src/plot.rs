@@ -541,7 +541,8 @@ pub fn render(lines: &[String], w: &Window) -> Rendered {
                                     kind: MarkerKind::Label,
                                     label: text,
                                 }),
-                                Value::Undefined => {}
+                                // Points in space are not drawn on a plane plot.
+                                Value::Undefined | Value::Point3(_) => {}
                             }
                         }
                         Line::Function { f, .. } => {
@@ -1094,6 +1095,37 @@ mod tests {
         assert_eq!(
             ok.markers.iter().map(|m| m.label.as_str()).collect::<Vec<_>>(),
             ["A", "B", "M"]
+        );
+    }
+
+    #[test]
+    fn circles_from_equations_and_points_in_space_in_a_plot() {
+        let lines: Vec<String> = [
+            "circle((x-1)^2 + (y-2)^2 = 4)",
+            "c = circle(x^2 + y^2 = 1)",
+            "A = (1, 2, 3)",
+            "B = (3, 4, 5)",
+            "M = midpoint(A, B)",
+            "distance(A, B)",
+            "circle(x^2 + 2y^2 = 1)",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let out = render(&lines, &W);
+        assert!(out.errors[..6].iter().all(String::is_empty), "{:?}", out.errors);
+        assert_eq!(out.curves[0].len(), 1, "drawn as a circle");
+        let p = out.curves[0][0][0];
+        assert!(((p.0 - 1.0).hypot(p.1 - 2.0) - 2.0).abs() < 1e-9);
+        assert!(
+            out.curves[2].is_empty() && out.curves[4].is_empty(),
+            "points in space are not drawn"
+        );
+        assert!(out.markers.iter().any(|m| m.label.contains("AB = ")), "distance label");
+        assert!(
+            out.errors[6].contains("not the equation of a circle"),
+            "{}",
+            out.errors[6]
         );
     }
 }
