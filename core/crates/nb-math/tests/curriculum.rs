@@ -392,6 +392,9 @@ fn curriculum() {
         eprintln!("  {not_run} symbolic tasks need the CAS: build with --features giac");
     }
     assert!(total > 0, "no curriculum tasks found");
+    // With the CAS linked every symbolic task must really run (CI job `cas`).
+    #[cfg(feature = "giac")]
+    assert_eq!(not_run, 0, "symbolic tasks not run although the CAS is linked");
     assert!(failures.is_empty(), "failing tasks:\n{}", failures.join("\n"));
     assert!(
         fixed_gaps.is_empty(),

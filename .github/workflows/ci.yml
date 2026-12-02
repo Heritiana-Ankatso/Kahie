@@ -47,6 +47,20 @@ jobs:
           path: core/target/golden-failures/
           if-no-files-found: ignore
 
+  # Phase 2 exit criterion: the curriculum suite's symbolic tasks (and the CAS unit tests) run
+  # against Giac, the system library here; Android links the giac-android build.
+  cas:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Giac
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libgiac-dev
+      - name: nb-math tests with the CAS
+        run: cargo test --locked -p nb-math --features giac -- --nocapture
+
   # P1-43: performance budgets measurable on the desktop, and > 10 % regressions against
   # core/crates/nb-bench/baseline.json (compared only when that baseline was recorded on this
   # runner type: download the bench.json artifact and commit it as baseline.json to enable).

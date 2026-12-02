@@ -37,6 +37,7 @@ pub use notebook::{NotebookDoc, OutlineEntry, OutlineKind};
 pub use pdf::{pdf_extract_text, pdf_file, pdf_import, PdfPageRef, PdfPageSize, PdfWord};
 pub use search::{parse_page_range, HitKind, SearchHit, SearchIndex};
 pub use sync::{sync_page_once, SyncListener, SyncSession, SyncStatus};
+pub use tools::{InstrumentKind, InstrumentSpec, TidyMode};
 
 #[derive(Debug, uniffi::Error)]
 pub enum CoreError {
