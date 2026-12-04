@@ -1,0 +1,63 @@
+# Publishes an Android pre-release from the signed APK of a finished `android` run on main (nothing is rebuilt, so the
+# published file is the one the smoke test ran). Actions > android-release > Run workflow.
+# Before running: docs/releases/android-v<versionName>.md must exist on main.
+name: android-release
+on:
+  workflow_dispatch:
+    inputs:
+      run_id: { description: "android run to publish (empty: latest successful run on main)", required: false, default: "" }
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: android-release
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pick the build
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          id=${RUN_ID:-$(gh run list -R "$GITHUB_REPOSITORY" -w android.yml -b main -s success -L 1 --json databaseId -q '.[0].databaseId')}
+          [[ "$id" =~ ^[0-9]+$ ]] || fail "no successful android run found"
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id")
+          jq -e '.conclusion == "success" and .head_branch == "main" and .path == ".github/workflows/android.yml" and .head_repository.full_name == .repository.full_name' <<< "$run" >/dev/null \
+            || fail "run $id is not a successful android run on main"
+          echo "RUN_ID=$id" >> "$GITHUB_ENV"
+          echo "SHA=$(jq -r .head_sha <<< "$run")" >> "$GITHUB_ENV"
+          gh run download "$id" -R "$GITHUB_REPOSITORY" -n kahie-release-apk -D release
+      - name: Check signature and version, then publish
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          out=$("$apksigner" verify --print-certs release/app-release.apk)
+          echo "$out"
+          # newer apksigner versions label the signer differently, so match on the digest line only
+          got=$(grep -E 'certificate SHA-256 digest:' <<< "$out" | grep -v 'Source Stamp' | grep -oE '[0-9a-f]{64}' | sort -u)
+          want=$(cat app/android/signing.sha256)
+          [ "$got" = "$want" ] || fail "signed with $got, expected $want"
+          name=$(jq -r .versionName release/update.json)
+          code=$(jq -r .versionCode release/update.json)
+          [ "$(jq -r .sha256 release/update.json)" = "$(sha256sum release/app-release.apk | cut -d' ' -f1)" ] || fail "update.json does not match the APK"
+          tag="android-v$name"
+          notes="docs/releases/$tag.md"
+          [ -f "$notes" ] || fail "write $notes first"
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[].tag_name')
+          if grep -qx "$tag" <<< "$tags"; then fail "$tag is already released: raise versionName in app/build.gradle.kts"; fi
+          # Phones only accept a higher versionCode (the android run number).
+          for old in $(grep '^android-v' <<< "$tags"); do
+            rm -rf old
+            gh release download "$old" -R "$GITHUB_REPOSITORY" -p update.json -D old 2>/dev/null || continue
+            [ "$code" -gt "$(jq -r .versionCode old/update.json)" ] || fail "versionCode $code is not above that of $old"
+          done
+          cp "$notes" notes.md
+          printf '\nSigner certificate SHA-256: `%s`. versionCode %s.\n' "$want" "$code" >> notes.md
+          mv release/app-release.apk "release/kahie-android-$name.apk"
+          (cd release && sha256sum "kahie-android-$name.apk" > SHA256SUMS.txt)
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$SHA" --prerelease --title "Kahie Android $name" \
+            --notes-file notes.md "release/kahie-android-$name.apk" release/update.json release/SHA256SUMS.txt

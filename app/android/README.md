@@ -48,31 +48,10 @@ Locally, set `KAHIE_KEYSTORE` (path to the keystore), `KAHIE_KEYSTORE_PASSWORD` 
 
 ## Publishing a release
 
-Releases are published by hand from a CI build; no workflow creates them. The app's new-version check (*Settings → Updates*, `Updates.kt`) finds a release only if all of these hold:
+Run **Actions > android-release > Run workflow** (`.github/workflows/android-release.yml`). It takes the signed APK of the latest successful `android` run on `main` (or the run id you give), checks it against the certificate in `signing.sha256`, and creates the pre-release `android-v<versionName>` with the APK, `update.json` and `SHA256SUMS.txt`.
 
-- its tag starts with `android-v` (pre-releases count, drafts do not);
-- it has an asset named exactly `update.json`, written by CI for the APK of the same build: `{"versionCode": 47, "versionName": "0.1.0", "sha256": "…"}`;
-- it is among the 100 newest releases of the repository. The app takes the first such release in GitHub's list, so publish builds in order: never an older commit after a newer one.
+Before running it, raise `versionName` in `app/build.gradle.kts` and write `docs/releases/android-v<versionName>.md` (the release notes), both on `main`.
 
-Steps:
-
-1. Pick an `android` run whose `apk` and `smoke` jobs both passed, and note its run id and commit.
-2. Download its release artifact into an empty folder. Do not mix files from two runs, and do not edit `update.json`.
-
-   ```bash
-   gh run download <run-id> -n kahie-release-apk -D release
-   ```
-
-3. In that folder, rename the APK and write the checksums (renaming does not change the SHA-256 in `update.json`):
-
-   ```bash
-   cd release && mv app-release.apk kahie-android-<version>.apk && sha256sum kahie-android-<version>.apk > SHA256SUMS.txt
-   ```
-
-4. Create the release on the commit of that run, with the three files and notes giving the signer certificate SHA-256 and the versionCode (both in the run summary):
-
-   ```bash
-   gh release create android-v<version> --target <full-commit-sha> --prerelease --title "Kahie Android <version>" --notes-file <notes.md> kahie-android-<version>.apk update.json SHA256SUMS.txt
-   ```
+The app's new-version check (*Settings → Updates*, `Updates.kt`) finds a release only if its tag starts with `android-v` (pre-releases count, drafts do not), it has an asset named exactly `update.json`, and it is among the 100 newest releases.
 
 The versionCode is the `android` workflow's run number. Renaming or replacing that workflow file restarts the numbering, and installed apps would then see no update (and Android would refuse to install it). `versionName` is set in `app/build.gradle.kts`; the app shows it in the title of its update message, so raise it when releases should read differently.
