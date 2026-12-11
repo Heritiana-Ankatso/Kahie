@@ -77,6 +77,8 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         val search: () -> Unit = {},
         /** Virtual instruments (E2.10). */
         val instruments: () -> Unit = {},
+        /** Layers dialog (E2.11). */
+        val layers: () -> Unit = {},
         /** One of [EditingUi.widths] chosen on the bar (index); saved as the width preset. */
         val widthPreset: (Int) -> Unit = {},
         /** The width preset in use, to mark its button. */
@@ -716,6 +718,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         if (!advanced) tools += MoreItem(R.drawable.ic_m_shapes, R.string.shapes_title, action = act.toggleShapes)
         if (!advanced) tools += MoreItem(R.drawable.ic_m_ruler, R.string.instruments, action = act.instruments)
         tools += MoreItem(R.drawable.ic_pen, R.string.tool_options, action = act.toolOptions)
+        tools += MoreItem(R.drawable.ic_m_layers, R.string.layers, action = act.layers)
         if (ink.doc?.pdfSource() != null) tools += MoreItem(R.drawable.ic_m_paper, R.string.pdf_text, action = act.pdfText)
         groups += MoreGroup(R.string.more_tools, tools)
         val last = ArrayList<MoreItem>()

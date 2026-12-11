@@ -62,4 +62,26 @@
     <string name="tidy_this">Tidy shape</string>
     <string name="show_original_ink">Show original ink</string>
     <string name="show_tidy_shape">Show tidy shape</string>
+    <!-- Layers (E2.11) -->
+    <string name="layers">Layers</string>
+    <string name="layer_base_name">Main layer</string>
+    <string name="layer_new_name">Layer %1$d</string>
+    <string name="layer_add">Add layer</string>
+    <string name="layer_name">Layer name</string>
+    <string name="layer_rename">Rename</string>
+    <string name="layer_move_up">Move up</string>
+    <string name="layer_move_down">Move down</string>
+    <string name="layer_delete">Delete layer</string>
+    <string name="layer_delete_confirm">Everything on “%1$s” moves to the main layer. Nothing is erased.</string>
+    <string name="layer_draw_on">Draw on %1$s</string>
+    <string name="layer_toggle_visible">Show or hide %1$s</string>
+    <string name="layer_toggle_locked">Lock or unlock %1$s</string>
+    <string name="layer_options">Options for %1$s</string>
+    <string name="layer_hint">The layer at the top is drawn above the others. New writing goes on the layer you draw on. Hidden layers are not drawn, selected or exported; locked layers cannot be changed.</string>
+    <string name="layer_move_selection">Move to layer…</string>
+    <string name="layer_moved">Moved to “%1$s”</string>
+    <plurals name="layer_objects">
+        <item quantity="one">%d object</item>
+        <item quantity="other">%d objects</item>
+    </plurals>
 </resources>

@@ -42,6 +42,7 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
     private lateinit var ink: InkView
     private lateinit var aids: DrawingAidsUi
+    private lateinit var layersUi: LayersUi
     /** Page toolbar (Toolbar.kt): simple/advanced, top/side, left-handed (P1-38, P1-41). */
     private lateinit var toolbar: Toolbar
     /** Page thumbnails at the left of the page (wide screens only). */
@@ -128,6 +129,7 @@ class MainActivity : Activity() {
         ink = InkView(this)
         aids = DrawingAidsUi(this, ink, prefs, { doc }) { ink.refresh(); ink.onChanged() }
         aids.load()
+        layersUi = LayersUi(this, ink, { doc }) { ink.refresh(); ink.onChanged() }
         ink.onTextTap = { x, y, blockId -> editText(x, y, blockId) }
         ink.onUndoGesture = { if (doc?.undo() == true) { ink.refresh(); ink.onChanged() } }
         ink.onRedoGesture = { if (doc?.redo() == true) { ink.refresh(); ink.onChanged() } }
@@ -1343,7 +1345,7 @@ class MainActivity : Activity() {
                 .show()
             return
         }
-        val extras = editing.selectionExtras(sel) + aids.selectionExtras(sel)
+        val extras = editing.selectionExtras(sel) + aids.selectionExtras(sel) + layersUi.selectionExtras(sel)
         AlertDialog.Builder(this)
             .setTitle(resources.getQuantityString(R.plurals.selected_items, sel.size, sel.size))
             .setItems(arrayOf(
@@ -1935,6 +1937,7 @@ class MainActivity : Activity() {
         addPage = { addPage() },
         toggleShapes = { aids.showShapeOptions { updateToolbar() } },
         instruments = { aids.showInstruments() },
+        layers = { layersUi.show() },
         pdfText = { showPdfText() },
         tutorials = { coach.chooseTutorial() },
         settings = { Settings.show(this, prefs, ::recreate) },

@@ -61,4 +61,26 @@
     <string name="tidy_this">Rendre net</string>
     <string name="show_original_ink">Afficher l’encre d’origine</string>
     <string name="show_tidy_shape">Afficher la forme nette</string>
+    <!-- Layers (E2.11) -->
+    <string name="layers">Calques</string>
+    <string name="layer_base_name">Calque principal</string>
+    <string name="layer_new_name">Calque %1$d</string>
+    <string name="layer_add">Ajouter un calque</string>
+    <string name="layer_name">Nom du calque</string>
+    <string name="layer_rename">Renommer</string>
+    <string name="layer_move_up">Monter</string>
+    <string name="layer_move_down">Descendre</string>
+    <string name="layer_delete">Supprimer le calque</string>
+    <string name="layer_delete_confirm">Tout ce qui est sur « %1$s » passe sur le calque principal. Rien n’est effacé.</string>
+    <string name="layer_draw_on">Écrire sur %1$s</string>
+    <string name="layer_toggle_visible">Afficher ou masquer %1$s</string>
+    <string name="layer_toggle_locked">Verrouiller ou déverrouiller %1$s</string>
+    <string name="layer_options">Options de %1$s</string>
+    <string name="layer_hint">Le calque du haut est dessiné au-dessus des autres. Ce que vous écrivez va sur le calque choisi. Les calques masqués ne sont ni dessinés, ni sélectionnés, ni exportés ; les calques verrouillés ne peuvent pas être modifiés.</string>
+    <string name="layer_move_selection">Déplacer vers un calque…</string>
+    <string name="layer_moved">Déplacé sur « %1$s »</string>
+    <plurals name="layer_objects">
+        <item quantity="one">%d objet</item>
+        <item quantity="other">%d objets</item>
+    </plurals>
 </resources>

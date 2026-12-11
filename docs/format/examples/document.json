@@ -1,6 +1,6 @@
 {
   "format": "kahie-document",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "notebook": {
     "id": "nb-1",
     "title": "Géométrie"
@@ -141,6 +141,20 @@
       "groups": {
         "f1": "grp-1",
         "i1": "grp-1"
+      },
+      "layers": [
+        {
+          "id": "base",
+          "name": ""
+        },
+        {
+          "id": "l-notes",
+          "name": "Notes",
+          "locked": true
+        }
+      ],
+      "layer_of": {
+        "t1": "l-notes"
       }
     },
     {

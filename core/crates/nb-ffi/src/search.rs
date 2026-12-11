@@ -754,6 +754,8 @@ mod tests {
                     size: "a4".into(),
                     items,
                     groups: Default::default(),
+                    layers: vec![nb_model::Layer::base()],
+                    layer_of: Default::default(),
                     pdf: None,
                 };
                 write_page(&path.join(format!("{id}.kpage")), &page);

@@ -21,6 +21,7 @@ mod docexport;
 mod editing;
 mod hwr;
 mod kahie_file;
+mod layers;
 mod library;
 mod notebook;
 mod pdf;
@@ -437,6 +438,11 @@ fn new_id(seq: u64) -> String {
     format!("{t:x}-{seq:x}")
 }
 
+/// Ids of `ids` that are on a shown, unlocked layer (E2.11).
+pub(crate) fn editable_only(page: &nb_model::Page, ids: Vec<String>) -> Vec<String> {
+    ids.into_iter().filter(|id| page.is_editable(id)).collect()
+}
+
 fn stroke_shape_points(s: &Stroke) -> Option<Vec<Point>> {
     match &s.interp {
         Some(Interp { shape, show: true }) => Some(shape.points()),
@@ -804,7 +810,7 @@ impl PageDoc {
         }
         let mut hit = false;
         for it in &page.items {
-            if set.contains(&it.id) {
+            if set.contains(&it.id) || !page.is_editable(&it.id) {
                 continue;
             }
             let touched = match &it.content {
@@ -896,8 +902,8 @@ impl PageDoc {
             .unwrap()
             .doc
             .page()
-            .items
-            .iter()
+            .drawing_order()
+            .into_iter()
             .map(item_key)
             .collect()
     }
@@ -915,7 +921,11 @@ impl PageDoc {
         };
         let st = self.state.lock().unwrap();
         let page = st.doc.page();
-        page.with_groups(&nb_model::select::rect(&page.items, &r))
+        let hit: Vec<String> = nb_model::select::rect(&page.items, &r)
+            .into_iter()
+            .filter(|id| page.is_editable(id))
+            .collect();
+        editable_only(page, page.with_groups(&hit))
     }
 
     /// Bounding box of the given items as [x, y, w, h], or empty if none exist.
@@ -1103,7 +1113,17 @@ impl PageDoc {
         }
         let new_ids = copies.iter().map(|c| c.id.clone()).collect();
         let op = Op::add(st.doc.page(), copies);
+        // Copies stay on the layer of their original (E2.11) when the originals share one.
+        let layers: HashSet<String> = renamed
+            .iter()
+            .map(|(old, _)| st.doc.page().layer_of(old).id.clone())
+            .collect();
+        let previous = st.doc.active_layer().to_string();
+        if let (1, Some(l)) = (layers.len(), layers.iter().next()) {
+            st.doc.set_active_layer(Some(l));
+        }
         editing::commit_copies(&mut st, op, &renamed, &groups);
+        st.doc.set_active_layer(Some(&previous));
         new_ids
     }
 
@@ -1113,8 +1133,8 @@ impl PageDoc {
         let st = self.state.lock().unwrap();
         st.doc
             .page()
-            .items
-            .iter()
+            .drawing_order()
+            .into_iter()
             .filter_map(|it| match &it.content {
                 Content::Image { rect, asset } => Some(ImageBlock {
                     key: item_key(it),
@@ -1187,7 +1207,12 @@ impl PageDoc {
 
     pub fn plot_blocks(&self) -> Vec<PlotBlock> {
         let st = self.state.lock().unwrap();
-        st.doc.page().items.iter().filter_map(plot_block).collect()
+        st.doc
+            .page()
+            .drawing_order()
+            .into_iter()
+            .filter_map(plot_block)
+            .collect()
     }
 
     /// Add a plot box at (x, y) of `width` × `height` for the window [x0, x1] × [y0, y1].
@@ -1322,7 +1347,11 @@ impl PageDoc {
             .items
             .iter()
             .rev()
-            .find(|it| matches!(it.content, Content::Plot { .. }) && it.bounds().contains(x, y))
+            .find(|it| {
+                st.doc.page().is_editable(&it.id)
+                    && matches!(it.content, Content::Plot { .. })
+                    && it.bounds().contains(x, y)
+            })
             .map(|it| it.id.clone())
     }
 
@@ -1332,8 +1361,8 @@ impl PageDoc {
         let st = self.state.lock().unwrap();
         st.doc
             .page()
-            .items
-            .iter()
+            .drawing_order()
+            .into_iter()
             .filter_map(|it| match &it.content {
                 Content::Math {
                     rect,
@@ -1419,7 +1448,11 @@ impl PageDoc {
             .items
             .iter()
             .rev()
-            .find(|it| matches!(it.content, Content::Math { .. }) && it.bounds().contains(x, y))
+            .find(|it| {
+                st.doc.page().is_editable(&it.id)
+                    && matches!(it.content, Content::Math { .. })
+                    && it.bounds().contains(x, y)
+            })
             .map(|it| it.id.clone())
     }
 
@@ -1430,8 +1463,8 @@ impl PageDoc {
         let st = self.state.lock().unwrap();
         st.doc
             .page()
-            .items
-            .iter()
+            .drawing_order()
+            .into_iter()
             .filter_map(|it| match &it.content {
                 Content::Text {
                     rect,
@@ -1530,7 +1563,11 @@ impl PageDoc {
             .items
             .iter()
             .rev()
-            .find(|it| matches!(it.content, Content::Text { .. }) && it.bounds().contains(x, y))
+            .find(|it| {
+                st.doc.page().is_editable(&it.id)
+                    && matches!(it.content, Content::Text { .. })
+                    && it.bounds().contains(x, y)
+            })
             .map(|it| it.id.clone())
     }
 
