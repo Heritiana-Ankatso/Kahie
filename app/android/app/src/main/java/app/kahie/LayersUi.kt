@@ -75,9 +75,9 @@ class LayersUi(
         }
     }
 
-    private fun iconButton(icon: Int, label: String, on: Boolean = true, click: () -> Unit) = ImageButton(activity).apply {
+    private fun iconButton(icon: Int, labelRes: Int, name: String, on: Boolean = true, click: () -> Unit) = ImageButton(activity).apply {
         setImageResource(icon)
-        contentDescription = label
+        contentDescription = activity.getString(labelRes, name)
         background = null
         imageTintList = ColorStateList.valueOf(activity.getColor(if (on) R.color.kahie_on_surface else R.color.kahie_on_surface_muted))
         minimumWidth = (44 * dp).toInt()
@@ -101,19 +101,17 @@ class LayersUi(
             isEnabled = l.visible && !l.locked
             setOnClickListener { d.setActiveLayer(l.id); rebuild() }
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(iconButton(if (l.visible) R.drawable.ic_eye else R.drawable.ic_eye_off,
-            activity.getString(R.string.layer_toggle_visible, label), l.visible) {
+        row.addView(iconButton(if (l.visible) R.drawable.ic_eye else R.drawable.ic_eye_off, R.string.layer_toggle_visible, label, l.visible) {
             d.setLayerVisible(l.id, !l.visible)
             ink.clearSelection()
             rebuild(); changed()
         })
-        row.addView(iconButton(if (l.locked) R.drawable.ic_lock else R.drawable.ic_unlock,
-            activity.getString(R.string.layer_toggle_locked, label), l.locked) {
+        row.addView(iconButton(if (l.locked) R.drawable.ic_lock else R.drawable.ic_unlock, R.string.layer_toggle_locked, label, l.locked) {
             d.setLayerLocked(l.id, !l.locked)
             ink.clearSelection()
             rebuild(); changed()
         })
-        row.addView(iconButton(R.drawable.ic_more, activity.getString(R.string.layer_options, label)) {
+        row.addView(iconButton(R.drawable.ic_more, R.string.layer_options, label) {
             options(d, l, all, label, rebuild)
         })
         return row
