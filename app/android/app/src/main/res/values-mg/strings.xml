@@ -307,6 +307,9 @@
     <string name="crash_log_share">Zarao</string>
     <string name="crash_log_delete">Fafao</string>
     <string name="crash_log_empty">Tsy misy na inona na inona ny tatitra</string>
+    <string name="report_problem">Ilaza olana</string>
+    <string name="report_problem_explain">Mamorona rakitra lahatsoratra misy angon-drakitra ara-teknika (kinova, fahatsiarovana, fotoana, laogin\'ny fianjerana) ary mampiseho ny fizarana. Tsy misy ny naoty, lohateny na kaody synchro mihitsy.</string>
+    <string name="report_failed">Tsy afaka namorona ny tatitra</string>
     <string name="crash_logs_deleted">Voafafa ny tatitra</string>
     <string name="tip_dismiss">Azoko</string>
     <string name="tip_style">Torohevitra: tsindrio indray ny penina voafidy hanovana ny lokony sy ny hateviny.</string>

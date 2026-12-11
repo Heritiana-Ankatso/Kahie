@@ -78,11 +78,11 @@ object CrashReports {
     }
 
     /** The whole log, newest first, with recent abnormal exits reported by Android. */
-    fun log(ctx: Context): String {
+    fun log(ctx: Context, force: Boolean = false): String {
         val out = StringBuilder("Kahie crash log (no user content)\n${header(ctx)}\n\n")
         val files = dir(ctx).listFiles()?.sortedByDescending { it.name }.orEmpty()
         for (f in files) out.append(f.readText()).append('\n')
-        if (enabled(ctx)) {
+        if (enabled(ctx) || force) {
             val am = ctx.getSystemService(ActivityManager::class.java)
             val exits = runCatching { am!!.getHistoricalProcessExitReasons(null, 0, 10) }.getOrDefault(emptyList())
             for (x in exits) {

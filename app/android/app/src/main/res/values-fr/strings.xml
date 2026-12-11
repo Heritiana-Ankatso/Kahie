@@ -306,6 +306,9 @@
     <string name="crash_log_share">Partager</string>
     <string name="crash_log_delete">Supprimer</string>
     <string name="crash_log_empty">Le journal des plantages est vide</string>
+    <string name="report_problem">Signaler un problème</string>
+    <string name="report_problem_explain">Crée un fichier texte avec des données techniques (versions, mémoire, durées, journal de plantage) et ouvre le menu de partage. Il ne contient jamais vos notes, titres ou codes de synchronisation.</string>
+    <string name="report_failed">Impossible de créer le rapport</string>
     <string name="crash_logs_deleted">Journal supprimé</string>
     <string name="tip_dismiss">Compris</string>
     <string name="tip_style">Astuce : touchez à nouveau le stylo sélectionné pour changer sa couleur et son épaisseur.</string>

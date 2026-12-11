@@ -893,6 +893,10 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun reportProblem() {
+        runCatching { Diagnostics.share(this) }.onFailure { toast(getString(R.string.report_failed)) }
+    }
+
     // ---------- share sheet and "open with" (P1-36) ----------
 
     private fun fileName(ext: String, suffix: String = "") =
@@ -1941,6 +1945,7 @@ class MainActivity : Activity() {
         pdfText = { showPdfText() },
         tutorials = { coach.chooseTutorial() },
         settings = { Settings.show(this, prefs, ::recreate) },
+        report = { reportProblem() },
         syncStatus = { toast(syncState ?: getString(R.string.sync_online)) },
         lasso = {
             ink.lasso = !(ink.tool == InkView.Tool.SELECT && ink.lasso)

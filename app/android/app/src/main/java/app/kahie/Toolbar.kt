@@ -70,6 +70,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         val pdfText: () -> Unit,
         val tutorials: () -> Unit,
         val settings: () -> Unit,
+        val report: () -> Unit,
         val syncStatus: () -> Unit,
         /** Lasso selection (P1-14), tool options: pencil, brush, eraser modes (P1-10/11), search (P1-32). */
         val lasso: () -> Unit = {},
@@ -724,6 +725,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         val last = ArrayList<MoreItem>()
         last += MoreItem(R.drawable.ic_m_settings, R.string.settings, action = act.settings)
         last += MoreItem(R.drawable.ic_m_help, R.string.tutorials, action = act.tutorials)
+        last += MoreItem(R.drawable.ic_m_help, R.string.report_problem, action = act.report)
         last += MoreItem(R.drawable.ic_trash, R.string.clear, danger = true, action = act.clear)
         groups += MoreGroup(null, last)
 

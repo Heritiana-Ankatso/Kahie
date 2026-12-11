@@ -308,6 +308,9 @@
     <string name="crash_log_share">Share log</string>
     <string name="crash_log_delete">Delete</string>
     <string name="crash_log_empty">The crash log is empty</string>
+    <string name="report_problem">Report a problem</string>
+    <string name="report_problem_explain">Saves one text file with technical data (versions, memory, timings, crash log) and opens the share sheet. It never contains your notes, titles or sync codes.</string>
+    <string name="report_failed">Could not create the report</string>
     <string name="crash_logs_deleted">Crash log deleted</string>
     <string name="tip_dismiss">Got it</string>
     <string name="tip_style">Tip: tap the selected pen again to change its colour and thickness.</string>
