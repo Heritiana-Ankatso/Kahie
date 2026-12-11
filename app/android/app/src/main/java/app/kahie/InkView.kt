@@ -46,6 +46,7 @@ class InkView(context: Context) : View(context) {
             band = null
             paths.clear()
             tiles.clear()
+            stopPdfSelect()
             Diagnostics.note("page opened")
             fitted = false
             refresh()
@@ -59,6 +60,68 @@ class InkView(context: Context) : View(context) {
             if (hadSelection) onSelectionChanged(0)
         }
     var tool = Tool.PEN
+        set(v) { field = v; stopPdfSelect() }
+
+    // ---- PDF text selection (P1-23): drag over the text of the PDF page under the ink ----
+    /** While true, a one-pointer drag selects PDF text instead of drawing (see [pdfSelectStart]). */
+    var pdfSelecting = false
+        private set
+    private var pdfFrom: FloatArray? = null
+    private var pdfSel: uniffi.nb_ffi.PdfSelection? = null
+    private var pdfPlace: RectF? = null
+    private val pdfPaint = Paint().apply { color = 0x553D7BFF; style = Paint.Style.FILL }
+    /** The text of the selection once the pointer is lifted. */
+    var onPdfSelection: (String) -> Unit = {}
+
+    /** Start selecting PDF text; false when this page shows no PDF. */
+    fun pdfSelectStart(): Boolean {
+        val d = doc ?: return false
+        if (d.pdfSource() == null) return false
+        clearSelection()
+        pdfSelecting = true
+        pdfSel = null
+        pdfPlace = PdfPages.pageRect(d)
+        invalidate()
+        return true
+    }
+
+    fun stopPdfSelect() {
+        if (!pdfSelecting && pdfSel == null) return
+        pdfSelecting = false
+        pdfFrom = null
+        pdfSel = null
+        invalidate()
+    }
+
+    private fun handlePdfSelect(e: MotionEvent) {
+        val d = doc ?: return
+        val place = PdfPages.pageRect(d)?.also { pdfPlace = it } ?: pdfPlace ?: return
+        if (place.width() <= 0f || place.height() <= 0f) return
+        val nx = (toPageX(e.x) - place.left) / place.width()
+        val ny = (toPageY(e.y) - place.top) / place.height()
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { pdfFrom = floatArrayOf(nx, ny); pdfSel = null }
+            MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                val a = pdfFrom ?: return
+                val sel = d.pdfSelect(a[0], a[1], nx, ny)
+                pdfSel = sel.takeIf { it.words > 0u }
+                if (e.actionMasked == MotionEvent.ACTION_UP) {
+                    pdfFrom = null
+                    pdfSel?.let { onPdfSelection(it.text) }
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> { pdfFrom = null; pdfSel = null }
+        }
+        invalidate()
+    }
+
+    private fun drawPdfSelection(canvas: Canvas) {
+        val sel = pdfSel ?: return
+        val pl = pdfPlace ?: return
+        for (b in sel.boxes) canvas.drawRect(
+            pl.left + b.x0 * pl.width(), pl.top + b.y0 * pl.height(),
+            pl.left + b.x1 * pl.width(), pl.top + b.y1 * pl.height(), pdfPaint)
+    }
     /** Viewer of a read-only shared notebook: touches only pan and zoom. */
     var readOnly = false
     /**
@@ -574,6 +637,7 @@ class InkView(context: Context) : View(context) {
             }
             canvas.restore()
         }
+        drawPdfSelection(canvas)
         drawWet(canvas)
         bandPaint.strokeWidth = 1.5f * density / s
         band?.let { canvas.drawRect(it, bandPaint) }
@@ -785,6 +849,7 @@ class InkView(context: Context) : View(context) {
             return handleGesture(e)
         }
         if (panning) return handleGesture(e)
+        if (pdfSelecting && !drawing && !erasing && e.pointerCount == 1) { handlePdfSelect(e); return true }
         if (readOnly) return handleGesture(e)
 
         if (tool == Tool.SELECT && !drawing && !erasing && e.pointerCount == 1) {

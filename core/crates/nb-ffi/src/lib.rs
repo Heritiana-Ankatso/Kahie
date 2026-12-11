@@ -37,7 +37,7 @@ pub use hwr::{load_math_model, math_model_loaded, read_math, HwrPoint, MathReadi
 pub use kahie_file::{export_kahie, import_kahie};
 pub use library::{LibraryDoc, LibraryEntry, LibraryKind};
 pub use notebook::{NotebookDoc, OutlineEntry, OutlineKind};
-pub use pdf::{pdf_extract_text, pdf_file, pdf_import, PdfPageRef, PdfPageSize, PdfWord};
+pub use pdf::{pdf_extract_text, pdf_file, pdf_import, PdfPageRef, PdfPageSize, PdfSelection, PdfWord};
 pub use search::{parse_page_range, HitKind, SearchHit, SearchIndex};
 pub use sync::{sync_page_once, SyncListener, SyncSession, SyncStatus};
 pub use tools::{InstrumentKind, InstrumentSpec, TidyMode};

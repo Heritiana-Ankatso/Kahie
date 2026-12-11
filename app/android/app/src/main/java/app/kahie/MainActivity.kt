@@ -147,6 +147,7 @@ class MainActivity : Activity() {
         editing.restore()
         ink.onAttachmentTap = { editing.openAttachment(it) }
         ink.onPdfTextSelected = { showSelectedPdfText(it) }
+        ink.onPdfSelection = { showSelectedPdfText(it) }
         ink.horizontal = prefs.getBoolean("horizontalPages", false)
         ink.onPageTurn = { dir ->
             val next = pageIndex + dir
@@ -1947,6 +1948,7 @@ class MainActivity : Activity() {
         instruments = { aids.showInstruments() },
         layers = { layersUi.show() },
         pdfText = { showPdfText() },
+        pdfSelect = { if (ink.pdfSelectStart()) toast(getString(R.string.pdf_select_hint)) else toast(getString(R.string.pdf_text_none)) },
         tutorials = { coach.chooseTutorial() },
         settings = { Settings.show(this, prefs, ::recreate) },
         report = { reportProblem() },

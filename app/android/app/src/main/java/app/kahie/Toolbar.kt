@@ -68,6 +68,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         val addPage: () -> Unit,
         val toggleShapes: () -> Unit,
         val pdfText: () -> Unit,
+        val pdfSelect: () -> Unit,
         val tutorials: () -> Unit,
         val settings: () -> Unit,
         val report: () -> Unit,
@@ -720,7 +721,10 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         if (!advanced) tools += MoreItem(R.drawable.ic_m_ruler, R.string.instruments, action = act.instruments)
         tools += MoreItem(R.drawable.ic_pen, R.string.tool_options, action = act.toolOptions)
         tools += MoreItem(R.drawable.ic_m_layers, R.string.layers, action = act.layers)
-        if (ink.doc?.pdfSource() != null) tools += MoreItem(R.drawable.ic_m_paper, R.string.pdf_text, action = act.pdfText)
+        if (ink.doc?.pdfSource() != null) {
+            tools += MoreItem(R.drawable.ic_m_cursor, R.string.pdf_select, action = act.pdfSelect)
+            tools += MoreItem(R.drawable.ic_m_paper, R.string.pdf_text, action = act.pdfText)
+        }
         groups += MoreGroup(R.string.more_tools, tools)
         val last = ArrayList<MoreItem>()
         last += MoreItem(R.drawable.ic_m_settings, R.string.settings, action = act.settings)
