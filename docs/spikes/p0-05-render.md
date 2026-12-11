@@ -42,3 +42,7 @@ Index build: 58 ms
 ## Recommendation
 
 Keep the core-generated display list with grid index and cached LOD. Next: Android tile cache executing these ops on `Canvas`, then measure fps on the reference tablets. If the zoomed-out case is too slow on device, add a per-notebook overview raster.
+
+## Android tile cache (2026-12-11)
+
+Implemented as designed: `nb-render` display lists per tile (`PageDoc.ink_tile`), 512 px bitmaps in `InkTiles.kt`, dirty-rect invalidation, time-budgeted builds. Used from 250 strokes. Desktop: 3 000 strokes, first tile 4.9 ms, next 0.3 ms. Device frame rate still to be measured with the one-day test (`docs/engineering/device-test-day.md`); `Report a problem` prints `page draw` and `tile build` p95.

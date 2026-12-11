@@ -261,7 +261,13 @@ impl Scene {
 
     /// Add an ink stroke; returns its index (z-order = insertion order).
     pub fn add_stroke(&mut self, points: Vec<Point>, width: f64, color: u32, alpha: f32, pressure: bool) -> u32 {
-        self.push(Arc::new(InkItem::new(Geom::Pressure(pressure), points, width, color, alpha)))
+        self.push(Arc::new(InkItem::new(
+            Geom::Pressure(pressure),
+            points,
+            width,
+            color,
+            alpha,
+        )))
     }
 
     /// Add an item on top; returns its index. The same `Arc` can be pushed into a later scene.
@@ -492,11 +498,19 @@ mod tests {
             Point::new(10.0, 60.0, 0.5),
         ];
         let mut s = Scene::new(256.0);
-        s.push(Arc::new(InkItem::new(Geom::Line { closed: true }, sq, 2.7, 0xff0000, 1.0)));
+        s.push(Arc::new(InkItem::new(
+            Geom::Line { closed: true },
+            sq,
+            2.7,
+            0xff0000,
+            1.0,
+        )));
         s.add_stroke(line(0.0, 0.0, 40), 2.0, 0, 1.0, true);
         let view = Rect::new(0.0, 0.0, 100.0, 100.0);
         let dl = s.tile(view, 2.0);
-        assert!(matches!(&dl.ops[0], DrawOp::Stroke { closed: true, width, coords, .. } if *width == 2.7 && coords.len() == 8));
+        assert!(
+            matches!(&dl.ops[0], DrawOp::Stroke { closed: true, width, coords, .. } if *width == 2.7 && coords.len() == 8)
+        );
         assert!(matches!(dl.ops[1], DrawOp::Fill { .. }));
         let rest = s.tile_with(view, 2.0, |i| i == 0);
         assert_eq!(rest.ops.len(), 1);

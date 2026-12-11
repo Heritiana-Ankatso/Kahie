@@ -38,6 +38,16 @@ pub const SEALED_MAGIC: &[u8; 4] = b"KHE1";
 /// the updates ≤ seq that the (encrypted) snapshot covers.
 pub const COMPACT_MAGIC: &[u8; 4] = b"KHC1";
 
+/// Start of one part of an update too large for a single relay message (`KHP1 ‖ id (8) ‖
+/// index u32 ‖ total u32 ‖ bytes`). Clients split and reassemble; the relay stores and
+/// forwards parts like any other update, and never tries to compact a log that holds one.
+pub const PART_MAGIC: &[u8; 4] = b"KHP1";
+
+/// Whether `update` is a part of a split update.
+pub fn is_part(update: &[u8]) -> bool {
+    update.starts_with(PART_MAGIC)
+}
+
 /// Whether a relay payload is an end-to-end encrypted update.
 pub fn is_sealed(update: &[u8]) -> bool {
     update.starts_with(SEALED_MAGIC)

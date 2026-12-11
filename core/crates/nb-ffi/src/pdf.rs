@@ -381,7 +381,11 @@ fn nearest_word(words: &[PdfWord], x: f32, y: f32) -> Option<(usize, f32)> {
 /// both ends included (normalised page coordinates). Empty when an end is far from any text.
 pub(crate) fn select_span(words: &[PdfWord], sx: f32, sy: f32, ex: f32, ey: f32) -> PdfSelection {
     const FAR: f32 = 0.08;
-    let none = PdfSelection { text: String::new(), boxes: vec![], words: 0 };
+    let none = PdfSelection {
+        text: String::new(),
+        boxes: vec![],
+        words: 0,
+    };
     let (Some((a, da)), Some((b, db))) = (nearest_word(words, sx, sy), nearest_word(words, ex, ey)) else {
         return none;
     };
@@ -393,21 +397,40 @@ pub(crate) fn select_span(words: &[PdfWord], sx: f32, sy: f32, ex: f32, ey: f32)
     let mut boxes: Vec<PdfWord> = Vec::new();
     for w in picked {
         match boxes.last_mut() {
-            Some(l) if ((l.y0 + l.y1) - (w.y0 + w.y1)).abs() < 0.5 * (l.y1 - l.y0).max(w.y1 - w.y0) && w.x0 >= l.x0 - 0.01 => {
+            Some(l)
+                if ((l.y0 + l.y1) - (w.y0 + w.y1)).abs() < 0.5 * (l.y1 - l.y0).max(w.y1 - w.y0)
+                    && w.x0 >= l.x0 - 0.01 =>
+            {
                 l.x1 = l.x1.max(w.x1);
                 l.y0 = l.y0.min(w.y0);
                 l.y1 = l.y1.max(w.y1);
             }
-            _ => boxes.push(PdfWord { text: String::new(), x0: w.x0, y0: w.y0, x1: w.x1, y1: w.y1 }),
+            _ => boxes.push(PdfWord {
+                text: String::new(),
+                x0: w.x0,
+                y0: w.y0,
+                x1: w.x1,
+                y1: w.y1,
+            }),
         }
     }
     let text = nb_pdf::words_to_text(
         &picked
             .iter()
-            .map(|w| nb_pdf::Word { text: w.text.clone(), x0: w.x0, y0: w.y0, x1: w.x1, y1: w.y1 })
+            .map(|w| nb_pdf::Word {
+                text: w.text.clone(),
+                x0: w.x0,
+                y0: w.y0,
+                x1: w.x1,
+                y1: w.y1,
+            })
             .collect::<Vec<_>>(),
     );
-    PdfSelection { text, boxes, words: picked.len() as u32 }
+    PdfSelection {
+        text,
+        boxes,
+        words: picked.len() as u32,
+    }
 }
 
 #[cfg(test)]
@@ -416,15 +439,39 @@ mod tests {
     use nb_pdf::testgen::{generate, Spec};
 
     fn w(t: &str, x0: f32, y0: f32, x1: f32, y1: f32) -> PdfWord {
-        PdfWord { text: t.into(), x0, y0, x1, y1 }
+        PdfWord {
+            text: t.into(),
+            x0,
+            y0,
+            x1,
+            y1,
+        }
     }
 
     #[test]
     fn lines_of_a_text_layer() {
         let layer = encode_words(&[
-            nb_pdf::Word { text: "Hello".into(), x0: 0.1, y0: 0.1, x1: 0.2, y1: 0.12 },
-            nb_pdf::Word { text: "wörld".into(), x0: 0.21, y0: 0.1, x1: 0.3, y1: 0.12 },
-            nb_pdf::Word { text: "Next".into(), x0: 0.1, y0: 0.3, x1: 0.2, y1: 0.32 },
+            nb_pdf::Word {
+                text: "Hello".into(),
+                x0: 0.1,
+                y0: 0.1,
+                x1: 0.2,
+                y1: 0.12,
+            },
+            nb_pdf::Word {
+                text: "wörld".into(),
+                x0: 0.21,
+                y0: 0.1,
+                x1: 0.3,
+                y1: 0.12,
+            },
+            nb_pdf::Word {
+                text: "Next".into(),
+                x0: 0.1,
+                y0: 0.3,
+                x1: 0.2,
+                y1: 0.32,
+            },
         ]);
         let (text, lines) = layer_lines(&layer, 200.0, 100.0);
         assert_eq!(text, "Hello wörld\nNext");

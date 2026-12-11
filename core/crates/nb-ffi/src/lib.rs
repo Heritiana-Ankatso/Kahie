@@ -26,6 +26,7 @@ mod kahie_file;
 mod layers;
 mod library;
 mod notebook;
+mod parts;
 mod pdf;
 mod raster;
 mod search;

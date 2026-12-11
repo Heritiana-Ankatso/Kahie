@@ -53,9 +53,7 @@ impl TileScene {
         let mut index = HashMap::new();
         for (key, item) in items {
             let Content::Stroke(s) = &item.content else { continue };
-            let arc = pool
-                .remove(key)
-                .unwrap_or_else(|| Arc::new(to_item(s)));
+            let arc = pool.remove(key).unwrap_or_else(|| Arc::new(to_item(s)));
             let id = scene.push(arc.clone());
             index.insert(key.clone(), id);
             next.insert(key.clone(), arc);
@@ -74,7 +72,13 @@ fn to_item(s: &nb_model::Stroke) -> InkItem {
         Some(Interp { shape, show: true }) => {
             let closed = !matches!(shape, Shape::Line { .. } | Shape::Polygon { closed: false, .. });
             let pts: Vec<Point> = shape.points();
-            InkItem::new(Geom::Line { closed }, pts, f64::from((s.width * 0.9) as f32), s.color, alpha)
+            InkItem::new(
+                Geom::Line { closed },
+                pts,
+                f64::from((s.width * 0.9) as f32),
+                s.color,
+                alpha,
+            )
         }
         _ => InkItem::new(Geom::Nib(nib), s.points.clone(), s.width, s.color, alpha),
     }
@@ -116,7 +120,13 @@ impl PageDoc {
                     width: 0.0,
                     coords,
                 },
-                DrawOp::Stroke { color, alpha, width, closed, coords } => RenderItem {
+                DrawOp::Stroke {
+                    color,
+                    alpha,
+                    width,
+                    closed,
+                    coords,
+                } => RenderItem {
                     key: String::new(),
                     kind: GeometryKind::Line,
                     closed,
@@ -152,10 +162,15 @@ mod tests {
         assert_eq!(keys.len(), 2);
         let all = doc.ink_tile(0.0, 0.0, 800.0, 800.0, 1.0, vec![]);
         assert_eq!(all.len(), 2);
-        assert!(all.iter().all(|i| matches!(i.kind, GeometryKind::Fill) && i.coords.len() > 20));
+        assert!(all
+            .iter()
+            .all(|i| matches!(i.kind, GeometryKind::Fill) && i.coords.len() > 20));
         // Only the stroke in the rectangle; the other one is skipped by `exclude`.
         assert_eq!(doc.ink_tile(0.0, 0.0, 200.0, 200.0, 1.0, vec![]).len(), 1);
-        assert_eq!(doc.ink_tile(0.0, 0.0, 800.0, 800.0, 1.0, vec![keys[0].clone()]).len(), 1);
+        assert_eq!(
+            doc.ink_tile(0.0, 0.0, 800.0, 800.0, 1.0, vec![keys[0].clone()]).len(),
+            1
+        );
         // The same geometry as the plain path (`geometry`) at full zoom.
         let plain = doc.geometry(keys[0].clone()).unwrap();
         let tile = doc.ink_tile(0.0, 0.0, 200.0, 200.0, 2.0, vec![]);

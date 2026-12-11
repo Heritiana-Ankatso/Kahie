@@ -21,6 +21,7 @@ Kahie opens on a blank page with the pen selected: just write. Nothing to sign u
 | Left-handed | The side toolbar goes to the right, and the top toolbar's order is mirrored, so the tools sit under your free hand |
 | Theme | Like the system, light, or dark. In dark mode the toolbars and the desk turn dark; the paper stays white so ink keeps its colours |
 | Crash reports | Off unless you turn it on. When on, Kahie keeps a log of crashes **on the tablet** with technical data only (app and Android versions, device model, where in the code it failed: never your notes). *Copy log* / *Share log* to send it to whoever helps you; *Delete* (or turning the option off) removes it |
+| Report a problem | Saves one text file with technical data (versions, memory, timings, crash log) and opens the share sheet. Never contains your notes, titles or sync codes. Also in *More* |
 | Updates | Off unless you turn it on: *Check for a new version once a day*. *Check now* looks at once, whether the option is on or off (see *Updates* below) |
 
 Kahie follows the system font size and works with TalkBack: every button is announced by name, colours by their name, and the page number when it changes.
@@ -112,3 +113,7 @@ No account, no analytics. The network is used only for things you turn on or ask
 
 - **Sync**, only with the server you configure.
 - **The check for new versions** (*Check now*, or once a day if you turn it on): Kahie asks GitHub, where it is published, for the list of releases and downloads a small file describing the newest one. Nothing about you or your notes is sent; as with any web request, GitHub sees your IP address.
+
+## Selecting PDF text
+
+On a PDF page, *More → Select PDF text*, then drag with the pen or one finger over the text: the words are highlighted and, when you lift, shown so you can copy them. Choosing any tool stops it. *Search* also finds words inside PDFs and shows the line. PDFs of any reasonable size sync; very large ones take a few minutes the first time.
