@@ -126,6 +126,10 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         CrashReports.install(this) // records nothing unless the user opted in (D8)
         TypesetFont.init(this, prefs)
+        // Debug builds only (CI smoke test): `--ei tileCacheMin 0` forces the ink tile cache on.
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 && intent.hasExtra("tileCacheMin")) {
+            prefs.edit().putInt("tileCacheMin", intent.getIntExtra("tileCacheMin", 250)).commit()
+        }
         ink = InkView(this)
         aids = DrawingAidsUi(this, ink, prefs, { doc }) { ink.refresh(); ink.onChanged() }
         aids.load()

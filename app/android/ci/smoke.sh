@@ -132,3 +132,29 @@ if grep -E "FATAL EXCEPTION|AndroidRuntime: .*Exception" "$OUT/logcat.txt"; then
 fi
 adb shell pidof app.kahie >/dev/null || { echo "app is not running"; exit 1; }
 echo "smoke: tools OK"
+
+# ---- tile cache (P0-05) ----
+# Relaunch with the ink tile cache forced on (it normally starts at 250 strokes), draw, and check
+# that ink still shows and nothing crashes. Debug builds only read the extra.
+step "tile cache"
+adb shell am force-stop app.kahie
+adb logcat -c
+adb shell am start -W -n app.kahie/.MainActivity --ei tileCacheMin 0
+sleep 6
+adb shell pidof app.kahie >/dev/null || { echo "app is not running after relaunch with tiles"; crashlog; exit 1; }
+ty0=$((H * 36 / 100)); ty1=$((H * 46 / 100))
+adb exec-out screencap -p > "$OUT/tiles-before.png"
+adb shell input swipe "$x0" "$ty0" "$x1" "$ty1" 700
+adb shell input swipe "$x0" "$ty1" "$x1" "$ty0" 700
+sleep 2
+adb exec-out screencap -p > "$OUT/tiles-after.png"
+python3 app/android/ci/ink_check.py "$OUT/tiles-before.png" "$OUT/tiles-after.png" "$x0" "$ty0" "$x1" "$ty1"
+# One more long stroke across the page (a finger draws; two-finger pan and zoom cannot be sent with adb input).
+adb shell input swipe "$((W / 2))" "$((H * 3 / 4))" "$((W / 2))" "$((H / 4))" 400
+sleep 1
+adb logcat -d > "$OUT/logcat.txt"
+if grep -E "FATAL EXCEPTION|AndroidRuntime: .*Exception" "$OUT/logcat.txt"; then
+  echo "app crashed with the tile cache"; crashlog; exit 1
+fi
+adb shell pidof app.kahie >/dev/null || { echo "app is not running with the tile cache"; crashlog; exit 1; }
+echo "smoke: tile cache OK"

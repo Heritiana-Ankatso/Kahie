@@ -45,6 +45,8 @@ class InkView(context: Context) : View(context) {
             selBounds = null
             band = null
             paths.clear()
+            tiles.clear()
+            Diagnostics.note("page opened")
             fitted = false
             refresh()
             // The instrument stays where it was left; if it is off this page, bring it back.
@@ -270,6 +272,15 @@ class InkView(context: Context) : View(context) {
     private var order: List<String> = emptyList()
     private var hidden: Set<String> = emptySet()
 
+    // Tile cache (P0-05) for pages with many strokes; see [InkTiles].
+    private val tiles = InkTiles()
+    /** Strokes from this many on are drawn through the tile cache (pref `tileCacheMin`; 0 = always, -1 = never). */
+    private val tileMin = context.getSharedPreferences("kahie", android.content.Context.MODE_PRIVATE).getInt("tileCacheMin", 250)
+    private var tileExcluded: List<String> = emptyList()
+    private var exclMoving = false
+    private var exclSelection: List<String>? = null
+    private var exclHidden: Set<String>? = null
+
     // Wet ink
     private val wet = ArrayList<FloatArray>() // x, y, pressure, tilt (page coords)
     private var wetTool = Tool.PEN
@@ -334,10 +345,17 @@ class InkView(context: Context) : View(context) {
             if (width > 0) fit()
         }
         attachments = d.attachmentBlocks()
+        val before = order
         order = d.layout()
         val live = order.toHashSet()
+        // Tiles to redraw: where strokes went away or came in, or everything if the stacking changed.
+        for ((k, p) in paths) if (k !in live) tiles.invalidate(inked(p))
         paths.keys.retainAll(live)
-        for (key in order) if (key !in paths) d.geometry(key)?.let { paths[key] = toPath(it) }
+        for (key in order) if (key !in paths) d.geometry(key)?.let { val p = toPath(it); paths[key] = p; tiles.invalidate(inked(p)) }
+        if (before.isNotEmpty() && order.size > 1) {
+            val was = before.toHashSet()
+            if (before.filter { it in live } != order.filter { it in was }) tiles.invalidateAll()
+        }
         maths = d.mathBlocks()
         plots = d.plotBlocks()
         images = d.imageBlocks()
@@ -362,6 +380,12 @@ class InkView(context: Context) : View(context) {
     /** Height of a rich text block (P1-17). */
     fun measureRich(text: String, spans: List<uniffi.nb_ffi.RichSpan>, width: Float, size: Float): Float =
         RichText.height(text, spans, width, size)
+
+    /** Page area a stroke covers, with room for its line width. */
+    private fun inked(p: CachedPath): RectF {
+        val pad = p.paint.strokeWidth / 2 + 2f
+        return RectF(p.bounds.left - pad, p.bounds.top - pad, p.bounds.right + pad, p.bounds.bottom + pad)
+    }
 
     private fun toPath(g: RenderItem): CachedPath {
         val c = g.coords
@@ -475,6 +499,12 @@ class InkView(context: Context) : View(context) {
     // ---------- drawing ----------
 
     override fun onDraw(canvas: Canvas) {
+        val t0 = System.nanoTime()
+        drawAll(canvas)
+        Diagnostics.time("page draw", (System.nanoTime() - t0) / 1e6)
+    }
+
+    private fun drawAll(canvas: Canvas) {
         canvas.save()
         if (infinite) canvas.drawColor(Color.WHITE)
         canvas.translate(ox, oy)
@@ -499,22 +529,10 @@ class InkView(context: Context) : View(context) {
                 canvas.restore()
             }
         }
-        // Strokes smaller than about a pixel on screen are skipped when zoomed far out.
-        val tiny = 0.6f / s
-        for (key in order) {
-            if (key in hidden) continue
-            val p = paths[key] ?: continue
-            if (moving && key.substringBefore(':') in selection) {
-                canvas.save()
-                canvas.concat(selMatrix)
-                canvas.drawPath(p.path, p.paint)
-                canvas.restore()
-            } else {
-                val b = p.bounds
-                if (!RectF.intersects(b, view) && !(b.isEmpty && view.contains(b.left, b.top))) continue
-                if (b.width() < tiny && b.height() < tiny) continue
-                canvas.drawPath(p.path, p.paint)
-            }
+        if (tileMin >= 0 && paths.size >= tileMin) {
+            drawInkTiles(canvas, view, moving)
+        } else {
+            drawStrokes(canvas, view, moving, Strokes.ALL)
         }
         for (p in erasePreview) canvas.drawPath(p.path, p.paint)
         for (a in attachments) {
@@ -602,6 +620,53 @@ class InkView(context: Context) : View(context) {
         }
         canvas.restore()
         eraserCursor?.let { canvas.drawCircle(it[0], it[1], eraserRadius.toFloat() * density, eraserPaint) }
+    }
+
+    /** The strokes in `cull` (page units), straight from their paths. `moving` ones follow [selMatrix]. */
+    private enum class Strokes { ALL, STILL, MOVING }
+
+    private fun drawStrokes(canvas: Canvas, cull: RectF, moving: Boolean, which: Strokes) {
+        // Strokes smaller than about a pixel on screen are skipped when zoomed far out.
+        val tiny = 0.6f / s
+        for (key in order) {
+            if (key in hidden) continue
+            val p = paths[key] ?: continue
+            if (moving && key.substringBefore(':') in selection) {
+                if (which == Strokes.STILL) continue
+                canvas.save()
+                canvas.concat(selMatrix)
+                canvas.drawPath(p.path, p.paint)
+                canvas.restore()
+            } else {
+                if (which == Strokes.MOVING) continue
+                val b = p.bounds
+                if (!RectF.intersects(b, cull) && !(b.isEmpty && cull.contains(b.left, b.top))) continue
+                if (b.width() < tiny && b.height() < tiny) continue
+                canvas.drawPath(p.path, p.paint)
+            }
+        }
+    }
+
+    /**
+     * The same ink through the tile cache. Strokes being erased or moved are left out of the
+     * tiles (the tiles under them are redrawn when that changes) and drawn here.
+     */
+    private fun drawInkTiles(canvas: Canvas, view: RectF, moving: Boolean) {
+        val d = doc ?: return
+        if (moving != exclMoving || selection !== exclSelection || hidden !== exclHidden) {
+            val now = LinkedHashSet<String>(hidden)
+            if (moving) for (key in order) if (paths.containsKey(key) && key.substringBefore(':') in selection) now.add(key)
+            val old = tileExcluded.toHashSet()
+            for (k in old) if (k !in now) paths[k]?.let { tiles.invalidate(inked(it)) }
+            for (k in now) if (k !in old) paths[k]?.let { tiles.invalidate(inked(it)) }
+            tileExcluded = now.toList()
+            exclMoving = moving
+            exclSelection = selection
+            exclHidden = hidden
+        }
+        val more = tiles.draw(canvas, view, s, ox, oy, d, tileExcluded) { c, r -> drawStrokes(c, r, moving, Strokes.STILL) }
+        if (moving) drawStrokes(canvas, view, true, Strokes.MOVING)
+        if (more) postInvalidateOnAnimation()
     }
 
     private fun drawTemplate(canvas: Canvas, template: String) {

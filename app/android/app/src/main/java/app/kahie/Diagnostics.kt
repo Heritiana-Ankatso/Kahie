@@ -69,7 +69,7 @@ object Diagnostics {
     @Synchronized
     private fun noteLines(): String = if (notes.isEmpty()) "(none)\n" else notes.joinToString("\n", postfix = "\n")
 
-    private val SAFE_PREFS = listOf("theme", "jetpackInk", "horizontalPages", "uiMode", "toolbarPosition",
+    private val SAFE_PREFS = listOf("theme", "jetpackInk", "horizontalPages", "tileCacheMin", "uiMode", "toolbarPosition",
         "leftHanded", "crashReports", "hwrLang", "hwrNumbering")
 
     fun report(ctx: Context): String {
@@ -92,7 +92,7 @@ object Diagnostics {
         val dm = ctx.resources.displayMetrics
         val hz = runCatching { ctx.getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(0)?.refreshRate }.getOrNull()
         out.append("screen: ${dm.widthPixels}x${dm.heightPixels} px, density ${dm.densityDpi} dpi, refresh ${hz?.toInt() ?: 0} Hz\n")
-        val stylus = InputDevice.getDeviceIds().mapNotNull { InputDevice.getDevice(it) }
+        val stylus = InputDevice.getDeviceIds().toList().mapNotNull { InputDevice.getDevice(it) }
             .any { it.supportsSource(InputDevice.SOURCE_STYLUS) }
         out.append("stylus input device: ").append(if (stylus) "yes" else "not seen").append('\n')
 

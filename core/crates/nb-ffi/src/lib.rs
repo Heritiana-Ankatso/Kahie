@@ -21,6 +21,7 @@ mod docexport;
 mod editing;
 mod guides;
 mod hwr;
+mod inktiles;
 mod kahie_file;
 mod layers;
 mod library;
@@ -337,6 +338,8 @@ pub(crate) struct State {
     pub(crate) fresh: Vec<String>,
     /// Instrument lying on the page (E2.10); per view, not saved.
     pub(crate) instrument: Option<tools::InstrumentSpec>,
+    /// Spatial index of the ink for [`PageDoc::ink_tile`]; rebuilt lazily.
+    pub(crate) tiles: inktiles::TileScene,
 }
 
 /// Minimum time between two local history checkpoints of a page, and how many are kept.
@@ -898,15 +901,10 @@ impl PageDoc {
     /// Item keys in drawing order. A key changes whenever the item's geometry does,
     /// so the UI can cache one path per key.
     pub fn layout(&self) -> Vec<String> {
-        self.state
-            .lock()
-            .unwrap()
-            .doc
-            .page()
-            .drawing_order()
-            .into_iter()
-            .map(item_key)
-            .collect()
+        let mut st = self.state.lock().unwrap();
+        let keys: Vec<String> = st.doc.page().drawing_order().into_iter().map(item_key).collect();
+        st.tiles.note_layout(&keys);
+        keys
     }
 
     // ----- selection -----
@@ -1594,6 +1592,7 @@ impl PageDoc {
                 erasing: None,
                 partial: None,
                 instrument: None,
+                tiles: Default::default(),
                 seq: 0,
                 fresh: Vec::new(),
             }),

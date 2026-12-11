@@ -1552,6 +1552,7 @@ dependencies = [
  "nb-pdf",
  "nb-recog",
  "nb-relay",
+ "nb-render",
  "nb-store",
  "png",
  "ring",

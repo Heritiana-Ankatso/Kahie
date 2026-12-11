@@ -6,10 +6,10 @@
 //! nearby strokes, and outlines are computed per **level of detail** (simplification
 //! tolerance doubles each level) and cached, so zoomed-out views stay cheap.
 
-use nb_ink::{outline, simplify, Point};
+use nb_ink::{outline, outline_nib, simplify, Nib, Point};
 use std::collections::HashMap;
 use std::fmt::Write as _;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 /// Axis-aligned rectangle in page units, `x0 <= x1`, `y0 <= y1`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -148,39 +148,81 @@ pub fn level_for_scale(scale: f64) -> usize {
     ((1.0 / scale).log2().floor().max(0.0) as usize).min(LEVELS - 1)
 }
 
-struct Item {
+/// How an item's points become geometry.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Geom {
+    /// Pressure outline; `true` varies the width with the points' pressure.
+    Pressure(bool),
+    /// Outline of a pen nib (pressure and tilt response).
+    Nib(Nib),
+    /// Tidied shape: the points are the shape's outline, drawn as a polyline of `width`.
+    Line { closed: bool },
+}
+
+/// One drawable item. Immutable once built, shareable between scenes (`Arc`), so the
+/// level-of-detail geometry computed for it is kept when the scene around it is rebuilt.
+pub struct InkItem {
     bounds: Rect,
     color: u32,
     alpha: f32,
     width: f64,
-    pressure: bool,
+    geom: Geom,
     points: Vec<Point>,
     lods: [OnceLock<Vec<f32>>; LEVELS],
     /// Simplified centre lines per level, for strokes that are small on screen.
     lines: [OnceLock<Vec<f32>>; LEVELS],
 }
 
-impl Item {
+/// Simplification tolerance (page units) of a level. Level 0 is used from 100 % zoom up, where
+/// a tolerance proportional to the zoom would be visible, so it only drops collinear points.
+fn tolerance(level: usize) -> f64 {
+    if level == 0 {
+        0.02
+    } else {
+        BASE_TOL_PX * f64::from(1u32 << level)
+    }
+}
+
+impl InkItem {
+    pub fn new(geom: Geom, points: Vec<Point>, width: f64, color: u32, alpha: f32) -> Self {
+        let pad = match geom {
+            Geom::Line { .. } => width / 2.0 + 0.5,
+            _ => width,
+        };
+        Self {
+            bounds: Rect::of_points(&points, pad),
+            color,
+            alpha,
+            width,
+            geom,
+            points,
+            lods: Default::default(),
+            lines: Default::default(),
+        }
+    }
+
+    pub fn bounds(&self) -> Rect {
+        self.bounds
+    }
+
     fn coords(&self, level: usize) -> &[f32] {
         self.lods[level].get_or_init(|| {
-            let tol = BASE_TOL_PX * f64::from(1u32 << level);
-            let pts = simplify(&self.points, tol);
-            outline(&pts, self.width, self.pressure)
-                .iter()
-                .flat_map(|p| [p.x as f32, p.y as f32])
-                .collect()
+            let pts = simplify(&self.points, tolerance(level));
+            match self.geom {
+                Geom::Pressure(p) => flat(&outline(&pts, self.width, p)),
+                Geom::Nib(n) => flat(&outline_nib(&pts, self.width, n)),
+                Geom::Line { .. } => flat(&pts),
+            }
         })
     }
 
     fn centre_line(&self, level: usize) -> &[f32] {
-        self.lines[level].get_or_init(|| {
-            let tol = BASE_TOL_PX * f64::from(1u32 << level);
-            simplify(&self.points, tol)
-                .iter()
-                .flat_map(|p| [p.x as f32, p.y as f32])
-                .collect()
-        })
+        self.lines[level].get_or_init(|| flat(&simplify(&self.points, tolerance(level))))
     }
+}
+
+fn flat(pts: &[Point]) -> Vec<f32> {
+    pts.iter().flat_map(|p| [p.x as f32, p.y as f32]).collect()
 }
 
 /// Strokes smaller than this on screen (px) are drawn as centre lines, not outlines.
@@ -189,7 +231,7 @@ const SMALL_PX: f64 = 8.0;
 /// Spatially indexed strokes of one page or infinite canvas.
 pub struct Scene {
     cell: f64,
-    items: Vec<Item>,
+    items: Vec<Arc<InkItem>>,
     grid: HashMap<(i32, i32), Vec<u32>>,
 }
 
@@ -219,34 +261,35 @@ impl Scene {
 
     /// Add an ink stroke; returns its index (z-order = insertion order).
     pub fn add_stroke(&mut self, points: Vec<Point>, width: f64, color: u32, alpha: f32, pressure: bool) -> u32 {
-        let bounds = Rect::of_points(&points, width);
+        self.push(Arc::new(InkItem::new(Geom::Pressure(pressure), points, width, color, alpha)))
+    }
+
+    /// Add an item on top; returns its index. The same `Arc` can be pushed into a later scene.
+    pub fn push(&mut self, item: Arc<InkItem>) -> u32 {
         let id = self.items.len() as u32;
-        let cells: Vec<_> = self.cells(&bounds).collect();
+        let cells: Vec<_> = self.cells(&item.bounds).collect();
         for c in cells {
             self.grid.entry(c).or_default().push(id);
         }
-        self.items.push(Item {
-            bounds,
-            color,
-            alpha,
-            width,
-            pressure,
-            points,
-            lods: Default::default(),
-            lines: Default::default(),
-        });
+        self.items.push(item);
         id
     }
 
     /// Display list for the page-space rectangle `view` drawn at `scale` px per unit.
     pub fn tile(&self, view: Rect, scale: f64) -> DisplayList {
+        self.tile_with(view, scale, |_| false)
+    }
+
+    /// Like [`Scene::tile`], leaving out the items (by index) for which `skip` is true: ink being
+    /// erased or moved, which the UI draws itself.
+    pub fn tile_with(&self, view: Rect, scale: f64, skip: impl Fn(u32) -> bool) -> DisplayList {
         let level = level_for_scale(scale);
         let mut ids: Vec<u32> = self
             .cells(&view)
             .filter_map(|c| self.grid.get(&c))
             .flatten()
             .copied()
-            .filter(|&i| self.items[i as usize].bounds.intersects(&view))
+            .filter(|&i| !skip(i) && self.items[i as usize].bounds.intersects(&view))
             .collect();
         ids.sort_unstable();
         ids.dedup();
@@ -256,6 +299,28 @@ impl Scene {
             .map(|i| {
                 let it = &self.items[i as usize];
                 let (w, h) = (it.bounds.x1 - it.bounds.x0, it.bounds.y1 - it.bounds.y0);
+                if let Geom::Line { closed } = it.geom {
+                    if w.max(h) < tiny {
+                        let (cx, cy) = (
+                            ((it.bounds.x0 + it.bounds.x1) / 2.0) as f32,
+                            ((it.bounds.y0 + it.bounds.y1) / 2.0) as f32,
+                        );
+                        return DrawOp::Stroke {
+                            color: it.color,
+                            alpha: it.alpha,
+                            width: (1.0 / scale) as f32,
+                            closed: false,
+                            coords: vec![cx, cy, cx, cy],
+                        };
+                    }
+                    return DrawOp::Stroke {
+                        color: it.color,
+                        alpha: it.alpha,
+                        width: it.width as f32,
+                        closed,
+                        coords: it.centre_line(level).to_vec(),
+                    };
+                }
                 if w.max(h) < tiny {
                     let (cx, cy) = (
                         ((it.bounds.x0 + it.bounds.x1) / 2.0) as f32,
@@ -397,6 +462,56 @@ mod tests {
         }
         let budget = if cfg!(debug_assertions) { 400.0 } else { 18.0 };
         assert!(worst_p95 <= budget, "p95 {worst_p95:.2} ms > {budget} ms");
+    }
+
+    fn fill_coords(dl: &DisplayList, i: usize) -> Vec<f32> {
+        match &dl.ops[i] {
+            DrawOp::Fill { coords, .. } | DrawOp::Stroke { coords, .. } => coords.clone(),
+        }
+    }
+
+    /// At 100 % zoom and above the display list is the stroke's own full-detail outline, the
+    /// same geometry the app draws without a tile cache.
+    #[test]
+    fn full_zoom_matches_the_plain_outline() {
+        let pts = line(0.0, 0.0, 120);
+        let mut s = Scene::new(256.0);
+        s.push(Arc::new(InkItem::new(Geom::Nib(Nib::Brush), pts.clone(), 3.0, 0, 1.0)));
+        let dl = s.tile(Rect::new(-10.0, -10.0, 200.0, 50.0), 3.0);
+        let want: Vec<f32> = flat(&outline_nib(&simplify(&pts, 0.02), 3.0, Nib::Brush));
+        assert_eq!(fill_coords(&dl, 0), want);
+        assert!(want.len() > 200, "detail kept");
+    }
+
+    #[test]
+    fn shapes_are_polylines_and_items_can_be_skipped() {
+        let sq = vec![
+            Point::new(10.0, 10.0, 0.5),
+            Point::new(60.0, 10.0, 0.5),
+            Point::new(60.0, 60.0, 0.5),
+            Point::new(10.0, 60.0, 0.5),
+        ];
+        let mut s = Scene::new(256.0);
+        s.push(Arc::new(InkItem::new(Geom::Line { closed: true }, sq, 2.7, 0xff0000, 1.0)));
+        s.add_stroke(line(0.0, 0.0, 40), 2.0, 0, 1.0, true);
+        let view = Rect::new(0.0, 0.0, 100.0, 100.0);
+        let dl = s.tile(view, 2.0);
+        assert!(matches!(&dl.ops[0], DrawOp::Stroke { closed: true, width, coords, .. } if *width == 2.7 && coords.len() == 8));
+        assert!(matches!(dl.ops[1], DrawOp::Fill { .. }));
+        let rest = s.tile_with(view, 2.0, |i| i == 0);
+        assert_eq!(rest.ops.len(), 1);
+        assert!(matches!(rest.ops[0], DrawOp::Fill { .. }));
+    }
+
+    /// A shared item keeps its cached geometry when put into a new scene.
+    #[test]
+    fn shared_items_move_between_scenes() {
+        let item = Arc::new(InkItem::new(Geom::Pressure(true), line(0.0, 0.0, 50), 2.0, 0, 1.0));
+        let (mut a, mut b) = (Scene::new(64.0), Scene::new(512.0));
+        a.push(item.clone());
+        b.push(item);
+        let v = Rect::new(-5.0, -5.0, 80.0, 20.0);
+        assert_eq!(a.tile(v, 1.0), b.tile(v, 1.0));
     }
 
     #[test]
