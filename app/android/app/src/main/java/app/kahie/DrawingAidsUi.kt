@@ -41,7 +41,11 @@ class DrawingAidsUi(
             else -> TidyMode.FREE
         }
         ink.snapping = prefs.getBoolean(PREF_SNAP, true)
+        ink.smartGuides = prefs.getBoolean(PREF_GUIDES, true)
         ink.onShapeSuggested = { showChip(it) }
+        // The instrument stays where it was left, on every page and after a restart.
+        ink.instruments.spec = ink.instruments.decode(prefs.getString(PREF_INSTRUMENT, null))
+        ink.instruments.onChanged = { sp -> prefs.edit().putString(PREF_INSTRUMENT, ink.instruments.encode(sp)).apply() }
     }
 
     /** The chip floats over the bottom of the page. */
@@ -93,8 +97,14 @@ class DrawingAidsUi(
             isChecked = ink.snapping
             minHeight = (44 * dp).toInt()
         }
+        val guides = CheckBox(activity).apply {
+            text = activity.getString(R.string.guides_toggle)
+            isChecked = ink.smartGuides
+            minHeight = (44 * dp).toInt()
+        }
         box.addView(group)
         box.addView(snap)
+        box.addView(guides)
         AlertDialog.Builder(activity)
             .setTitle(R.string.shapes_title)
             .setView(box)
@@ -103,9 +113,11 @@ class DrawingAidsUi(
                 val m = modes.getOrNull(group.checkedRadioButtonId - 1000)?.first ?: ink.tidyMode
                 ink.tidyMode = m
                 ink.snapping = snap.isChecked
+                ink.smartGuides = guides.isChecked
                 prefs.edit()
                     .putString(PREF_TIDY, when (m) { TidyMode.SUGGEST -> "suggest"; TidyMode.AUTO -> "auto"; else -> "free" })
                     .putBoolean(PREF_SNAP, snap.isChecked)
+                    .putBoolean(PREF_GUIDES, guides.isChecked)
                     .apply()
                 onDone()
             }
@@ -115,7 +127,8 @@ class DrawingAidsUi(
     /** Ruler, compass, protractor, or put the instrument away. */
     fun showInstruments() {
         val kinds = listOf(InstrumentKind.RULER to R.string.instrument_ruler, InstrumentKind.COMPASS to R.string.instrument_compass,
-            InstrumentKind.PROTRACTOR to R.string.instrument_protractor)
+            InstrumentKind.PROTRACTOR to R.string.instrument_protractor, InstrumentKind.SQUARE_ISOSCELES to R.string.instrument_square_45,
+            InstrumentKind.SQUARE_THIRTY_SIXTY to R.string.instrument_square_30_60)
         val labels = kinds.map { activity.getString(it.second) } +
             (if (ink.instruments.spec != null) listOf(activity.getString(R.string.instrument_none)) else emptyList())
         AlertDialog.Builder(activity)
@@ -141,5 +154,7 @@ class DrawingAidsUi(
     companion object {
         const val PREF_TIDY = "tidyMode"
         const val PREF_SNAP = "snapping"
+        const val PREF_GUIDES = "smartGuides"
+        const val PREF_INSTRUMENT = "instrument"
     }
 }

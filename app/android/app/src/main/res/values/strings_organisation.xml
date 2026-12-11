@@ -84,4 +84,7 @@
         <item quantity="one">%d object</item>
         <item quantity="other">%d objects</item>
     </plurals>
+    <string name="instrument_square_45">Set square 45°</string>
+    <string name="instrument_square_30_60">Set square 30°–60°</string>
+    <string name="guides_toggle">Show alignment guides when moving or resizing</string>
 </resources>

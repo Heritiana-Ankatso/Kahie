@@ -47,6 +47,13 @@ class InkView(context: Context) : View(context) {
             paths.clear()
             fitted = false
             refresh()
+            // The instrument stays where it was left; if it is off this page, bring it back.
+            val d = value
+            val sp = instruments.spec
+            if (d != null && sp != null && !d.isInfinite()) {
+                val dims = d.pageDims()
+                instruments.spec = uniffi.nb_ffi.keepInstrumentInView(sp, 0.0, 0.0, dims[0].toDouble(), dims[1].toDouble())
+            }
             if (hadSelection) onSelectionChanged(0)
         }
     var tool = Tool.PEN
@@ -71,6 +78,14 @@ class InkView(context: Context) : View(context) {
     /** Shape tidying (E2.8): free, suggest or auto; snapping to grid and shapes (E2.9). */
     var tidyMode = uniffi.nb_ffi.TidyMode.FREE
     var snapping = true
+    /** Alignment guides and snapping while a selection is moved or resized (E2.9). */
+    var smartGuides = true
+    /** Guide lines shown while a selection is dragged. */
+    private var guides: List<uniffi.nb_ffi.GuideLine> = emptyList()
+    private val guidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = 0xFFE0409A.toInt()
+    }
     val autoShapes get() = tidyMode != uniffi.nb_ffi.TidyMode.FREE
     /** A stroke was kept with a suggested shape (tidy mode "suggest"): its id. */
     var onShapeSuggested: (String) -> Unit = {}
@@ -568,6 +583,14 @@ class InkView(context: Context) : View(context) {
             }
             canvas.restore()
         }
+        if (guides.isNotEmpty()) {
+            guidePaint.strokeWidth = 1.2f * density / s
+            guidePaint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(6f * density / s, 4f * density / s), 0f)
+            for (g in guides) {
+                if (g.vertical) canvas.drawLine(g.at, g.from, g.at, g.to, guidePaint)
+                else canvas.drawLine(g.from, g.at, g.to, g.at, guidePaint)
+            }
+        }
         instruments.draw(canvas, s)
         guidedStart?.let { start ->
             val sp = instruments.spec
@@ -787,6 +810,12 @@ class InkView(context: Context) : View(context) {
                         1 -> {
                             val d0 = hypot(from[0] - cx, from[1] - cy).coerceAtLeast(1f)
                             tfScale = (hypot(x - cx, y - cy) / d0).coerceIn(0.05f, 20f)
+                            if (snapping && smartGuides) {
+                                // An edge of the resized selection snaps to the other objects.
+                                val r = d.snapScale(selection, tfScale.toDouble(), 8.0 * density / s)
+                                tfScale = r.scale.toFloat().coerceIn(0.05f, 20f)
+                                guides = r.guides
+                            }
                             selMatrix.setScale(tfScale, tfScale, cx, cy)
                         }
                         2 -> {
@@ -802,6 +831,13 @@ class InkView(context: Context) : View(context) {
                         else -> {
                             dragDx = x - from[0]
                             dragDy = y - from[1]
+                            if (snapping && smartGuides) {
+                                // Smart guides: edges and centres line up with the other objects.
+                                val r = d.snapMove(selection, dragDx.toDouble(), dragDy.toDouble(), 8.0 * density / s)
+                                dragDx = r.dx.toFloat()
+                                dragDy = r.dy.toFloat()
+                                guides = r.guides
+                            }
                             selMatrix.setTranslate(dragDx, dragDy)
                         }
                     }
@@ -867,6 +903,7 @@ class InkView(context: Context) : View(context) {
     }
 
     private fun endDrag() {
+        guides = emptyList()
         dragFrom = null
         dragDx = 0f
         dragDy = 0f

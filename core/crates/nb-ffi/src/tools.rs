@@ -9,7 +9,7 @@ use crate::{new_id, Current, PageDoc, State};
 use nb_ink::Point;
 use nb_model::{Content, Interp, Item, Op, Stroke, IDENTITY};
 use nb_recog::instruments::Instrument;
-use nb_recog::snap::{grid_step, key_points, Snapper};
+use nb_recog::snap::{grid_step, key_points, Circle, Snapper};
 use nb_recog::{recognize, Shape};
 
 /// How hand-drawn shapes are tidied when the pen is lifted.
@@ -28,6 +28,10 @@ pub enum InstrumentKind {
     Ruler,
     Compass,
     Protractor,
+    /// Set square with two equal legs (45°-45°-90°); `size` is the length of a leg.
+    SquareIsosceles,
+    /// Set square 30°-60°-90°; `size` is the length of the long leg (the other is `size / √3`).
+    SquareThirtySixty,
 }
 
 /// An instrument on the page. `x`, `y`: ruler zero / compass or protractor centre; `angle`
@@ -64,25 +68,47 @@ impl InstrumentSpec {
                 angle: self.angle,
                 r: size,
             },
+            InstrumentKind::SquareIsosceles | InstrumentKind::SquareThirtySixty => Instrument::SetSquare {
+                x: self.x,
+                y: self.y,
+                angle: self.angle,
+                size,
+                sixty: self.kind == InstrumentKind::SquareThirtySixty,
+            },
         }
     }
 }
 
-/// Key points of the tidied shapes on the page, for snapping.
-fn page_key_points(st: &State) -> Vec<Point> {
-    st.doc
-        .page()
-        .items
+/// Tidied shapes on shown layers, for snapping (E2.9, E2.11: hidden objects are not targets).
+fn shown_shapes(st: &State) -> impl Iterator<Item = &Shape> {
+    let page = st.doc.page();
+    page.items
         .iter()
+        .filter(|it| !page.is_hidden(&it.id))
         .filter_map(|it| match &it.content {
             Content::Stroke(Stroke {
                 interp: Some(Interp { shape, show: true }),
                 ..
-            }) => Some(key_points(shape)),
+            }) => Some(shape),
             _ => None,
         })
-        .flatten()
-        .collect()
+}
+
+/// Key points of the tidied shapes on the page, for snapping.
+fn page_key_points(st: &State) -> Vec<Point> {
+    shown_shapes(st).flat_map(key_points).collect()
+}
+
+/// The page's tidied circles and line segments, for tangent snapping.
+fn page_tangent_targets(st: &State) -> (Vec<Circle>, Vec<(Point, Point)>) {
+    let circles = shown_shapes(st).filter_map(Circle::of).collect();
+    let lines = shown_shapes(st)
+        .filter_map(|s| match s {
+            Shape::Line { a, b } => Some((*a, *b)),
+            _ => None,
+        })
+        .collect();
+    (circles, lines)
 }
 
 impl State {
@@ -91,6 +117,29 @@ impl State {
         let spec = self.instrument?;
         let inst = spec.instrument();
         inst.captures(p, spec.capture.max(1.0)).then(|| inst.guide(p))
+    }
+}
+
+/// Move an instrument so that it is on the page again: if it lies (almost) outside the
+/// visible area `x`, `y`, `w`, `h` (page units), put its centre in the middle of that area.
+/// Otherwise it is returned as it is. For showing the instrument where the user left it when
+/// they turn to a page of another size.
+#[uniffi::export]
+pub fn keep_instrument_in_view(spec: InstrumentSpec, x: f64, y: f64, w: f64, h: f64) -> InstrumentSpec {
+    let (x0, y0, x1, y1) = spec.instrument().bounds();
+    // At least a fifth of the instrument (or 60 units) must be in view to count as there.
+    let ox = (x1.min(x + w) - x0.max(x)).max(0.0);
+    let oy = (y1.min(y + h) - y0.max(y)).max(0.0);
+    let need_x = ((x1 - x0) / 5.0).min(60.0);
+    let need_y = ((y1 - y0) / 5.0).min(60.0);
+    if w <= 0.0 || h <= 0.0 || (ox >= need_x && oy >= need_y) {
+        return spec;
+    }
+    let (dx, dy) = (x + w / 2.0 - (x0 + x1) / 2.0, y + h / 2.0 - (y0 + y1) / 2.0);
+    InstrumentSpec {
+        x: spec.x + dx,
+        y: spec.y + dy,
+        ..spec
     }
 }
 
@@ -159,7 +208,10 @@ impl PageDoc {
         let shape = shape.map(|s| {
             if snap {
                 let grid = grid_step(st.doc.template());
-                Snapper::new(grid, page_key_points(&st), snap_radius.max(1.0)).shape(&s)
+                let (circles, lines) = page_tangent_targets(&st);
+                Snapper::new(grid, page_key_points(&st), snap_radius.max(1.0))
+                    .with_tangents(circles, lines)
+                    .shape(&s)
             } else {
                 s
             }
@@ -435,5 +487,159 @@ mod tests {
         drop(st);
         doc.set_instrument(None);
         assert_eq!(doc.instrument_reading(1.0, 1.0), 0.0);
+    }
+
+    fn circle(cx: f64, cy: f64, r: f64) -> Vec<(f64, f64)> {
+        (0..=72)
+            .map(|k| {
+                let a = k as f64 / 72.0 * std::f64::consts::TAU;
+                (cx + r * a.cos(), cy + r * a.sin())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_line_drawn_near_a_circle_becomes_its_tangent() {
+        let doc = PageDoc::new_in_memory();
+        doc.set_template("blank".into());
+        draw(&doc, &circle(300.0, 300.0, 80.0));
+        doc.end_stroke_tidy(1.0, TidyMode::Auto, true, 10.0);
+        let Some(Interp {
+            shape: Shape::Ellipse { cx, cy, rx, .. },
+            ..
+        }) = shape_of(&doc, &last_id(&doc))
+        else {
+            panic!("a circle")
+        };
+        assert!((cx - 300.0).abs() < 4.0 && (cy - 300.0).abs() < 4.0);
+        // A line that should touch the circle at its bottom, drawn 6 units too low.
+        draw(&doc, &line(200.0, cy + rx + 6.0, 420.0, cy + rx + 6.5));
+        doc.end_stroke_tidy(1.0, TidyMode::Auto, true, 10.0);
+        let Some(Interp {
+            shape: Shape::Line { a, b },
+            ..
+        }) = shape_of(&doc, &last_id(&doc))
+        else {
+            panic!("a line")
+        };
+        let d = |p: Point| ((p.y - cy) * (b.x - a.x) - (p.x - cx) * (b.y - a.y)).abs();
+        let dist = d(a) / (b.x - a.x).hypot(b.y - a.y);
+        assert!((dist - rx).abs() < 1e-6, "tangent: distance {dist} vs radius {rx}");
+        // With snapping off nothing moves.
+        draw(&doc, &line(200.0, cy + rx + 6.0, 420.0, cy + rx + 6.5));
+        doc.end_stroke_tidy(1.0, TidyMode::Auto, false, 10.0);
+        let Some(Interp {
+            shape: Shape::Line { a: a2, .. },
+            ..
+        }) = shape_of(&doc, &last_id(&doc))
+        else {
+            panic!("a line")
+        };
+        assert!((a2.y - (cy + rx + 6.0)).abs() < 2.0);
+    }
+
+    #[test]
+    fn a_set_square_draws_perpendiculars_and_the_30_60_hypotenuse() {
+        let doc = PageDoc::new_in_memory();
+        doc.set_template("blank".into());
+        let at = |kind, angle: f64| InstrumentSpec {
+            kind,
+            x: 200.0,
+            y: 200.0,
+            angle,
+            size: 300.0,
+            capture: 12.0,
+        };
+        let stroke_points = |doc: &PageDoc| {
+            let st = doc.state.lock().unwrap();
+            let Content::Stroke(s) = &st.doc.page().items.last().unwrap().content else {
+                unreachable!()
+            };
+            s.points.clone()
+        };
+        // Turned by 20°: the two legs are perpendicular whatever the turn.
+        let turn = 20f64.to_radians();
+        doc.set_instrument(Some(at(InstrumentKind::SquareIsosceles, turn)));
+        let (c, s) = (turn.cos(), turn.sin());
+        // Leg 1 starts 100 units along it; leg 2 starts 100 along the perpendicular.
+        draw(
+            &doc,
+            &[
+                (200.0 + 100.0 * c + 3.0, 200.0 + 100.0 * s - 3.0),
+                (200.0 + 250.0 * c, 200.0 + 250.0 * s + 9.0),
+            ],
+        );
+        assert!(doc.stroke_guided());
+        doc.end_stroke_tidy(1.0, TidyMode::Free, false, 8.0);
+        let leg1 = stroke_points(&doc);
+        draw(
+            &doc,
+            &[
+                (200.0 - 100.0 * s + 3.0, 200.0 + 100.0 * c + 2.0),
+                (200.0 - 250.0 * s + 7.0, 200.0 + 250.0 * c - 5.0),
+            ],
+        );
+        assert!(doc.stroke_guided());
+        doc.end_stroke_tidy(1.0, TidyMode::Free, false, 8.0);
+        let leg2 = stroke_points(&doc);
+        let dir = |p: &[Point]| {
+            let (a, b) = (p[0], p[p.len() - 1]);
+            let l = (b.x - a.x).hypot(b.y - a.y);
+            ((b.x - a.x) / l, (b.y - a.y) / l)
+        };
+        let (u, v) = (dir(&leg1), dir(&leg2));
+        assert!(
+            (u.0 * v.0 + u.1 * v.1).abs() < 1e-3,
+            "perpendicular: {}",
+            u.0 * v.0 + u.1 * v.1
+        );
+        assert!((u.1.atan2(u.0) - turn).abs() < 1e-3, "along the leg");
+        // A stroke away from the sides is not guided.
+        draw(&doc, &[(200.0 + 60.0, 200.0 + 60.0), (260.0, 300.0)]);
+        assert!(!doc.stroke_guided(), "inside the square");
+        doc.end_stroke_tidy(1.0, TidyMode::Free, false, 8.0);
+        // 30-60-90: the hypotenuse makes 30° with the long leg.
+        doc.set_instrument(Some(at(InstrumentKind::SquareThirtySixty, 0.0)));
+        let leg2 = 300.0 / 3f64.sqrt();
+        draw(
+            &doc,
+            &[
+                (200.0 + 150.0, 200.0 + leg2 * 0.5 + 2.0),
+                (200.0 + 20.0, 200.0 + leg2 * 0.93),
+            ],
+        );
+        assert!(doc.stroke_guided(), "starts on the hypotenuse");
+        doc.end_stroke_tidy(1.0, TidyMode::Free, false, 8.0);
+        let h = stroke_points(&doc);
+        let ang = (h[h.len() - 1].y - h[0].y)
+            .atan2(h[h.len() - 1].x - h[0].x)
+            .to_degrees();
+        // Stored ink is rounded to 1/16 unit, hence the 0.1° tolerance.
+        assert!(
+            (ang.abs() - 150.0).abs() < 0.1 || (ang.abs() - 30.0).abs() < 0.1,
+            "30° to the long leg: {ang}"
+        );
+    }
+
+    #[test]
+    fn the_instrument_comes_back_into_view_on_a_smaller_page() {
+        let spec = InstrumentSpec {
+            kind: InstrumentKind::Ruler,
+            x: 1500.0,
+            y: 1800.0,
+            angle: 0.0,
+            size: 500.0,
+            capture: 0.0,
+        };
+        // Still on the page: untouched.
+        assert_eq!(keep_instrument_in_view(spec, 0.0, 0.0, 2000.0, 2000.0), spec);
+        // The page is smaller than where the ruler was left: it moves to the middle.
+        let moved = keep_instrument_in_view(spec, 0.0, 0.0, 794.0, 1123.0);
+        let (x0, y0, x1, y1) = moved.instrument().bounds();
+        assert!(((x0 + x1) / 2.0 - 397.0).abs() < 1e-6 && ((y0 + y1) / 2.0 - 561.5).abs() < 1e-6);
+        assert_eq!(
+            (moved.size, moved.angle, moved.kind),
+            (spec.size, spec.angle, spec.kind)
+        );
     }
 }

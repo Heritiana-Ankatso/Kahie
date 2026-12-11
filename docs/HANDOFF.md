@@ -1,6 +1,6 @@
 # Hand-off
 
-**Date:** 2026-12-02 (Phase 2 exit suites, see §3c; UI audit, §3b; handwriting addendum, §3a; the rest dates from 2026-11-24) · Branches and PRs: check `git branch -r` and the open PRs, this line is not kept current
+**Date:** 2026-12-11 (layers and the rest of the drawing aids, see §3d; Phase 2 exit suites, §3c; UI audit, §3b; handwriting addendum, §3a; the rest dates from 2026-11-24) · Branches and PRs: check `git branch -r` and the open PRs, this line is not kept current
 
 This page is for whoever picks up Kahie next, whether a person or an agent session. It covers the current state, what changed in the last session, how to work on the code, and what remains. `docs/STATUS.md` keeps the detailed, item-by-item status. `docs/user-guide.md` describes every feature from the user's side.
 
@@ -10,12 +10,12 @@ This page is for whoever picks up Kahie next, whether a person or an agent sessi
 - **Phase 0** (spikes): done on desktop. Device measurements are still pending because no test devices are available.
 - **Phase 1** (notebook app): complete except handwriting recognition, which needs a corpus. P1-42 (desktop) was dropped; P1-47 (pilot) needs the owner.
 - **Phase 2** (maths layer):
-  - Done: E2.3–E2.7, E2.12, E2.13.
-  - Partly done: E2.8–E2.11.
-  - Not started: E2.1, E2.2, layers.
+  - Done: E2.3–E2.10, E2.12, E2.13, and the layer panel of E2.11 (§3d).
+  - Partly done: E2.11 (the layers are done; hatching, patterns, opacity and arrowheads are not).
+  - Not started: E2.1, E2.2.
   - Exit criteria: the curriculum suite passes **300/300** with Giac (no gaps left; run in CI job `cas`), and the 100 constructions with instruments are reproduced (§3c).
 - **CI:** all 16 checks green on PR #7 (`09721d6`), including the APK build and the emulator smoke test; `main` (`dca9ced`) has exactly that content.
-- **Everything is merged:** no open PRs, no unmerged work on any branch (§2). Start new work from `main`.
+- **Merged:** everything up to PR #27. **Not merged:** the work of §3d, on branch `claude/keen-ride-ob6cbu` (no PR open, by the owner's choice). Start from that branch, or from `main` if it has been merged.
 - **Not tested on a real device.** Every UI change has only been compiled and smoke-tested on an emulator.
 
 ## 2. Branches and merging
@@ -76,6 +76,31 @@ PR #7 (squash `dca9ced`) brought into `main`:
   - Kotlin side: `PageRenderer.exportArea`.
   - Rust side: `docexport.rs` uses the extent width for LaTeX figure widths.
 - **Auto-width text boxes:** a box counts as auto-width while its width equals the natural width of its text (within 1.5 px). This uses `RichText.naturalWidth`; there is no stored flag, so the document schema is unchanged.
+
+## 3d. Layers and the rest of the drawing aids (2026-12-11, branch `claude/keen-ride-ob6cbu`)
+
+**Layers (E2.11)**
+
+| Part | Where | Behaviour |
+|---|---|---|
+| Model | `nb_model::{Layer, BASE_LAYER}`, `Page.layers`, `Page.layer_of`, helpers `is_hidden`/`is_locked`/`is_editable`/`drawing_order` | A page always has the `base` layer; others are listed bottom to top. `layer_of` maps an item to its layer; an unknown id means `base`. |
+| CRDT | `nb_model::crdt` (root maps `layers`, `layer_of`; `CrdtPage::add_layer`, `rename_layer`, `set_layer_visible`, `set_layer_locked`, `move_layer`, `delete_layer`, `assign_layer`, `set_active_layer`) | Each layer is a nested map (`n`, `v`, `l`, `p`), so edits to different fields of one layer merge. Every change is one undo step. Deleting a layer moves its items to `base` and nothing is erased. The *active layer* (where new objects go) is per view and not stored; a hidden or locked active layer counts as `base`. New objects (`apply`, `apply_grouped`) get the active layer in the same undo step. |
+| FFI | `nb-ffi/src/layers.rs` (`layers`, `add_layer`, `rename_layer`, `set_layer_visible`, `set_layer_locked`, `move_layer`, `delete_layer`, `assign_layer`, `layer_of`, `set_active_layer`, `active_layer`) | `layout()` and the block lists return shown layers only, in layer order; `select_rect`, `select_lasso`, `*_at` hit tests and the eraser skip hidden and locked layers; `content_bounds`/`extent`, snapping targets and the Markdown/LaTeX export ignore hidden layers. `duplicate_items` keeps the layer of the originals. |
+| Format | `.kahie` document **0.3.0**: optional page fields `layers` and `layer_of`; schema, spec and example updated | Plain pages write nothing new, so a 0.2 reader reads them as before. |
+| Android | `LayersUi.kt` (More → Layers, *Move to layer…* in the selection menu), icons `ic_m_layers`, `ic_eye`, `ic_eye_off`, `ic_lock`, `ic_unlock` | Compiled only. |
+
+Limits: layer order applies to ink (`layout()`); text, maths, plots and attachments are drawn above the ink and images below it, as before. Search still finds text on hidden layers. The web app knows nothing of layers (it ignores the new fields). The active layer is not remembered when another page is opened. Pasting puts objects on the active layer.
+
+**Drawing aids (E2.9–E2.10 finished)**
+
+| Part | Where | Behaviour |
+|---|---|---|
+| Smart guides and snapping while moving or resizing | `nb_recog::align` (`snap_move`, `snap_scale`, `Targets`, `Guide`), `nb-ffi/src/guides.rs` (`PageDoc.snap_move`, `snap_scale`), `InkView.handleSelect` | The selection's left/centre/right and top/middle/bottom edges and the key points of its tidied shapes snap to the same anchors of the other (shown) objects within 8 dp, else to the paper grid; one dashed guide line per shared position, from the first to the last object involved. Resizing uses the scale about the centre that puts an edge on an anchor, so proportions stay. Rotation still snaps to 15°. Preference `smartGuides` (default on, needs `snapping`), in *More → Shapes and snapping*. |
+| Tangent snapping | `nb_recog::snap` (`Circle`, `tangent_from_point`, `tangent_by_shift`, `Snapper::with_tangents`), used by `end_stroke_tidy` | A tidied line within the capture radius of a circle is moved to touch it (the contact must be on the segment, 15 % beyond allowed); a line with an end snapped to a point or grid node, within 6° of a tangent from it, is turned about that end onto the tangent; a tidied circle within the radius of a line is resized to touch it. Only when a shape is tidied, not when objects are moved. |
+| Set squares | `nb_recog::instruments::Instrument::SetSquare`, `InstrumentKind::{SquareIsosceles, SquareThirtySixty}`, `Instruments.kt` | The right angle is at (x, y); leg 1 follows the angle, leg 2 is perpendicular (clockwise on screen). The 45° square has equal legs; the 30°–60° one has legs `size` and `size / √3`. A stroke starting within the capture distance of any of the three sides is guided along that side (clamped to it, like a ruler). Reading: cm along the side. |
+| Instrument across pages | `keep_instrument_in_view` (FFI), `InstrumentOverlay.encode/decode` + preference `instrument`, `InkView.doc` setter | The instrument is saved in the preferences, shown at the same place on each page and after a restart, and recentred if it would lie off a smaller page. Still not part of the document, not synced. |
+
+Tests added: `nb_model` (layers store, sync, undo, active layer, JSON and snapshot round trips, concurrent edits), `nb-ffi` `layers::tests` and `guides::tests`, `nb_recog` `align`, `snap` (tangents) and `instruments` (set squares, bounds), `nb-ffi` `tools::tests` (tangent through `end_stroke_tidy`, set-square perpendicular and 30°–60° side, instrument kept in view). The 100-construction suite is unchanged and still 100/100; none of its families uses a set square yet.
 
 ## 3a. Handwriting recognition (2026-12-01, PR #16)
 
@@ -144,21 +169,16 @@ Conventions:
 
 - **Optional clean-up:** delete the five stale branches listed in §2.
 
-- **Real-device testing.** Check in particular: instruments (dragging, turning, guided strokes), the tidy chip, auto-width text, PDF text selection, and exports of the infinite canvas.
-- **Native-speaker review of the Malagasy UI** (`values-mg/`). All of it is a draft, including the 13 strings added on 2026-11-24 under "Drawing aids".
+- **Real-device testing.** Check in particular: instruments (dragging, turning, guided strokes, **set squares**, the instrument after a page change and a restart), the tidy chip, **alignment guides and snapping while moving and resizing**, **the layers dialog** (hide, lock, order, new writing on the chosen layer, *Move to layer…*), auto-width text, PDF text selection, and exports of the infinite canvas.
+- **Native-speaker review of the Malagasy UI** (`values-mg/`). All of it is a draft, including the 13 strings added on 2026-11-24 under "Drawing aids" and the 19 added on 2026-12-11 for layers and set squares (my own draft: *Sosona* for layer and *Fandrafetana* for set square are guesses).
 - Devices for the Phase 0 measurements (P0-02/03/04/08, P0-15); the handwriting corpus (P0-06/16, D2); the trademark check (D10); the pilot (P1-47).
 - **Scheduled tasks:** a cloud session created by the agent cannot push to this repository, so the 15:00 task of 2026-11-23 failed. To run unattended work, create the scheduled task from claude.ai with this repository selected, so it can push.
 
 ### Next engineering steps, in order
 
 1. (Done 2026-12-02: symbolic tasks run with Giac in CI; 100-construction suite, §3c; the four curriculum gaps closed, 300/300.) Possible follow-ups: show sequences in the UI (`nb_math::seq`), and real space geometry (lines, planes, a 3D view) beyond midpoint and distance.
-3. **Finish E2.9–E2.10:**
-   - smart guides (alignment lines while moving)
-   - snapping while moving or resizing objects
-   - tangent snapping
-   - set squares
-   - showing the instrument's position persistently across pages (today it is per view)
-4. **E2.11 layers, E2.1 maths editor, E2.2 typesetting** (Typst + MiTeX spike done in P0-09).
+3. (Done 2026-12-11, §3d: smart guides, snapping while moving or resizing, tangent snapping, set squares, instrument kept across pages.) Possible follow-ups: guides while moving text boxes with the text tool; a set-square family in the construction suite; instrument templates.
+4. **E2.11 rest** (hatching, patterns, opacity, arrowheads; layers are done, §3d), **E2.1 maths editor, E2.2 typesetting** (Typst + MiTeX spike done in P0-09).
 5. **P0-05:** Android tile cache from `nb-render` display lists. Justify it with device frame rates first.
 6. **Handwriting recognition**: improve the maths pipeline (context rules from Mikajy `ctxfix`, cursive cuts `segmentStroke`, a stroke-sequence model trained on free data); text FR/EN/MG once the corpus exists (`docs/spikes/p1-29-text-hwr-free.md`).
 
@@ -166,5 +186,6 @@ Conventions:
 
 - Images and PDF backgrounds live in the page CRDT. This is fine for worksheets, but large PDFs will need a separate asset store.
 - Horizontal page mode shows one page at a time.
-- The instrument is not saved and is not synced; this is intentional.
-- Snapping applies to tidied shapes only, not to raw ink or to blocks.
+- The instrument is saved in the app preferences (one per device), not in the document, and is not synced; this is intentional.
+- Snapping when a shape is tidied (grid, points, angles, tangents) applies to tidied shapes only. Smart guides apply to any selection.
+- Layers: see the limits in §3d.

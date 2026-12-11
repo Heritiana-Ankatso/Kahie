@@ -19,6 +19,7 @@ uniffi::setup_scaffolding!();
 mod cas;
 mod docexport;
 mod editing;
+mod guides;
 mod hwr;
 mod kahie_file;
 mod layers;

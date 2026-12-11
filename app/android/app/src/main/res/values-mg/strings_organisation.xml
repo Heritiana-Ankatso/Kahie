@@ -84,4 +84,7 @@
         <item quantity="one">Zavatra %d</item>
         <item quantity="other">Zavatra %d</item>
     </plurals>
+    <string name="instrument_square_45">Fandrafetana 45°</string>
+    <string name="instrument_square_30_60">Fandrafetana 30°–60°</string>
+    <string name="guides_toggle">Asehoy ny tsipika fampitovy rehefa mamindra na manova habe</string>
 </resources>
