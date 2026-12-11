@@ -170,7 +170,7 @@ Conventions:
 - **Optional clean-up:** delete the five stale branches listed in §2.
 
 - **Real-device testing.** Check in particular: instruments (dragging, turning, guided strokes, **set squares**, the instrument after a page change and a restart), the tidy chip, **alignment guides and snapping while moving and resizing**, **the layers dialog** (hide, lock, order, new writing on the chosen layer, *Move to layer…*), auto-width text, PDF text selection, and exports of the infinite canvas.
-- **Native-speaker review of the Malagasy UI** (`values-mg/`). All of it is a draft, including the 13 strings added on 2026-11-24 under "Drawing aids" and the 19 added on 2026-12-11 for layers and set squares (my own draft: *Sosona* for layer and *Fandrafetana* for set square are guesses).
+- **Native-speaker review of the Malagasy UI** (`values-mg/`). All of it is a draft, including the 13 strings added on 2026-11-24 under "Drawing aids" and the 21 added on 2026-12-11 for layers and set squares (my own draft: *Sosona* for layer and *Fandrafetana* for set square are guesses).
 - Devices for the Phase 0 measurements (P0-02/03/04/08, P0-15); the handwriting corpus (P0-06/16, D2); the trademark check (D10); the pilot (P1-47).
 - **Scheduled tasks:** a cloud session created by the agent cannot push to this repository, so the 15:00 task of 2026-11-23 failed. To run unattended work, create the scheduled task from claude.ai with this repository selected, so it can push.
 
