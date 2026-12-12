@@ -39,5 +39,5 @@ jobs:
             notes="docs/releases/${GITHUB_REF_NAME}.md"
             if [ -f "$notes" ]; then src=(--notes-file "$notes"); else src=(--generate-notes); fi
             gh release create "$GITHUB_REF_NAME" "$zip" \
-              --title "Kahie Web ${GITHUB_REF_NAME#web-v}" "${src[@]}" --verify-tag
+              --title "Kahie Web ${GITHUB_REF_NAME#web-v}" "${src[@]}" --verify-tag --latest=false
           fi

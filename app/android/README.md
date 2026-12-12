@@ -48,10 +48,10 @@ Locally, set `KAHIE_KEYSTORE` (path to the keystore), `KAHIE_KEYSTORE_PASSWORD` 
 
 ## Publishing a release
 
-Run **Actions > android-release > Run workflow** (`.github/workflows/android-release.yml`). It takes the signed APK of the latest successful `android` run on `main` (or the run id you give), checks it against the certificate in `signing.sha256`, and creates the pre-release `android-v<versionName>` with the APK, `update.json` and `SHA256SUMS.txt`.
+Run **Actions > android-release > Run workflow** (`.github/workflows/android-release.yml`). It takes the signed APK of the latest successful `android` run on `main` (or the run id you give), checks it against the certificate in `signing.sha256`, and creates the release `android-v<versionName>` (a normal release, marked as the repository's "Latest"; web releases are created with `--latest=false` so they never take that spot) with the APK, `update.json` and `SHA256SUMS.txt`.
 
 Before running it, raise `versionName` in `app/build.gradle.kts` and write `docs/releases/android-v<versionName>.md` (the release notes), both on `main`.
 
-The app's new-version check (*Settings → Updates*, `Updates.kt`) finds a release only if its tag starts with `android-v` (pre-releases count, drafts do not), it has an asset named exactly `update.json`, and it is among the 100 newest releases.
+The app's new-version check (*Settings → Updates*, `Updates.kt`) finds a release only if its tag starts with `android-v` (pre-releases and full releases count, drafts do not), it has an asset named exactly `update.json`, and it is among the 100 newest releases.
 
 The versionCode is the `android` workflow's run number. Renaming or replacing that workflow file restarts the numbering, and installed apps would then see no update (and Android would refuse to install it). `versionName` is set in `app/build.gradle.kts`; the app shows it in the title of its update message, so raise it when releases should read differently.
