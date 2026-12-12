@@ -29,7 +29,7 @@ android {
         targetSdk = 35
         // CI passes its run number so each build installs as an update over the previous one.
         versionCode = System.getenv("KAHIE_VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = "0.1.0-alpha.4"
+        versionName = "0.1.0-alpha.5"
     }
 
     // Release key from the environment (CI secrets; see app/android/README.md). Without it,
