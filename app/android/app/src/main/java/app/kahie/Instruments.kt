@@ -10,23 +10,29 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Virtual instruments (E2.10) lying on the page: ruler, compass and protractor. The geometry
+ * Virtual instruments (E2.10) lying on the page: ruler, compass, protractor and two set squares. The geometry
  * that guides the pen and the readings are in the core (`nb_recog::instruments`); this class
  * draws the instrument and lets a finger move, turn or open it. Everything is in page units.
  *
  * - Ruler: drag its body to move it; drag the round handle at its far end to turn it.
  * - Compass: drag the centre pin to move it; drag the pencil handle to open and turn it.
  * - Protractor: drag its body to move it; drag the handle at the right of its base to turn it.
+ * - Set square (45° or 30°-60°): drag its body to move it; drag the handle beyond the end of
+ *   its long leg to turn it about the right angle.
  *
- * A stroke that starts on the ruler's edge, on the compass circle or at the protractor's
- * centre follows the instrument.
+ * A stroke that starts on the ruler's edge, on one of the three sides of a set square, on the
+ * compass circle or at the protractor's centre follows the instrument.
  */
 class InstrumentOverlay(private val density: Float) {
     var spec: InstrumentSpec? = null
+
+    /** Called when the instrument was chosen, put away or moved, so its place can be saved. */
+    var onChanged: (InstrumentSpec?) -> Unit = {}
 
     /** Ruler body width, protractor default radius (page units). */
     private val rulerWidth = 64f
@@ -48,6 +54,11 @@ class InstrumentOverlay(private val density: Float) {
 
     /** Put an instrument of this kind in the middle of the visible area (`null` removes it). */
     fun choose(kind: InstrumentKind?, cx: Float, cy: Float, viewWidth: Float) {
+        place(kind, cx, cy, viewWidth)
+        onChanged(spec)
+    }
+
+    private fun place(kind: InstrumentKind?, cx: Float, cy: Float, viewWidth: Float) {
         spec = when (kind) {
             null -> null
             InstrumentKind.RULER -> {
@@ -56,8 +67,20 @@ class InstrumentOverlay(private val density: Float) {
             }
             InstrumentKind.COMPASS -> InstrumentSpec(kind, cx.toDouble(), cy.toDouble(), 0.0, 3.0 * UNITS_PER_CM, 0.0)
             InstrumentKind.PROTRACTOR -> InstrumentSpec(kind, cx.toDouble(), (cy + 80f).toDouble(), 0.0, 180.0, 0.0)
+            InstrumentKind.SQUARE_ISOSCELES -> {
+                val len = (viewWidth * 0.4f).coerceIn(200f, 700f)
+                InstrumentSpec(kind, (cx - len / 2).toDouble(), (cy - len / 2).toDouble(), 0.0, len.toDouble(), 0.0)
+            }
+            InstrumentKind.SQUARE_THIRTY_SIXTY -> {
+                val len = (viewWidth * 0.55f).coerceIn(240f, 900f)
+                InstrumentSpec(kind, (cx - len / 2).toDouble(), (cy - len / 4).toDouble(), 0.0, len.toDouble(), 0.0)
+            }
         }
     }
+
+    /** Length of the second leg of a set square (the first is `size`). */
+    private fun leg2(sp: InstrumentSpec): Double =
+        if (sp.kind == InstrumentKind.SQUARE_THIRTY_SIXTY) sp.size / kotlin.math.sqrt(3.0) else sp.size
 
     /** The spec handed to the core for a stroke, with a capture distance of ~16 dp. */
     fun forStroke(scale: Float): InstrumentSpec? = spec?.copy(capture = (16f * density / scale).toDouble())
@@ -73,6 +96,9 @@ class InstrumentOverlay(private val density: Float) {
             }
             InstrumentKind.COMPASS -> (sp.x + sp.size * cos(a)).toFloat() to (sp.y + sp.size * sin(a)).toFloat()
             InstrumentKind.PROTRACTOR -> (sp.x + (sp.size + 24) * cos(a)).toFloat() to (sp.y + (sp.size + 24) * sin(a)).toFloat()
+            // Just beyond the end of the first leg.
+            InstrumentKind.SQUARE_ISOSCELES, InstrumentKind.SQUARE_THIRTY_SIXTY ->
+                (sp.x + (sp.size + 24) * cos(a)).toFloat() to (sp.y + (sp.size + 24) * sin(a)).toFloat()
         }
     }
 
@@ -86,6 +112,10 @@ class InstrumentOverlay(private val density: Float) {
             InstrumentKind.RULER -> u in -tol.toDouble()..(sp.size + tol) && v in 0.0..(rulerWidth + tol).toDouble()
             InstrumentKind.COMPASS -> hypot(dx, dy) <= max(tol * 1.5f, 20f)
             InstrumentKind.PROTRACTOR -> hypot(dx, dy) <= sp.size + tol && v <= tol
+            InstrumentKind.SQUARE_ISOSCELES, InstrumentKind.SQUARE_THIRTY_SIXTY -> {
+                val lb = leg2(sp)
+                u >= -tol && v >= -tol && u / sp.size + v / lb <= 1.0 + tol / min(sp.size, lb)
+            }
         }
     }
 
@@ -117,7 +147,8 @@ class InstrumentOverlay(private val density: Float) {
                     val ang = atan2((y - sp.y), (x - sp.x).toDouble())
                     when (sp.kind) {
                         // Turning snaps to whole degrees.
-                        InstrumentKind.RULER, InstrumentKind.PROTRACTOR -> sp.copy(angle = roundDeg(grabSpecAngle + ang - grabAngle))
+                        InstrumentKind.RULER, InstrumentKind.PROTRACTOR, InstrumentKind.SQUARE_ISOSCELES, InstrumentKind.SQUARE_THIRTY_SIXTY ->
+                            sp.copy(angle = roundDeg(grabSpecAngle + ang - grabAngle))
                         InstrumentKind.COMPASS -> sp.copy(angle = ang, size = hypot(x - sp.x, y - sp.y).coerceAtLeast(8.0))
                     }
                 }
@@ -127,6 +158,7 @@ class InstrumentOverlay(private val density: Float) {
             android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
                 val was = drag != 0
                 drag = 0
+                if (was) onChanged(spec)
                 return was
             }
         }
@@ -186,6 +218,24 @@ class InstrumentOverlay(private val density: Float) {
                 }
                 canvas.drawCircle(0f, 0f, 3f * density * px, handle)
             }
+            InstrumentKind.SQUARE_ISOSCELES, InstrumentKind.SQUARE_THIRTY_SIXTY -> {
+                val a = sp.size.toFloat()
+                val b = leg2(sp).toFloat()
+                val tri = android.graphics.Path().apply { moveTo(0f, 0f); lineTo(a, 0f); lineTo(0f, b); close() }
+                canvas.drawPath(tri, body)
+                canvas.drawPath(tri, edge)
+                // Centimetre marks along both legs, numbered along the first.
+                var i = 0
+                while (i * cm / 2 <= max(a, b)) {
+                    val major = i % 2 == 0
+                    val len = if (major) 14f else 8f
+                    if (i * cm / 2 <= a) canvas.drawLine(i * cm / 2, 0f, i * cm / 2, len, tick)
+                    if (i * cm / 2 <= b) canvas.drawLine(0f, i * cm / 2, len, i * cm / 2, tick)
+                    if (major && i > 0 && cm * scale > 18 * density && i * cm / 2 <= a) canvas.drawText("${i / 2}", i * cm / 2, 28f, text)
+                    i++
+                }
+                canvas.drawCircle(0f, 0f, 3f * density * px, handle)
+            }
         }
         canvas.restore()
         val (hx, hy) = handlePoint(sp)
@@ -210,6 +260,19 @@ class InstrumentOverlay(private val density: Float) {
         InstrumentKind.RULER -> "%.1f cm".format(kotlin.math.abs(reading - startReading))
         InstrumentKind.COMPASS -> "r = %.1f cm".format(sp.size / UNITS_PER_CM)
         InstrumentKind.PROTRACTOR -> "${reading.roundToInt()}°"
+        InstrumentKind.SQUARE_ISOSCELES, InstrumentKind.SQUARE_THIRTY_SIXTY -> "%.1f cm".format(kotlin.math.abs(reading - startReading))
+    }
+
+    /** The place of the instrument as text, for saving: kind, x, y, angle, size (null when none). */
+    fun encode(sp: InstrumentSpec?): String? = sp?.let { "${it.kind.name},${it.x},${it.y},${it.angle},${it.size}" }
+
+    /** Inverse of [encode]; null for anything that is not a saved instrument. */
+    fun decode(text: String?): InstrumentSpec? {
+        val f = text?.split(",") ?: return null
+        if (f.size != 5) return null
+        val kind = InstrumentKind.values().firstOrNull { it.name == f[0] } ?: return null
+        val n = f.drop(1).map { it.toDoubleOrNull() ?: return null }
+        return InstrumentSpec(kind, n[0], n[1], n[2], n[3], 0.0)
     }
 
     companion object {

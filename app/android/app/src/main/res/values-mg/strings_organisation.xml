@@ -62,4 +62,29 @@
     <string name="tidy_this">Ahitsy</string>
     <string name="show_original_ink">Asehoy ny soratra tany am-boalohany</string>
     <string name="show_tidy_shape">Asehoy ny endrika mahitsy</string>
+    <!-- Layers (E2.11) -->
+    <string name="layers">Sosona</string>
+    <string name="layer_base_name">Sosona lehibe</string>
+    <string name="layer_new_name">Sosona %1$d</string>
+    <string name="layer_add">Hanampy sosona</string>
+    <string name="layer_name">Anaran’ny sosona</string>
+    <string name="layer_rename">Hanova anarana</string>
+    <string name="layer_move_up">Ampitsaharo any ambony</string>
+    <string name="layer_move_down">Ampitsaharo any ambany</string>
+    <string name="layer_delete">Hamafa ny sosona</string>
+    <string name="layer_delete_confirm">Ny zavatra rehetra ao amin’ny “%1$s” dia mankany amin’ny sosona lehibe. Tsy misy fafana.</string>
+    <string name="layer_draw_on">Hanoratra amin’ny %1$s</string>
+    <string name="layer_toggle_visible">Hampiseho na hanafina ny %1$s</string>
+    <string name="layer_toggle_locked">Hakana na hanala ny hidin’ny %1$s</string>
+    <string name="layer_options">Safidy ho an’ny %1$s</string>
+    <string name="layer_hint">Ny sosona any ambony indrindra no hita eo ambonin’ny hafa. Ny soratra vaovao dia mankany amin’ny sosona voafidy. Ny sosona mihafina dia tsy aseho, tsy azo fidina ary tsy alefa; ny sosona voahidy dia tsy azo ovaina.</string>
+    <string name="layer_move_selection">Afindrao any amin’ny sosona…</string>
+    <string name="layer_moved">Nafindra tany amin’ny “%1$s”</string>
+    <plurals name="layer_objects">
+        <item quantity="one">Zavatra %d</item>
+        <item quantity="other">Zavatra %d</item>
+    </plurals>
+    <string name="instrument_square_45">Fandrafetana 45°</string>
+    <string name="instrument_square_30_60">Fandrafetana 30°–60°</string>
+    <string name="guides_toggle">Asehoy ny tsipika fampitovy rehefa mamindra na manova habe</string>
 </resources>

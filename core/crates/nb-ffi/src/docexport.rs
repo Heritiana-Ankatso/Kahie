@@ -359,7 +359,7 @@ impl NotebookDoc {
                         let st = doc.state.lock().unwrap();
                         let page = st.doc.page();
                         let mut assets = vec![];
-                        for it in &page.items {
+                        for it in page.drawing_order() {
                             if let Content::Image { asset, .. } = &it.content {
                                 if let Some(b) = st.doc.asset(asset) {
                                     assets.push((asset.clone(), b));
@@ -373,7 +373,7 @@ impl NotebookDoc {
                             nb_model::page_dims(st.doc.size()).0
                         };
                         (
-                            page.items.clone(),
+                            page.drawing_order().into_iter().cloned().collect(),
                             assets,
                             w,
                             st.doc.background().is_some() || st.doc.pdf_source().is_some(),

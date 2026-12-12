@@ -26,7 +26,7 @@ Readers must ignore unknown entries. Writers must not put anything outside these
 ```json
 {
   "format": "kahie",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "created_by": "Kahie Android 0.1.0",
   "created_at": "2026-11-20T12:00:00Z",
   "notebook": { "id": "nb-1", "title": "Géométrie" },
@@ -55,8 +55,10 @@ The current state of every page, validated by [`document.schema.json`](document.
 - `points` of a stroke are the **raw ink** with any move, scale or rotation of the stroke applied (the CRDT keeps the untouched ink and the transform separately); an `interp` with `show: true` is drawn instead of the ink but never replaces it (ADR-0003). A point may carry `t`, the pen tilt in radians (0.2).
 - A stroke's `tool` is `pen`, `highlighter`, `pencil` or `brush` (the last two since 0.2); readers that do not know a tool draw it as a pen.
 - A text block may carry `spans` (0.2): rich text formatting (bold, italic, underline, colour, heading level, list) over character ranges counted in Unicode scalar values. Readers that ignore `spans` still get the full plain text.
-- Item order in `items` is the drawing order, bottom to top. A page may carry `groups` (0.2), item id → group id.
+- Item order in `items` is the drawing order, bottom to top. A page may carry `groups` (0.2), item id → group id, and layers (0.3): `layers`, bottom to top, each with `id`, `name`, `visible` (default true) and `locked` (default false), and `layer_of`, item id → layer id. Items not listed in `layer_of` are on the layer `base`, which always exists. Layers stack in their order (an item of a higher layer is drawn above every item of a lower one; within a layer, `items` order); a hidden layer is not drawn, selected or exported, a locked one is drawn but cannot be edited. Hiding, locking or deleting a layer never deletes items: deleting moves them to `base`.
 - Images reference `assets/<sha256>`. Attachments (0.2: any other file, opened with another app) reference `assets/<sha256>` and keep their file `name` and `mime` type.
+
+Changes in 0.3.0: layers (`layers`, `layer_of`). A 0.2 reader ignores them and draws every item in `items` order.
 
 Changes in 0.2.0: everything marked (0.2) above. All are optional fields or new values, so a 0.2 reader reads 0.1 files unchanged; a 0.1 reader opens 0.2 files but draws pencil and brush ink as pen and shows rich text as plain text.
 
@@ -72,6 +74,8 @@ Each `pages/<page-id>.crdt` is a Loro 1.x snapshot (`ExportMode::Snapshot`) whos
 | `order` | movable list | object ids, bottom to top |
 | `objects` | map | object id → map of fields; `deleted: true` marks the trash |
 | `groups` | map | object id → group id (`""`: none) |
+| `layers` | map | layer id → map `n` (name), `v` (visible), `l` (locked), `p` (position, bottom = smallest); `base` need not be present (0.3) |
+| `layer_of` | map | object id → layer id (`""`: base layer) (0.3) |
 | `assets` | map | SHA-256 → bytes (images, attachments, backgrounds) |
 
 Stroke ink is a binary value in the packed ink encoding (`nb_model::inkcodec`). Version 1: version byte `1`, varint point count, then three columns (x, y, pressure) of zig-zag delta varints, with x/y in 1/16 page unit and pressure in 1/1024. Version 2 (byte `2`) adds a fourth column, tilt in 1/1024 rad; it is written only when the stroke has tilt. The ink of a stroke is never rewritten: moves, scaling and rotation are stored next to it (`xf` = linear part `[a, b, c, d]`, `dx`/`dy` = translation), and the partial eraser deletes the stroke (it stays in the trash) and adds new strokes for the parts that remain.

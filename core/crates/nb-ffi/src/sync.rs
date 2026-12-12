@@ -14,8 +14,17 @@
 //! relay document id as associated data (an update cannot be replayed into another page).
 //! The relay only sees credentials derived from the keys. Incoming payloads that are not
 //! sealed, or fail authentication, are ignored in that mode.
+//!
+//! ## Large updates
+//!
+//! The relay accepts messages of at most 16 MiB. An update bigger than [`parts::PART_SIZE`]
+//! (8 MiB) — in practice a PDF of more than about 15 MB, which lives in the notebook's asset
+//! page — is split into parts (see the `parts` module), uploaded one at a time, and put back
+//! together by the receiver. The saved relay cursor stays before an unfinished update, so after
+//! a dropped connection its parts are sent again and nothing is lost.
 
 use crate::notebook::NotebookDoc;
+use crate::parts::{self, Assembler, Incoming};
 use crate::PageDoc;
 use loro::VersionVector;
 use std::net::TcpStream;
@@ -343,6 +352,11 @@ fn run_connection(
     listener.on_status(SyncStatus::Online);
     // At most one upload in flight; the cursor advances only when the relay acknowledges it.
     let mut in_flight: Option<VersionVector> = None;
+    // Parts of the upload in flight still to send, and updates being put back together.
+    let mut outbox: std::collections::VecDeque<Vec<u8>> = Default::default();
+    let mut assembler = Assembler::default();
+    let mut high_seq = cursor.seq;
+    let mut compact_tried = false;
     let mut imported = 0u32;
     let mut last_activity = std::time::Instant::now();
     loop {
@@ -360,16 +374,28 @@ fn run_connection(
                 }
             }
         }
-        let compact_now = can_write && in_flight.is_none() && pending >= COMPACT_EVERY && contig > 0;
+        // Not while an update is half received: its parts must not be replaced by a snapshot.
+        let compact_now = can_write
+            && in_flight.is_none()
+            && !compact_tried
+            && !assembler.pending()
+            && pending >= COMPACT_EVERY
+            && contig > 0;
         if let (Some(sealer), true) = (&sealer, compact_now) {
             let mut probe = cursor.vv.clone();
             if page.outgoing(&mut probe).is_none() {
-                let sealed = sealer.seal(&page.snapshot())?;
-                let mut frame = nb_store::access::COMPACT_MAGIC.to_vec();
-                frame.extend_from_slice(&(contig as u64).to_be_bytes());
-                frame.extend_from_slice(&sealed);
-                ws.send(Message::Binary(frame.into())).map_err(|e| e.to_string())?;
-                pending = 0;
+                compact_tried = true; // once per connection, whatever the outcome
+                let snapshot = page.snapshot();
+                // A snapshot that does not fit in one message (a notebook with big PDFs) is not
+                // uploaded: the log stays as it is.
+                if snapshot.len() + 64 <= parts::PART_SIZE {
+                    let sealed = sealer.seal(&snapshot)?;
+                    let mut frame = nb_store::access::COMPACT_MAGIC.to_vec();
+                    frame.extend_from_slice(&(contig as u64).to_be_bytes());
+                    frame.extend_from_slice(&sealed);
+                    ws.send(Message::Binary(frame.into())).map_err(|e| e.to_string())?;
+                    pending = 0;
+                }
             }
         }
         if can_write && in_flight.is_none() {
@@ -379,7 +405,11 @@ fn run_connection(
                 if let Some(s) = &sealer {
                     bytes = s.seal(&bytes)?;
                 }
-                ws.send(Message::Binary(bytes.into())).map_err(|e| e.to_string())?;
+                // Usually one message; parts for an update bigger than the relay accepts.
+                let mut messages = parts::split(bytes, parts::PART_SIZE).into_iter();
+                let first = messages.next().expect("at least one message");
+                outbox.extend(messages);
+                ws.send(Message::Binary(first.into())).map_err(|e| e.to_string())?;
                 in_flight = Some(candidate);
                 last_activity = std::time::Instant::now();
             }
@@ -390,23 +420,39 @@ fn run_connection(
                 let seq = u64::from_be_bytes(b[..8].try_into().expect("8 bytes")) as i64;
                 let payload = &b[8..];
                 if payload.is_empty() {
-                    // Acknowledgement of our upload. The seq is not used as a cursor: remote
-                    // updates with a lower seq may still be on their way.
-                    if let Some(v) = in_flight.take() {
-                        cursor.vv = v;
-                        save_cursor(page, &cursor);
+                    // Acknowledgement of our upload (of one part, for a split update). The seq
+                    // is not used as a cursor: remote updates with a lower seq may still be on
+                    // their way.
+                    if in_flight.is_some() {
                         own_acked.insert(seq);
                         absorb(&mut contig, &mut own_acked);
                         pending += 1;
+                        if let Some(next) = outbox.pop_front() {
+                            ws.send(Message::Binary(next.into())).map_err(|e| e.to_string())?;
+                        } else if let Some(v) = in_flight.take() {
+                            cursor.vv = v;
+                            save_cursor(page, &cursor);
+                        }
                     }
                     continue;
                 }
-                let opened = match &sealer {
-                    None => Some(payload.to_vec()),
-                    // Not sealed with this notebook's key (or tampered with): ignore it.
-                    Some(s) => s.open(payload),
+                let whole = match assembler.feed(payload) {
+                    Incoming::Whole => Some(payload.to_vec()),
+                    Incoming::Done(all) => Some(all),
+                    Incoming::Partial | Incoming::Bad => None,
                 };
-                cursor.seq = cursor.seq.max(seq);
+                let opened = match (&sealer, whole) {
+                    (_, None) => None,
+                    (None, whole) => whole,
+                    // Not sealed with this notebook's key (or tampered with): ignore it.
+                    (Some(s), Some(w)) => s.open(&w),
+                };
+                // The saved cursor stays before an update that is only partly received, so a
+                // reconnection sends its parts again.
+                high_seq = high_seq.max(seq);
+                if !assembler.pending() {
+                    cursor.seq = cursor.seq.max(high_seq);
+                }
                 // Consecutive, or the relay's snapshot (it covers every update ≤ its seq).
                 if seq == contig + 1 || (seq > contig && Some(seq) == snapshot_seq) {
                     contig = seq;
@@ -909,6 +955,76 @@ mod tests {
         assert_eq!(once(&fresh, &doc, &viewer.key), frames as u32);
         assert_eq!(fresh.layout(), teacher.layout(), "injected plaintext ignored");
         std::fs::remove_dir_all(base).ok();
+    }
+
+    /// A 20 MB asset (a big PDF) is larger than one relay message (16 MiB): it goes up in parts and
+    /// arrives whole on another device, with and without end-to-end encryption, and through a
+    /// device that joins later.
+    #[test]
+    fn a_pdf_over_the_message_limit_syncs_in_parts() {
+        let base = std::env::temp_dir().join(format!("kahie-sync-big-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let listener = rt.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let relay_dir = base.join("relay");
+        let cfg = nb_relay::Config {
+            data_dir: relay_dir.clone(),
+            token: None,
+        };
+        rt.spawn(async move { axum::serve(listener, nb_relay::router(cfg)).await.unwrap() });
+
+        // Incompressible bytes, so the stored update really is about 20 MB.
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let pdf: Vec<u8> = (0..20 << 20)
+            .map(|_| {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                (seed >> 24) as u8
+            })
+            .collect();
+        let hash = "ab".repeat(32);
+        let once = |p: &Arc<PageDoc>, doc: &str, key: &str| {
+            sync_page_once(p.clone(), url.clone(), String::new(), doc.into(), key.into(), 2500).unwrap()
+        };
+        let has_asset = |p: &Arc<PageDoc>| p.state.lock().unwrap().doc.asset(&hash).as_deref() == Some(pdf.as_slice());
+
+        let editor = parse_share_code(new_share_code(true)).unwrap();
+        let plain = parse_share_code(new_share_code(false)).unwrap();
+        for (name, group, key) in [("plain", plain.group, plain.key), ("sealed", editor.group, editor.key)] {
+            let doc = format!("{group}-assets");
+            let a = PageDoc::open(base.join(format!("{name}-a.kpage")).to_string_lossy().into()).unwrap();
+            {
+                let mut st = a.state.lock().unwrap();
+                st.doc.store_asset(&hash, &pdf);
+                st.persist();
+            }
+            once(&a, &doc, &key);
+            // Whatever the relay holds fits in one message.
+            let log = nb_store::Store::open(relay_dir.join(format!("{doc}.db")))
+                .unwrap()
+                .load()
+                .unwrap();
+            let parts = log.updates.iter().filter(|u| nb_store::access::is_part(u)).count();
+            assert!(parts >= 3, "{name}: {parts} parts");
+            assert!(log.updates.iter().all(|u| u.len() <= nb_relay::MAX_MESSAGE), "{name}");
+            // Another device receives it whole.
+            let b = PageDoc::open(base.join(format!("{name}-b.kpage")).to_string_lossy().into()).unwrap();
+            once(&b, &doc, &key);
+            assert!(has_asset(&b), "{name}: the PDF arrives intact");
+            // A device that edits afterwards still syncs normally.
+            b.add_text(10.0, 10.0, 100.0, 30.0, "after".into(), 16.0, 0);
+            once(&b, &doc, &key);
+            once(&a, &doc, &key);
+            assert!(has_asset(&a));
+            assert_eq!(a.item_count(), 1, "{name}: later updates still flow");
+            // And a third device joining late.
+            let c = PageDoc::open(base.join(format!("{name}-c.kpage")).to_string_lossy().into()).unwrap();
+            once(&c, &doc, &key);
+            assert!(has_asset(&c) && c.item_count() == 1, "{name}: late joiner");
+        }
     }
 
     /// The whole content of a page as one Loro update (a forged, unsealed relay payload).

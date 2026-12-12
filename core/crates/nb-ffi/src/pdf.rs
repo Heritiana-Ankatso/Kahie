@@ -37,6 +37,18 @@ pub struct PdfWord {
     pub y1: f32,
 }
 
+/// What a drag over the text of a PDF page selects (see [`PageDoc::pdf_select`]).
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct PdfSelection {
+    /// The selected text: words joined by spaces, lines by newlines.
+    pub text: String,
+    /// One box per line of the selection (normalised like [`PdfWord`]; `text` is empty), to
+    /// highlight it.
+    pub boxes: Vec<PdfWord>,
+    /// Number of words selected.
+    pub words: u32,
+}
+
 /// Displayed size of a PDF page in points (1/72 in), as the platform renderer reports it.
 #[derive(uniffi::Record, Clone, Copy, Debug, PartialEq)]
 pub struct PdfPageSize {
@@ -149,19 +161,43 @@ pub(crate) fn decode_words(json: &str) -> Vec<PdfWord> {
         .collect()
 }
 
-/// Plain text of a stored text layer (words joined by spaces, lines by newlines).
-pub(crate) fn layer_text(json: &str) -> String {
-    let words: Vec<nb_pdf::Word> = decode_words(json)
-        .into_iter()
-        .map(|w| nb_pdf::Word {
-            text: w.text,
-            x0: w.x0,
-            y0: w.y0,
-            x1: w.x1,
-            y1: w.y1,
-        })
-        .collect();
-    nb_pdf::words_to_text(&words)
+/// Plain text of a stored text layer (words joined by spaces, lines by newlines), with the line boxes: for each line, the char
+/// offset where it starts in the text and its box in page units (`w` × `h`, the layer being
+/// normalised), so a search hit can point at the line it was found on.
+pub(crate) fn layer_lines(json: &str, w: f32, h: f32) -> (String, Vec<(u32, [f32; 4])>) {
+    let words = decode_words(json);
+    let mut text = String::new();
+    let mut lines: Vec<(u32, [f32; 4])> = Vec::new();
+    let mut chars = 0u32;
+    let mut prev: Option<&PdfWord> = None;
+    for wd in &words {
+        let same_line = prev.is_some_and(|p| {
+            let ph = (p.y1 - p.y0).max(1e-4);
+            ((wd.y0 + wd.y1) - (p.y0 + p.y1)).abs() / 2.0 < ph * 0.6
+        });
+        let b = [wd.x0 * w, wd.y0 * h, wd.x1 * w, wd.y1 * h];
+        if prev.is_some() {
+            text.push(if same_line { ' ' } else { '\n' });
+            chars += 1;
+        }
+        match lines.last_mut() {
+            Some(l) if same_line => {
+                l.1[0] = l.1[0].min(b[0]);
+                l.1[1] = l.1[1].min(b[1]);
+                l.1[2] = l.1[2].max(b[2]);
+                l.1[3] = l.1[3].max(b[3]);
+            }
+            _ => lines.push((chars, b)),
+        }
+        text.push_str(&wd.text);
+        chars += wd.text.chars().count() as u32;
+        prev = Some(wd);
+    }
+    // Boxes as x, y, width, height.
+    for l in &mut lines {
+        l.1 = [l.1[0], l.1[1], l.1[2] - l.1[0], l.1[3] - l.1[1]];
+    }
+    (text, lines)
 }
 
 /// Import the PDF at `pdf_path` into `notebook`: the file is stored once in the notebook's
@@ -297,6 +333,13 @@ impl PageDoc {
         nb_pdf::words_to_text(&words)
     }
 
+    /// Text selection by dragging from (`sx`, `sy`) to (`ex`, `ey`), normalised on the PDF page:
+    /// every word from the one under the start to the one under the end, in reading order. The
+    /// result carries the text and one box per line to highlight.
+    pub fn pdf_select(&self, sx: f32, sy: f32, ex: f32, ey: f32) -> PdfSelection {
+        select_span(&self.pdf_words(), sx, sy, ex, ey)
+    }
+
     /// Text of the PDF words whose boxes intersect the normalised rectangle
     /// (`x0, y0` – `x1, y1`, 0–1 on the PDF page), in reading order: what a selection drag
     /// over the PDF copies.
@@ -319,10 +362,151 @@ impl PageDoc {
     }
 }
 
+/// Nearest word to (x, y), as an index, with its weighted distance (vertical gaps count three
+/// times, so a point in the margin of a line picks that line's first or last word, not a word on
+/// the next line). Words are in reading order.
+fn nearest_word(words: &[PdfWord], x: f32, y: f32) -> Option<(usize, f32)> {
+    words
+        .iter()
+        .enumerate()
+        .map(|(i, w)| {
+            let dx = (w.x0 - x).max(x - w.x1).max(0.0);
+            let dy = (w.y0 - y).max(y - w.y1).max(0.0);
+            (i, dx.hypot(3.0 * dy))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+}
+
+/// Selection from the word under (`sx`, `sy`) to the word under (`ex`, `ey`), in reading order,
+/// both ends included (normalised page coordinates). Empty when an end is far from any text.
+pub(crate) fn select_span(words: &[PdfWord], sx: f32, sy: f32, ex: f32, ey: f32) -> PdfSelection {
+    const FAR: f32 = 0.08;
+    let none = PdfSelection {
+        text: String::new(),
+        boxes: vec![],
+        words: 0,
+    };
+    let (Some((a, da)), Some((b, db))) = (nearest_word(words, sx, sy), nearest_word(words, ex, ey)) else {
+        return none;
+    };
+    if da > FAR || db > FAR {
+        return none;
+    }
+    let (lo, hi) = (a.min(b), a.max(b));
+    let picked = &words[lo..=hi];
+    let mut boxes: Vec<PdfWord> = Vec::new();
+    for w in picked {
+        match boxes.last_mut() {
+            Some(l)
+                if ((l.y0 + l.y1) - (w.y0 + w.y1)).abs() < 0.5 * (l.y1 - l.y0).max(w.y1 - w.y0)
+                    && w.x0 >= l.x0 - 0.01 =>
+            {
+                l.x1 = l.x1.max(w.x1);
+                l.y0 = l.y0.min(w.y0);
+                l.y1 = l.y1.max(w.y1);
+            }
+            _ => boxes.push(PdfWord {
+                text: String::new(),
+                x0: w.x0,
+                y0: w.y0,
+                x1: w.x1,
+                y1: w.y1,
+            }),
+        }
+    }
+    let text = nb_pdf::words_to_text(
+        &picked
+            .iter()
+            .map(|w| nb_pdf::Word {
+                text: w.text.clone(),
+                x0: w.x0,
+                y0: w.y0,
+                x1: w.x1,
+                y1: w.y1,
+            })
+            .collect::<Vec<_>>(),
+    );
+    PdfSelection {
+        text,
+        boxes,
+        words: picked.len() as u32,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use nb_pdf::testgen::{generate, Spec};
+
+    fn w(t: &str, x0: f32, y0: f32, x1: f32, y1: f32) -> PdfWord {
+        PdfWord {
+            text: t.into(),
+            x0,
+            y0,
+            x1,
+            y1,
+        }
+    }
+
+    #[test]
+    fn lines_of_a_text_layer() {
+        let layer = encode_words(&[
+            nb_pdf::Word {
+                text: "Hello".into(),
+                x0: 0.1,
+                y0: 0.1,
+                x1: 0.2,
+                y1: 0.12,
+            },
+            nb_pdf::Word {
+                text: "wörld".into(),
+                x0: 0.21,
+                y0: 0.1,
+                x1: 0.3,
+                y1: 0.12,
+            },
+            nb_pdf::Word {
+                text: "Next".into(),
+                x0: 0.1,
+                y0: 0.3,
+                x1: 0.2,
+                y1: 0.32,
+            },
+        ]);
+        let (text, lines) = layer_lines(&layer, 200.0, 100.0);
+        assert_eq!(text, "Hello wörld\nNext");
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].0, 0);
+        assert_eq!(lines[1].0, 12, "char offset (not bytes) of the second line");
+        let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+        assert!(near(lines[0].1[0], 20.0) && near(lines[0].1[2], 40.0), "{:?}", lines[0]); // x .1→.3, width .2·200
+        assert!(near(lines[1].1[1], 30.0));
+    }
+
+    #[test]
+    fn drag_selects_words_in_reading_order() {
+        let words = vec![
+            w("The", 0.1, 0.10, 0.2, 0.12),
+            w("quick", 0.22, 0.10, 0.35, 0.12),
+            w("brown", 0.37, 0.10, 0.5, 0.12),
+            w("fox", 0.1, 0.14, 0.2, 0.16),
+            w("jumps", 0.22, 0.14, 0.35, 0.16),
+            w("over", 0.1, 0.18, 0.2, 0.20),
+        ];
+        // From inside "quick" to inside "jumps": the rest of line 1, then line 2 up to "jumps".
+        let s = select_span(&words, 0.3, 0.11, 0.3, 0.15);
+        assert_eq!(s.text, "quick brown\nfox jumps");
+        assert_eq!(s.words, 4);
+        assert_eq!(s.boxes.len(), 2, "one box per line");
+        assert_eq!((s.boxes[0].x0, s.boxes[0].x1), (0.22, 0.5));
+        // Dragging backwards selects the same words.
+        assert_eq!(select_span(&words, 0.3, 0.15, 0.3, 0.11), s);
+        // A start in the left margin of a line picks that line's first word.
+        assert_eq!(select_span(&words, 0.02, 0.11, 0.15, 0.11).text, "The");
+        // Far from any text: nothing.
+        assert_eq!(select_span(&words, 0.9, 0.9, 0.95, 0.95).words, 0);
+        assert_eq!(select_span(&[], 0.1, 0.1, 0.2, 0.2).words, 0);
+    }
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("kahie-pdf-{name}-{}", std::process::id()));

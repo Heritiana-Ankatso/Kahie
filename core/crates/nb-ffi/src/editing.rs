@@ -257,7 +257,11 @@ impl PageDoc {
         let pts: Vec<(f64, f64)> = xy.chunks_exact(2).map(|c| (c[0], c[1])).collect();
         let st = self.state.lock().unwrap();
         let page = st.doc.page();
-        page.with_groups(&nb_model::select::lasso(&page.items, pts))
+        let hit: Vec<String> = nb_model::select::lasso(&page.items, pts)
+            .into_iter()
+            .filter(|id| page.is_editable(id))
+            .collect();
+        crate::editable_only(page, page.with_groups(&hit))
     }
 
     /// Scale by `scale` and rotate by `angle` (radians, clockwise) about (cx, cy), then move
@@ -468,8 +472,8 @@ impl PageDoc {
         let st = self.state.lock().unwrap();
         st.doc
             .page()
-            .items
-            .iter()
+            .drawing_order()
+            .into_iter()
             .filter_map(|it| match &it.content {
                 Content::Attachment {
                     rect,
@@ -537,7 +541,11 @@ impl PageDoc {
             .items
             .iter()
             .rev()
-            .find(|it| matches!(it.content, Content::Attachment { .. }) && it.bounds().contains(x, y))
+            .find(|it| {
+                st.doc.page().is_editable(&it.id)
+                    && matches!(it.content, Content::Attachment { .. })
+                    && it.bounds().contains(x, y)
+            })
             .map(|it| it.id.clone())
     }
 
@@ -580,7 +588,11 @@ impl PageDoc {
             .items
             .iter()
             .rev()
-            .find(|it| matches!(it.content, Content::Image { .. }) && it.bounds().contains(x, y))
+            .find(|it| {
+                st.doc.page().is_editable(&it.id)
+                    && matches!(it.content, Content::Image { .. })
+                    && it.bounds().contains(x, y)
+            })
             .map(|it| it.id.clone())
     }
 }

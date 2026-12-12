@@ -46,6 +46,15 @@
 //! older than the snapshot first receives the snapshot as one frame (`seq` = the last update
 //! it covers), then the newer updates.
 //!
+//! ## Large updates
+//!
+//! A message may be at most 16 MiB ([`MAX_MESSAGE`]). A client with a bigger update (a PDF of
+//! more than about 15 MB lives in the notebook's asset page) splits it into parts of at most
+//! 8 MiB, `KHP1 ‖ id ‖ index ‖ total ‖ bytes` ([`nb_store::access::PART_MAGIC`]), and uploads
+//! them one after the other, each acknowledged like an update. The relay needs no knowledge
+//! of this: it stores and forwards the parts, except that it does not compact a log holding
+//! parts. Clients reassemble. Relays from before this existed work unchanged.
+//!
 //! ## End-to-end encryption
 //!
 //! Updates of end-to-end encrypted notebooks start with `KHE1`
@@ -62,7 +71,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
 pub use nb_store::access::valid_doc_id;
-use nb_store::access::{doc_group, is_sealed, key_hash, key_role, read_key, Role};
+use nb_store::access::{doc_group, is_part, is_sealed, key_hash, key_role, read_key, Role};
 use nb_store::Store;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -77,6 +86,9 @@ pub struct Config {
     /// Shared secret clients must present; `None` disables authentication (local use only).
     pub token: Option<String>,
 }
+
+/// Largest WebSocket message the relay accepts, in bytes.
+pub const MAX_MESSAGE: usize = 16 << 20;
 
 /// Compact a document's log after this many updates.
 pub const COMPACT_AFTER: i64 = 1000;
@@ -184,7 +196,8 @@ pub fn router(cfg: Config) -> Router {
 fn compact(store: &mut Store) -> nb_store::Result<()> {
     let loaded = store.load()?;
     // End-to-end encrypted: the relay cannot (and must not) read these updates.
-    if loaded.updates.iter().any(|u| is_sealed(u)) {
+    // Split updates (large PDFs): their parts are not Loro updates either.
+    if loaded.updates.iter().any(|u| is_sealed(u) || is_part(u)) {
         return Ok(());
     }
     let doc = loro::LoroDoc::new();
@@ -273,7 +286,7 @@ async fn sync(
     };
     let conn = relay.next_conn.fetch_add(1, Ordering::Relaxed);
     let mut resp = ws
-        .max_message_size(16 << 20)
+        .max_message_size(MAX_MESSAGE)
         .on_upgrade(move |socket| client(socket, room, after, conn, role));
     let name = if role == Role::Write { "write" } else { "read" };
     resp.headers_mut()

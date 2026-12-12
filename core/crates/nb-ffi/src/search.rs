@@ -195,6 +195,10 @@ struct Block {
     kind: HitKind,
     text: String,
     rect: [f32; 4],
+    /// PDF text only: start (char offset in `text`) and box (x, y, w, h) of each line, so a hit
+    /// highlights the line it was found on and not the whole page.
+    #[serde(default)]
+    lines: Vec<(u32, [f32; 4])>,
     #[serde(skip)]
     folded: Option<Folded>,
 }
@@ -232,7 +236,7 @@ struct Index {
 }
 
 /// Bumped when what is indexed changes, so cached indexes are rebuilt.
-const INDEX_VERSION: u32 = 2;
+const INDEX_VERSION: u32 = 3;
 
 fn page_blocks(path: &Path) -> Vec<Block> {
     let Some(chunks) = read_chunks(path) else { return vec![] };
@@ -256,18 +260,20 @@ fn page_blocks(path: &Path) -> Vec<Block> {
                 kind,
                 text,
                 rect,
+                lines: vec![],
                 folded: None,
             })
         })
         .chain({
             // The PDF page under this page: its text, found like typed text.
-            let text = crate::pdf::layer_text(&page.pdf_text_layer());
             let (w, h) = nb_model::page_dims(page.size());
+            let (text, lines) = crate::pdf::layer_lines(&page.pdf_text_layer(), w as f32, h as f32);
             (!text.trim().is_empty()).then(|| Block {
                 id: String::new(),
                 kind: HitKind::PdfText,
                 text,
                 rect: [0.0, 0.0, w as f32, h as f32],
+                lines,
                 folded: None,
             })
         })
@@ -470,6 +476,10 @@ impl SearchIndex {
                         let mut h = hit(b.kind, row.page_id.clone(), &t, number, &b.text, m);
                         h.block_id = (!b.id.is_empty()).then(|| b.id.clone());
                         [h.x, h.y, h.width, h.height] = b.rect;
+                        // PDF text: the line the match starts on.
+                        if let Some(l) = b.lines.iter().rev().find(|l| l.0 as usize <= m.0) {
+                            [h.x, h.y, h.width, h.height] = l.1;
+                        }
                         found.push(h);
                     }
                 }
@@ -643,6 +653,13 @@ mod tests {
                     x1: 0.3,
                     y1: 0.12,
                 },
+                nb_pdf::Word {
+                    text: "chlorophylle".into(),
+                    x0: 0.1,
+                    y0: 0.3,
+                    x1: 0.4,
+                    y1: 0.32,
+                },
             ]);
             let mut st = pdf_page.state.lock().unwrap();
             let src = nb_model::PdfSource {
@@ -663,6 +680,13 @@ mod tests {
             (pdf[0].kind, pdf[0].page_id.as_deref(), pdf[0].block_id.as_deref()),
             (HitKind::PdfText, Some(p2.as_str()), None)
         );
+        // The hit points at the line of the match, not at the whole page.
+        let (page_w, page_h) = nb_model::page_dims("a4");
+        let line = s("chlorophylle");
+        assert_eq!(line.len(), 1);
+        assert!((line[0].y - 0.3 * page_h as f32).abs() < 0.5, "{:?}", line[0]);
+        assert!(line[0].width < 0.5 * page_w as f32 && line[0].height < 0.1 * page_h as f32);
+        assert!(pdf[0].y < 0.2 * page_h as f32, "first line, not the second");
         // Maths search by structure (E2.13).
         assert_eq!(
             s("\\frac{?}{b}").iter().map(|h| h.kind).collect::<Vec<_>>(),
@@ -754,6 +778,8 @@ mod tests {
                     size: "a4".into(),
                     items,
                     groups: Default::default(),
+                    layers: vec![nb_model::Layer::base()],
+                    layer_of: Default::default(),
                     pdf: None,
                 };
                 write_page(&path.join(format!("{id}.kpage")), &page);

@@ -121,6 +121,11 @@ object Settings {
             }
         })
         box.addView(logs)
+        box.addView(Button(a).apply {
+            text = a.getString(R.string.report_problem)
+            setOnClickListener { runCatching { Diagnostics.share(a) }.onFailure { Toast.makeText(a, R.string.report_failed, Toast.LENGTH_SHORT).show() } }
+        })
+        box.addView(TextView(a).apply { text = a.getString(R.string.report_problem_explain) })
 
         box.addView(heading(R.string.updates))
         val updates = CheckBox(a).apply { text = a.getString(R.string.settings_update_auto); isChecked = Updates.auto(prefs) }

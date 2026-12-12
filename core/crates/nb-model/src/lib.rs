@@ -27,8 +27,9 @@ pub struct NotebookInfo {
 
 pub const DOCUMENT_FORMAT: &str = "kahie-document";
 /// 0.2.0 (P1-06…P1-19): pencil/brush tools, pen tilt, rich text spans, attachments, groups,
-/// infinite pages. All additions are optional fields or new values, so 0.1 files still read.
-pub const DOCUMENT_VERSION: &str = "0.2.0";
+/// infinite pages. 0.3.0 (E2.11): layers. All additions are optional fields or new values, so
+/// older files still read.
+pub const DOCUMENT_VERSION: &str = "0.3.0";
 
 use nb_ink::{Nib, Point};
 use nb_recog::Shape;
@@ -453,6 +454,62 @@ pub struct Page {
     /// Groups (P1-16): item id → group id. Items of a group are selected together.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub groups: BTreeMap<Id, Id>,
+    /// Layers (E2.11), bottom to top. Always starts with at least the base layer
+    /// ([`BASE_LAYER`]); omitted from `document.json` while there is only a plain base layer.
+    #[serde(default = "default_layers", skip_serializing_if = "has_default_layers")]
+    pub layers: Vec<Layer>,
+    /// Layer of each item that is not on the base layer: item id → layer id. An id that names
+    /// no layer means the base layer.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub layer_of: BTreeMap<Id, Id>,
+}
+
+/// Id of the layer every page has and that holds all items not assigned elsewhere. It can be
+/// hidden, locked, renamed and moved like another layer, but not deleted.
+pub const BASE_LAYER: &str = "base";
+
+/// A layer (E2.11): a named group of items that is shown, hidden and locked as a whole, and
+/// drawn above the layers before it in [`Page::layers`]. Hidden layers are not drawn,
+/// selected or exported; locked layers are drawn but cannot be selected, edited or erased.
+/// Hiding or locking never changes the items (ADR-0003 still holds: nothing is deleted).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Layer {
+    pub id: Id,
+    /// Empty for an unnamed base layer: the UI shows its own default name.
+    #[serde(default)]
+    pub name: String,
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub visible: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub locked: bool,
+}
+
+impl Layer {
+    /// The unnamed, visible, unlocked base layer.
+    pub fn base() -> Layer {
+        Layer {
+            id: BASE_LAYER.into(),
+            name: String::new(),
+            visible: true,
+            locked: false,
+        }
+    }
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn is_true(b: &bool) -> bool {
+    *b
+}
+
+fn default_layers() -> Vec<Layer> {
+    vec![Layer::base()]
+}
+
+fn has_default_layers(l: &[Layer]) -> bool {
+    l.len() <= 1 && l.first().is_none_or(|l| *l == Layer::base())
 }
 
 /// A page of a PDF kept once per notebook (P1-21): `asset` is the SHA-256 (hex) of the PDF
@@ -548,13 +605,64 @@ impl Page {
             pdf: None,
             items: vec![],
             groups: BTreeMap::new(),
+            layers: default_layers(),
+            layer_of: BTreeMap::new(),
         }
     }
 
-    /// Bounding box of all items (`None` for an empty page).
+    /// The layer holding item `id` (the base layer if it names none that exists).
+    pub fn layer_of(&self, id: &str) -> &Layer {
+        self.layer_by_id(self.layer_of.get(id).map_or(BASE_LAYER, String::as_str))
+    }
+
+    /// The layer called `id`, or the base layer.
+    pub fn layer_by_id(&self, id: &str) -> &Layer {
+        self.layers
+            .iter()
+            .find(|l| l.id == id)
+            .or_else(|| self.layers.iter().find(|l| l.id == BASE_LAYER))
+            .expect("a page always has a base layer")
+    }
+
+    /// Position of the layer of item `id` in [`Page::layers`] (0 = bottom).
+    pub fn layer_index(&self, id: &str) -> usize {
+        let l = self.layer_of(id);
+        self.layers.iter().position(|x| x.id == l.id).unwrap_or(0)
+    }
+
+    /// The item is on a hidden layer: not drawn, not selectable, not exported.
+    pub fn is_hidden(&self, id: &str) -> bool {
+        !self.layer_of(id).visible
+    }
+
+    /// The item is on a locked layer: drawn, but not selectable or editable.
+    pub fn is_locked(&self, id: &str) -> bool {
+        self.layer_of(id).locked
+    }
+
+    /// The item can be hit, selected, moved, edited and erased: its layer is shown and unlocked.
+    pub fn is_editable(&self, id: &str) -> bool {
+        let l = self.layer_of(id);
+        l.visible && !l.locked
+    }
+
+    /// Items to draw, bottom to top: hidden layers left out, layers in order, and within a
+    /// layer the page order.
+    pub fn drawing_order(&self) -> Vec<&Item> {
+        let mut v: Vec<(usize, &Item)> = self
+            .items
+            .iter()
+            .filter(|it| !self.is_hidden(&it.id))
+            .map(|it| (self.layer_index(&it.id), it))
+            .collect();
+        v.sort_by_key(|(l, _)| *l); // stable: page order within a layer
+        v.into_iter().map(|(_, it)| it).collect()
+    }
+
+    /// Bounding box of all items on shown layers (`None` for an empty page).
     pub fn content_bounds(&self) -> Option<Rect> {
         let mut b: Option<(f64, f64, f64, f64)> = None;
-        for it in &self.items {
+        for it in self.items.iter().filter(|it| !self.is_hidden(&it.id)) {
             let r = it.bounds();
             b = Some(match b {
                 None => (r.x, r.y, r.x + r.w, r.y + r.h),
@@ -1018,6 +1126,13 @@ mod tests {
         });
         page.groups.insert("i1".into(), "grp-1".into());
         page.groups.insert("f1".into(), "grp-1".into());
+        page.layers.push(Layer {
+            id: "l-notes".into(),
+            name: "Notes".into(),
+            visible: true,
+            locked: true,
+        });
+        page.layer_of.insert("t1".into(), "l-notes".into());
         let mut canvas = Page::new("page-2");
         canvas.size = INFINITE.into();
         canvas.template = "blank".into();

@@ -9,6 +9,8 @@
 //! | `order` | movable list | object ids, bottom to top (z-order) |
 //! | `objects` | map | object id → map of fields (below) |
 //! | `groups` | map | object id → group id (P1-16; `""` = not grouped) |
+//! | `layers` | map | layer id → map `n` (name), `v` (visible), `l` (locked), `p` (position, bottom = smallest); E2.11. `base` need not be present |
+//! | `layer_of` | map | object id → layer id (`""` or absent = base layer) |
 //! | `assets` | map | SHA-256 (hex) → bytes of images and attachments |
 //!
 //! Object fields: `t` (`"stroke"` or `"block"`), `deleted` (bool, trash tombstone).
@@ -24,7 +26,8 @@
 //! after every change; decoded ink is cached per object id because ink never changes.
 
 use crate::{
-    inkcodec, normalize_spans, Content, Interp, Item, Linear, Op, Page, PdfSource, Stroke, TextSpan, Tool, IDENTITY,
+    inkcodec, normalize_spans, Content, Interp, Item, Layer, Linear, Op, Page, PdfSource, Stroke, TextSpan, Tool,
+    BASE_LAYER, IDENTITY,
 };
 use loro::event::{Diff, DiffEvent};
 use loro::{
@@ -42,6 +45,8 @@ const OBJECTS: &str = "objects";
 /// Image bytes by SHA-256 (hex). Stored in the CRDT so images sync and export with the page.
 const ASSETS: &str = "assets";
 const GROUPS: &str = "groups";
+const LAYERS: &str = "layers";
+const LAYER_OF: &str = "layer_of";
 /// Rich text mark keys (P1-17).
 const MARKS: [&str; 6] = ["bold", "italic", "underline", "color", "h", "list"];
 
@@ -74,6 +79,9 @@ pub struct CrdtPage {
     objects: HashMap<String, (bool, Option<Item>)>,
     /// Object ids changed since the last rebuild, filled by the event subscription.
     dirty: Arc<Mutex<HashSet<String>>>,
+    /// Layer that new objects go to (per view, not stored). `None` or a layer that is hidden
+    /// or locked means the base layer.
+    active_layer: Option<String>,
     _events: Subscription,
 }
 
@@ -105,6 +113,18 @@ impl CrdtPage {
         for (i, item) in page.items.iter().enumerate() {
             p.write_new(i, item);
         }
+        for (pos, l) in page.layers.iter().enumerate() {
+            if l.id == BASE_LAYER && *l == Layer::base() && pos == 0 {
+                continue;
+            }
+            if let Some(m) = p.layer_map_of_or_new(&l.id) {
+                m.insert("n", l.name.as_str()).expect("insert");
+                m.insert("v", l.visible).expect("insert");
+                m.insert("l", l.locked).expect("insert");
+                m.insert("p", pos as f64).expect("insert");
+            }
+        }
+        p.write_layer_of(page.layer_of.iter().map(|(i, l)| (i.as_str(), l.as_str())));
         p.doc.commit();
         p.undo = Self::undo_manager(&p.doc); // migration is not undoable
         p.rebuild();
@@ -192,6 +212,7 @@ impl CrdtPage {
             saved: VersionVector::default(),
             objects: HashMap::new(),
             dirty,
+            active_layer: None,
             _events: events,
         };
         p.rebuild();
@@ -362,9 +383,12 @@ impl CrdtPage {
         // Adds and removes update the view in place (the common, latency-critical case:
         // pen-up and eraser). Anything else, or an order list that does not mirror the
         // view one-to-one (possible after concurrent restores), falls back to a rebuild.
-        let incremental =
+        let mut incremental =
             matches!(op, Op::Add(_) | Op::Remove(_)) && self.doc.get_movable_list(ORDER).len() == self.view.items.len();
         self.write_op(op);
+        if self.write_active_layer(op) {
+            incremental = false;
+        }
         self.doc.commit();
         if incremental {
             self.patch_view(op);
@@ -432,6 +456,244 @@ impl CrdtPage {
         if !self.view.groups.is_empty() || !self.doc.get_map(GROUPS).is_empty() {
             self.view.groups = self.groups(&self.view.items);
         }
+        if !self.view.layer_of.is_empty() || !self.doc.get_map(LAYER_OF).is_empty() {
+            self.view.layer_of = self.layer_map(&self.view.items);
+        }
+    }
+
+    // ---------- layers (E2.11) ----------
+
+    /// Layer that new objects go to: `layer` (the base layer for `None`). Not stored; a layer
+    /// that is hidden or locked, or that no longer exists, counts as the base layer.
+    pub fn set_active_layer(&mut self, layer: Option<&str>) {
+        self.active_layer = layer.filter(|l| *l != BASE_LAYER).map(str::to_string);
+    }
+
+    /// The layer new objects go to now (see [`CrdtPage::set_active_layer`]).
+    pub fn active_layer(&self) -> &str {
+        match &self.active_layer {
+            Some(a) => match self.view.layers.iter().find(|l| l.id == *a) {
+                Some(l) if l.visible && !l.locked => &l.id,
+                _ => BASE_LAYER,
+            },
+            None => BASE_LAYER,
+        }
+    }
+
+    /// Put the objects `op` adds on the active layer, in the same undo step.
+    fn write_active_layer(&mut self, op: &Op) -> bool {
+        let layer = self.active_layer().to_string();
+        if layer == BASE_LAYER {
+            return false;
+        }
+        let mut ids = vec![];
+        added_ids(op, &mut ids);
+        let pairs: Vec<(&str, &str)> = ids.iter().map(|i| (i.as_str(), layer.as_str())).collect();
+        self.write_layer_of(pairs.into_iter())
+    }
+
+    fn write_layer_of<'a>(&mut self, pairs: impl Iterator<Item = (&'a str, &'a str)>) -> bool {
+        let map = self.doc.get_map(LAYER_OF);
+        let mut changed = false;
+        for (id, want) in pairs {
+            let want = if want == BASE_LAYER { "" } else { want };
+            let cur = match map.get(id) {
+                Some(ValueOrContainer::Value(LoroValue::String(s))) => s.to_string(),
+                _ => String::new(),
+            };
+            if cur != want {
+                map.insert(id, want).expect("insert");
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// Layer of each item of `items` that is not on the base layer.
+    fn layer_map(&self, items: &[Item]) -> BTreeMap<String, String> {
+        let LoroValue::Map(m) = self.doc.get_map(LAYER_OF).get_value() else {
+            return BTreeMap::new();
+        };
+        if m.is_empty() {
+            return BTreeMap::new();
+        }
+        items
+            .iter()
+            .filter_map(|it| match m.get(&it.id) {
+                Some(LoroValue::String(s)) if !s.is_empty() && s.as_str() != BASE_LAYER => {
+                    Some((it.id.clone(), s.to_string()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The layers, bottom to top; the base layer is always there.
+    fn layer_list(&self) -> Vec<Layer> {
+        let LoroValue::Map(m) = self.doc.get_map(LAYERS).get_deep_value() else {
+            return vec![Layer::base()];
+        };
+        let read = |id: &str, f: &LoroValue| {
+            let pos = match field(f, "p") {
+                Some(LoroValue::Double(d)) => *d,
+                Some(LoroValue::I64(i)) => *i as f64,
+                _ => 0.0,
+            };
+            (
+                pos,
+                Layer {
+                    id: id.to_string(),
+                    name: str_field(f, "n").unwrap_or_default(),
+                    visible: !matches!(field(f, "v"), Some(LoroValue::Bool(false))),
+                    locked: matches!(field(f, "l"), Some(LoroValue::Bool(true))),
+                },
+            )
+        };
+        let mut v: Vec<(f64, Layer)> = m.iter().map(|(k, f)| read(k, f)).collect();
+        if !m.contains_key(BASE_LAYER) {
+            v.push((0.0, Layer::base()));
+        }
+        v.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.id.cmp(&b.1.id)));
+        v.into_iter().map(|(_, l)| l).collect()
+    }
+
+    /// The layer's map in the document, created (with the default values for `base`) if needed.
+    fn layer_map_of(&self, id: &str) -> Option<LoroMap> {
+        let layers = self.doc.get_map(LAYERS);
+        if let Some(m) = child_map(&layers, id) {
+            return Some(m);
+        }
+        if id != BASE_LAYER {
+            return None;
+        }
+        let m = layers.insert_container(id, LoroMap::new()).expect("insert layer");
+        m.insert("n", "").expect("insert");
+        m.insert("v", true).expect("insert");
+        m.insert("l", false).expect("insert");
+        m.insert("p", 0.0).expect("insert");
+        Some(m)
+    }
+
+    fn layer_map_of_or_new(&self, id: &str) -> Option<LoroMap> {
+        self.layer_map_of(id)
+            .or_else(|| self.doc.get_map(LAYERS).insert_container(id, LoroMap::new()).ok())
+    }
+
+    fn finish_layer_edit(&mut self) -> bool {
+        self.doc.commit();
+        self.rebuild();
+        true
+    }
+
+    /// Add a layer called `name` above all others. `id` must be new and not `base`. One undo step.
+    pub fn add_layer(&mut self, id: &str, name: &str) -> bool {
+        if id.is_empty() || id == BASE_LAYER || self.view.layers.iter().any(|l| l.id == id) {
+            return false;
+        }
+        let top = self.doc.get_map(LAYERS).get_deep_value();
+        let max = match top {
+            LoroValue::Map(m) => m
+                .values()
+                .filter_map(|f| match field(f, "p") {
+                    Some(LoroValue::Double(d)) => Some(*d),
+                    _ => None,
+                })
+                .fold(0.0, f64::max),
+            _ => 0.0,
+        };
+        let m = self
+            .doc
+            .get_map(LAYERS)
+            .insert_container(id, LoroMap::new())
+            .expect("insert layer");
+        m.insert("n", name).expect("insert");
+        m.insert("v", true).expect("insert");
+        m.insert("l", false).expect("insert");
+        m.insert("p", max + 1.0).expect("insert");
+        self.finish_layer_edit()
+    }
+
+    /// Rename a layer. The base layer may be renamed too (an empty name restores the default).
+    pub fn rename_layer(&mut self, id: &str, name: &str) -> bool {
+        if !self.view.layers.iter().any(|l| l.id == id) || self.view.layer_by_id(id).name == name {
+            return false;
+        }
+        let Some(m) = self.layer_map_of(id) else { return false };
+        m.insert("n", name).expect("insert");
+        self.finish_layer_edit()
+    }
+
+    /// Show or hide a layer.
+    pub fn set_layer_visible(&mut self, id: &str, visible: bool) -> bool {
+        if !self.view.layers.iter().any(|l| l.id == id) || self.view.layer_by_id(id).visible == visible {
+            return false;
+        }
+        let Some(m) = self.layer_map_of(id) else { return false };
+        m.insert("v", visible).expect("insert");
+        self.finish_layer_edit()
+    }
+
+    /// Lock or unlock a layer.
+    pub fn set_layer_locked(&mut self, id: &str, locked: bool) -> bool {
+        if !self.view.layers.iter().any(|l| l.id == id) || self.view.layer_by_id(id).locked == locked {
+            return false;
+        }
+        let Some(m) = self.layer_map_of(id) else { return false };
+        m.insert("l", locked).expect("insert");
+        self.finish_layer_edit()
+    }
+
+    /// Move a layer one place up (`up`) or down in the stacking order.
+    pub fn move_layer(&mut self, id: &str, up: bool) -> bool {
+        let ids: Vec<String> = self.view.layers.iter().map(|l| l.id.clone()).collect();
+        let Some(i) = ids.iter().position(|l| l == id) else {
+            return false;
+        };
+        let j = if up { i + 1 } else { i.wrapping_sub(1) };
+        if j >= ids.len() {
+            return false;
+        }
+        let mut order = ids;
+        order.swap(i, j);
+        for (k, lid) in order.iter().enumerate() {
+            if let Some(m) = self.layer_map_of(lid) {
+                m.insert("p", k as f64).expect("insert");
+            }
+        }
+        self.finish_layer_edit()
+    }
+
+    /// Delete a layer. Its objects move to the base layer (nothing is erased). The base layer
+    /// cannot be deleted.
+    pub fn delete_layer(&mut self, id: &str) -> bool {
+        if id == BASE_LAYER || !self.view.layers.iter().any(|l| l.id == id) {
+            return false;
+        }
+        let moved: Vec<String> = self
+            .view
+            .layer_of
+            .iter()
+            .filter(|(_, l)| l.as_str() == id)
+            .map(|(i, _)| i.clone())
+            .collect();
+        self.write_layer_of(moved.iter().map(|i| (i.as_str(), BASE_LAYER)));
+        self.doc.get_map(LAYERS).delete(id).expect("delete layer");
+        if self.active_layer.as_deref() == Some(id) {
+            self.active_layer = None;
+        }
+        self.finish_layer_edit()
+    }
+
+    /// Put `ids` on `layer` (one undo step). Returns false if nothing changed.
+    pub fn assign_layer(&mut self, ids: &[&str], layer: &str) -> bool {
+        if !self.view.layers.iter().any(|l| l.id == layer) {
+            return false;
+        }
+        let changed = self.write_layer_of(ids.iter().map(|i| (*i, layer)));
+        if changed {
+            self.finish_layer_edit();
+        }
+        changed
     }
 
     // ---------- groups (P1-16) ----------
@@ -456,6 +718,7 @@ impl CrdtPage {
         }
         self.write_op(op);
         self.write_groups(groups.iter().copied());
+        self.write_active_layer(op);
         self.doc.commit();
         self.rebuild();
         true
@@ -824,6 +1087,7 @@ impl CrdtPage {
             }
         }
         let groups = self.groups(&items);
+        let layer_of = self.layer_map(&items);
         self.view = Page {
             id,
             template,
@@ -831,6 +1095,8 @@ impl CrdtPage {
             pdf: pdf_field(&meta),
             items,
             groups,
+            layers: self.layer_list(),
+            layer_of,
         };
         #[cfg(debug_assertions)]
         {
@@ -902,6 +1168,7 @@ impl CrdtPage {
             })
             .collect();
         let groups = self.groups(&items);
+        let layer_of = self.layer_map(&items);
         Page {
             id: str_field(&meta, "id").unwrap_or_default(),
             template: str_field(&meta, "template").unwrap_or_else(|| "lined".into()),
@@ -909,6 +1176,8 @@ impl CrdtPage {
             pdf: pdf_field(&meta),
             items,
             groups,
+            layers: self.layer_list(),
+            layer_of,
         }
     }
 
@@ -1098,6 +1367,15 @@ fn interp_value(i: &Option<Interp>) -> LoroValue {
     match i {
         Some(i) => LoroValue::from(serde_json::to_string(i).expect("serialise")),
         None => LoroValue::Null,
+    }
+}
+
+/// Ids of the objects `op` adds.
+fn added_ids(op: &Op, out: &mut Vec<String>) {
+    match op {
+        Op::Add(e) => out.extend(e.iter().map(|(_, it)| it.id.clone())),
+        Op::Batch(ops) => ops.iter().for_each(|o| added_ids(o, out)),
+        _ => {}
     }
 }
 

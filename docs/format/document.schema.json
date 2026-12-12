@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Heritiana-Ankatso/Kahie/docs/format/document.schema.json",
-  "title": "Kahie document.json (format 0.2.0)",
+  "title": "Kahie document.json (format 0.3.0)",
   "description": "Human-readable current state of a notebook inside a .kahie file. See kahie-v0.md.",
   "type": "object",
   "required": ["format", "version", "notebook", "pages"],
@@ -40,7 +40,27 @@
         "groups": {
           "type": "object", "description": "Item id → group id. Items of a group are selected and moved together.",
           "additionalProperties": { "type": "string" }
+        },
+        "layers": {
+          "type": "array",
+          "description": "Layers (0.3), bottom to top. The layer with id 'base' holds every item that is not assigned elsewhere; it may be left out. Omitted when the page has only a plain base layer.",
+          "items": { "$ref": "#/$defs/layer" }
+        },
+        "layer_of": {
+          "type": "object", "description": "Item id → layer id (0.3), for items not on the base layer. An id that names no layer means the base layer.",
+          "additionalProperties": { "type": "string" }
         }
+      }
+    },
+    "layer": {
+      "type": "object",
+      "required": ["id"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string", "description": "Empty for an unnamed base layer." },
+        "visible": { "type": "boolean", "default": true, "description": "A hidden layer is not drawn, selected or exported." },
+        "locked": { "type": "boolean", "default": false, "description": "A locked layer is drawn but cannot be selected, edited or erased." }
       }
     },
     "item": {

@@ -45,11 +45,83 @@ class InkView(context: Context) : View(context) {
             selBounds = null
             band = null
             paths.clear()
+            tiles.clear()
+            stopPdfSelect()
+            Diagnostics.note("page opened")
             fitted = false
             refresh()
+            // The instrument stays where it was left; if it is off this page, bring it back.
+            val d = value
+            val sp = instruments.spec
+            if (d != null && sp != null && !d.isInfinite()) {
+                val dims = d.pageDims()
+                instruments.spec = uniffi.nb_ffi.keepInstrumentInView(sp, 0.0, 0.0, dims[0].toDouble(), dims[1].toDouble())
+            }
             if (hadSelection) onSelectionChanged(0)
         }
     var tool = Tool.PEN
+        set(v) { field = v; stopPdfSelect() }
+
+    // ---- PDF text selection (P1-23): drag over the text of the PDF page under the ink ----
+    /** While true, a one-pointer drag selects PDF text instead of drawing (see [pdfSelectStart]). */
+    var pdfSelecting = false
+        private set
+    private var pdfFrom: FloatArray? = null
+    private var pdfSel: uniffi.nb_ffi.PdfSelection? = null
+    private var pdfPlace: RectF? = null
+    private val pdfPaint = Paint().apply { color = 0x553D7BFF; style = Paint.Style.FILL }
+    /** The text of the selection once the pointer is lifted. */
+    var onPdfSelection: (String) -> Unit = {}
+
+    /** Start selecting PDF text; false when this page shows no PDF. */
+    fun pdfSelectStart(): Boolean {
+        val d = doc ?: return false
+        if (d.pdfSource() == null) return false
+        clearSelection()
+        pdfSelecting = true
+        pdfSel = null
+        pdfPlace = PdfPages.pageRect(d)
+        invalidate()
+        return true
+    }
+
+    fun stopPdfSelect() {
+        if (!pdfSelecting && pdfSel == null) return
+        pdfSelecting = false
+        pdfFrom = null
+        pdfSel = null
+        invalidate()
+    }
+
+    private fun handlePdfSelect(e: MotionEvent) {
+        val d = doc ?: return
+        val place = PdfPages.pageRect(d)?.also { pdfPlace = it } ?: pdfPlace ?: return
+        if (place.width() <= 0f || place.height() <= 0f) return
+        val nx = (toPageX(e.x) - place.left) / place.width()
+        val ny = (toPageY(e.y) - place.top) / place.height()
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { pdfFrom = floatArrayOf(nx, ny); pdfSel = null }
+            MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                val a = pdfFrom ?: return
+                val sel = d.pdfSelect(a[0], a[1], nx, ny)
+                pdfSel = sel.takeIf { it.words > 0u }
+                if (e.actionMasked == MotionEvent.ACTION_UP) {
+                    pdfFrom = null
+                    pdfSel?.let { onPdfSelection(it.text) }
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> { pdfFrom = null; pdfSel = null }
+        }
+        invalidate()
+    }
+
+    private fun drawPdfSelection(canvas: Canvas) {
+        val sel = pdfSel ?: return
+        val pl = pdfPlace ?: return
+        for (b in sel.boxes) canvas.drawRect(
+            pl.left + b.x0 * pl.width(), pl.top + b.y0 * pl.height(),
+            pl.left + b.x1 * pl.width(), pl.top + b.y1 * pl.height(), pdfPaint)
+    }
     /** Viewer of a read-only shared notebook: touches only pan and zoom. */
     var readOnly = false
     /**
@@ -71,6 +143,14 @@ class InkView(context: Context) : View(context) {
     /** Shape tidying (E2.8): free, suggest or auto; snapping to grid and shapes (E2.9). */
     var tidyMode = uniffi.nb_ffi.TidyMode.FREE
     var snapping = true
+    /** Alignment guides and snapping while a selection is moved or resized (E2.9). */
+    var smartGuides = true
+    /** Guide lines shown while a selection is dragged. */
+    private var guides: List<uniffi.nb_ffi.GuideLine> = emptyList()
+    private val guidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = 0xFFE0409A.toInt()
+    }
     val autoShapes get() = tidyMode != uniffi.nb_ffi.TidyMode.FREE
     /** A stroke was kept with a suggested shape (tidy mode "suggest"): its id. */
     var onShapeSuggested: (String) -> Unit = {}
@@ -255,6 +335,15 @@ class InkView(context: Context) : View(context) {
     private var order: List<String> = emptyList()
     private var hidden: Set<String> = emptySet()
 
+    // Tile cache (P0-05) for pages with many strokes; see [InkTiles].
+    private val tiles = InkTiles()
+    /** Strokes from this many on are drawn through the tile cache (pref `tileCacheMin`; 0 = always, -1 = never). */
+    private val tileMin = context.getSharedPreferences("kahie", android.content.Context.MODE_PRIVATE).getInt("tileCacheMin", 250)
+    private var tileExcluded: List<String> = emptyList()
+    private var exclMoving = false
+    private var exclSelection: List<String>? = null
+    private var exclHidden: Set<String>? = null
+
     // Wet ink
     private val wet = ArrayList<FloatArray>() // x, y, pressure, tilt (page coords)
     private var wetTool = Tool.PEN
@@ -319,10 +408,17 @@ class InkView(context: Context) : View(context) {
             if (width > 0) fit()
         }
         attachments = d.attachmentBlocks()
+        val before = order
         order = d.layout()
         val live = order.toHashSet()
+        // Tiles to redraw: where strokes went away or came in, or everything if the stacking changed.
+        for ((k, p) in paths) if (k !in live) tiles.invalidate(inked(p))
         paths.keys.retainAll(live)
-        for (key in order) if (key !in paths) d.geometry(key)?.let { paths[key] = toPath(it) }
+        for (key in order) if (key !in paths) d.geometry(key)?.let { val p = toPath(it); paths[key] = p; tiles.invalidate(inked(p)) }
+        if (before.isNotEmpty() && order.size > 1) {
+            val was = before.toHashSet()
+            if (before.filter { it in live } != order.filter { it in was }) tiles.invalidateAll()
+        }
         maths = d.mathBlocks()
         plots = d.plotBlocks()
         images = d.imageBlocks()
@@ -347,6 +443,12 @@ class InkView(context: Context) : View(context) {
     /** Height of a rich text block (P1-17). */
     fun measureRich(text: String, spans: List<uniffi.nb_ffi.RichSpan>, width: Float, size: Float): Float =
         RichText.height(text, spans, width, size)
+
+    /** Page area a stroke covers, with room for its line width. */
+    private fun inked(p: CachedPath): RectF {
+        val pad = p.paint.strokeWidth / 2 + 2f
+        return RectF(p.bounds.left - pad, p.bounds.top - pad, p.bounds.right + pad, p.bounds.bottom + pad)
+    }
 
     private fun toPath(g: RenderItem): CachedPath {
         val c = g.coords
@@ -460,6 +562,12 @@ class InkView(context: Context) : View(context) {
     // ---------- drawing ----------
 
     override fun onDraw(canvas: Canvas) {
+        val t0 = System.nanoTime()
+        drawAll(canvas)
+        Diagnostics.time("page draw", (System.nanoTime() - t0) / 1e6)
+    }
+
+    private fun drawAll(canvas: Canvas) {
         canvas.save()
         if (infinite) canvas.drawColor(Color.WHITE)
         canvas.translate(ox, oy)
@@ -484,22 +592,10 @@ class InkView(context: Context) : View(context) {
                 canvas.restore()
             }
         }
-        // Strokes smaller than about a pixel on screen are skipped when zoomed far out.
-        val tiny = 0.6f / s
-        for (key in order) {
-            if (key in hidden) continue
-            val p = paths[key] ?: continue
-            if (moving && key.substringBefore(':') in selection) {
-                canvas.save()
-                canvas.concat(selMatrix)
-                canvas.drawPath(p.path, p.paint)
-                canvas.restore()
-            } else {
-                val b = p.bounds
-                if (!RectF.intersects(b, view) && !(b.isEmpty && view.contains(b.left, b.top))) continue
-                if (b.width() < tiny && b.height() < tiny) continue
-                canvas.drawPath(p.path, p.paint)
-            }
+        if (tileMin >= 0 && paths.size >= tileMin) {
+            drawInkTiles(canvas, view, moving)
+        } else {
+            drawStrokes(canvas, view, moving, Strokes.ALL)
         }
         for (p in erasePreview) canvas.drawPath(p.path, p.paint)
         for (a in attachments) {
@@ -541,6 +637,7 @@ class InkView(context: Context) : View(context) {
             }
             canvas.restore()
         }
+        drawPdfSelection(canvas)
         drawWet(canvas)
         bandPaint.strokeWidth = 1.5f * density / s
         band?.let { canvas.drawRect(it, bandPaint) }
@@ -568,6 +665,14 @@ class InkView(context: Context) : View(context) {
             }
             canvas.restore()
         }
+        if (guides.isNotEmpty()) {
+            guidePaint.strokeWidth = 1.2f * density / s
+            guidePaint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(6f * density / s, 4f * density / s), 0f)
+            for (g in guides) {
+                if (g.vertical) canvas.drawLine(g.at, g.from, g.at, g.to, guidePaint)
+                else canvas.drawLine(g.from, g.at, g.to, g.at, guidePaint)
+            }
+        }
         instruments.draw(canvas, s)
         guidedStart?.let { start ->
             val sp = instruments.spec
@@ -579,6 +684,53 @@ class InkView(context: Context) : View(context) {
         }
         canvas.restore()
         eraserCursor?.let { canvas.drawCircle(it[0], it[1], eraserRadius.toFloat() * density, eraserPaint) }
+    }
+
+    /** The strokes in `cull` (page units), straight from their paths. `moving` ones follow [selMatrix]. */
+    private enum class Strokes { ALL, STILL, MOVING }
+
+    private fun drawStrokes(canvas: Canvas, cull: RectF, moving: Boolean, which: Strokes) {
+        // Strokes smaller than about a pixel on screen are skipped when zoomed far out.
+        val tiny = 0.6f / s
+        for (key in order) {
+            if (key in hidden) continue
+            val p = paths[key] ?: continue
+            if (moving && key.substringBefore(':') in selection) {
+                if (which == Strokes.STILL) continue
+                canvas.save()
+                canvas.concat(selMatrix)
+                canvas.drawPath(p.path, p.paint)
+                canvas.restore()
+            } else {
+                if (which == Strokes.MOVING) continue
+                val b = p.bounds
+                if (!RectF.intersects(b, cull) && !(b.isEmpty && cull.contains(b.left, b.top))) continue
+                if (b.width() < tiny && b.height() < tiny) continue
+                canvas.drawPath(p.path, p.paint)
+            }
+        }
+    }
+
+    /**
+     * The same ink through the tile cache. Strokes being erased or moved are left out of the
+     * tiles (the tiles under them are redrawn when that changes) and drawn here.
+     */
+    private fun drawInkTiles(canvas: Canvas, view: RectF, moving: Boolean) {
+        val d = doc ?: return
+        if (moving != exclMoving || selection !== exclSelection || hidden !== exclHidden) {
+            val now = LinkedHashSet<String>(hidden)
+            if (moving) for (key in order) if (paths.containsKey(key) && key.substringBefore(':') in selection) now.add(key)
+            val old = tileExcluded.toHashSet()
+            for (k in old) if (k !in now) paths[k]?.let { tiles.invalidate(inked(it)) }
+            for (k in now) if (k !in old) paths[k]?.let { tiles.invalidate(inked(it)) }
+            tileExcluded = now.toList()
+            exclMoving = moving
+            exclSelection = selection
+            exclHidden = hidden
+        }
+        val more = tiles.draw(canvas, view, s, ox, oy, d, tileExcluded) { c, r -> drawStrokes(c, r, moving, Strokes.STILL) }
+        if (moving) drawStrokes(canvas, view, true, Strokes.MOVING)
+        if (more) postInvalidateOnAnimation()
     }
 
     private fun drawTemplate(canvas: Canvas, template: String) {
@@ -697,6 +849,7 @@ class InkView(context: Context) : View(context) {
             return handleGesture(e)
         }
         if (panning) return handleGesture(e)
+        if (pdfSelecting && !drawing && !erasing && e.pointerCount == 1) { handlePdfSelect(e); return true }
         if (readOnly) return handleGesture(e)
 
         if (tool == Tool.SELECT && !drawing && !erasing && e.pointerCount == 1) {
@@ -787,6 +940,12 @@ class InkView(context: Context) : View(context) {
                         1 -> {
                             val d0 = hypot(from[0] - cx, from[1] - cy).coerceAtLeast(1f)
                             tfScale = (hypot(x - cx, y - cy) / d0).coerceIn(0.05f, 20f)
+                            if (snapping && smartGuides) {
+                                // An edge of the resized selection snaps to the other objects.
+                                val r = d.snapScale(selection, tfScale.toDouble(), 8.0 * density / s)
+                                tfScale = r.scale.toFloat().coerceIn(0.05f, 20f)
+                                guides = r.guides
+                            }
                             selMatrix.setScale(tfScale, tfScale, cx, cy)
                         }
                         2 -> {
@@ -802,6 +961,13 @@ class InkView(context: Context) : View(context) {
                         else -> {
                             dragDx = x - from[0]
                             dragDy = y - from[1]
+                            if (snapping && smartGuides) {
+                                // Smart guides: edges and centres line up with the other objects.
+                                val r = d.snapMove(selection, dragDx.toDouble(), dragDy.toDouble(), 8.0 * density / s)
+                                dragDx = r.dx.toFloat()
+                                dragDy = r.dy.toFloat()
+                                guides = r.guides
+                            }
                             selMatrix.setTranslate(dragDx, dragDy)
                         }
                     }
@@ -867,6 +1033,7 @@ class InkView(context: Context) : View(context) {
     }
 
     private fun endDrag() {
+        guides = emptyList()
         dragFrom = null
         dragDx = 0f
         dragDy = 0f

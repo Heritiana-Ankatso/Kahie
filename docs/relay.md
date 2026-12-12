@@ -87,6 +87,10 @@ With an encrypted code (`e…`/`v…`), the relay stores and forwards only ciphe
 
 To revoke access, share the notebook again under a new code (export and re-import it, then Share) and delete the old `<notebook>*.db` and `.acl` files on the relay.
 
+## Large files (PDFs)
+
+The relay accepts messages of up to 16 MiB. Kahie splits bigger updates (a PDF of more than about 15 MB) into parts of at most 8 MiB and puts them back together on the other device, so PDFs of 100 MB or so sync, only slower. Nothing to configure, and relays from before this change work too. A reverse proxy must not cap WebSocket messages below 8 MiB (Caddy and nginx do not by default). The relay does not compact the log of a notebook's asset page once it holds parts; that log only grows when a PDF is added.
+
 ## Backups and privacy
 
 - Data lives in `KAHIE_RELAY_DATA`: one SQLite file per document. Back up that directory.

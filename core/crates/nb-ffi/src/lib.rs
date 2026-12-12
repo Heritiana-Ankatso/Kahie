@@ -19,10 +19,14 @@ uniffi::setup_scaffolding!();
 mod cas;
 mod docexport;
 mod editing;
+mod guides;
 mod hwr;
+mod inktiles;
 mod kahie_file;
+mod layers;
 mod library;
 mod notebook;
+mod parts;
 mod pdf;
 mod raster;
 mod search;
@@ -34,7 +38,7 @@ pub use hwr::{load_math_model, math_model_loaded, read_math, HwrPoint, MathReadi
 pub use kahie_file::{export_kahie, import_kahie};
 pub use library::{LibraryDoc, LibraryEntry, LibraryKind};
 pub use notebook::{NotebookDoc, OutlineEntry, OutlineKind};
-pub use pdf::{pdf_extract_text, pdf_file, pdf_import, PdfPageRef, PdfPageSize, PdfWord};
+pub use pdf::{pdf_extract_text, pdf_file, pdf_import, PdfPageRef, PdfPageSize, PdfSelection, PdfWord};
 pub use search::{parse_page_range, HitKind, SearchHit, SearchIndex};
 pub use sync::{sync_page_once, SyncListener, SyncSession, SyncStatus};
 pub use tools::{InstrumentKind, InstrumentSpec, TidyMode};
@@ -335,6 +339,8 @@ pub(crate) struct State {
     pub(crate) fresh: Vec<String>,
     /// Instrument lying on the page (E2.10); per view, not saved.
     pub(crate) instrument: Option<tools::InstrumentSpec>,
+    /// Spatial index of the ink for [`PageDoc::ink_tile`]; rebuilt lazily.
+    pub(crate) tiles: inktiles::TileScene,
 }
 
 /// Minimum time between two local history checkpoints of a page, and how many are kept.
@@ -435,6 +441,11 @@ fn new_id(seq: u64) -> String {
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     format!("{t:x}-{seq:x}")
+}
+
+/// Ids of `ids` that are on a shown, unlocked layer (E2.11).
+pub(crate) fn editable_only(page: &nb_model::Page, ids: Vec<String>) -> Vec<String> {
+    ids.into_iter().filter(|id| page.is_editable(id)).collect()
 }
 
 fn stroke_shape_points(s: &Stroke) -> Option<Vec<Point>> {
@@ -804,7 +815,7 @@ impl PageDoc {
         }
         let mut hit = false;
         for it in &page.items {
-            if set.contains(&it.id) {
+            if set.contains(&it.id) || !page.is_editable(&it.id) {
                 continue;
             }
             let touched = match &it.content {
@@ -891,15 +902,10 @@ impl PageDoc {
     /// Item keys in drawing order. A key changes whenever the item's geometry does,
     /// so the UI can cache one path per key.
     pub fn layout(&self) -> Vec<String> {
-        self.state
-            .lock()
-            .unwrap()
-            .doc
-            .page()
-            .items
-            .iter()
-            .map(item_key)
-            .collect()
+        let mut st = self.state.lock().unwrap();
+        let keys: Vec<String> = st.doc.page().drawing_order().into_iter().map(item_key).collect();
+        st.tiles.note_layout(&keys);
+        keys
     }
 
     // ----- selection -----
@@ -915,7 +921,11 @@ impl PageDoc {
         };
         let st = self.state.lock().unwrap();
         let page = st.doc.page();
-        page.with_groups(&nb_model::select::rect(&page.items, &r))
+        let hit: Vec<String> = nb_model::select::rect(&page.items, &r)
+            .into_iter()
+            .filter(|id| page.is_editable(id))
+            .collect();
+        editable_only(page, page.with_groups(&hit))
     }
 
     /// Bounding box of the given items as [x, y, w, h], or empty if none exist.
@@ -1103,7 +1113,17 @@ impl PageDoc {
         }
         let new_ids = copies.iter().map(|c| c.id.clone()).collect();
         let op = Op::add(st.doc.page(), copies);
+        // Copies stay on the layer of their original (E2.11) when the originals share one.
+        let layers: HashSet<String> = renamed
+            .iter()
+            .map(|(old, _)| st.doc.page().layer_of(old).id.clone())
+            .collect();
+        let previous = st.doc.active_layer().to_string();
+        if let (1, Some(l)) = (layers.len(), layers.iter().next()) {
+            st.doc.set_active_layer(Some(l));
+        }
         editing::commit_copies(&mut st, op, &renamed, &groups);
+        st.doc.set_active_layer(Some(&previous));
         new_ids
     }
 
@@ -1113,8 +1133,8 @@ impl PageDoc {
         let st = self.state.lock().unwrap();
         st.doc
             .page()
-            .items
-            .iter()
+            .drawing_order()
+            .into_iter()
             .filter_map(|it| match &it.content {
                 Content::Image { rect, asset } => Some(ImageBlock {
                     key: item_key(it),
@@ -1187,7 +1207,12 @@ impl PageDoc {
 
     pub fn plot_blocks(&self) -> Vec<PlotBlock> {
         let st = self.state.lock().unwrap();
-        st.doc.page().items.iter().filter_map(plot_block).collect()
+        st.doc
+            .page()
+            .drawing_order()
+            .into_iter()
+            .filter_map(plot_block)
+            .collect()
     }
 
     /// Add a plot box at (x, y) of `width` × `height` for the window [x0, x1] × [y0, y1].
@@ -1322,7 +1347,11 @@ impl PageDoc {
             .items
             .iter()
             .rev()
-            .find(|it| matches!(it.content, Content::Plot { .. }) && it.bounds().contains(x, y))
+            .find(|it| {
+                st.doc.page().is_editable(&it.id)
+                    && matches!(it.content, Content::Plot { .. })
+                    && it.bounds().contains(x, y)
+            })
             .map(|it| it.id.clone())
     }
 
@@ -1332,8 +1361,8 @@ impl PageDoc {
         let st = self.state.lock().unwrap();
         st.doc
             .page()
-            .items
-            .iter()
+            .drawing_order()
+            .into_iter()
             .filter_map(|it| match &it.content {
                 Content::Math {
                     rect,
@@ -1419,7 +1448,11 @@ impl PageDoc {
             .items
             .iter()
             .rev()
-            .find(|it| matches!(it.content, Content::Math { .. }) && it.bounds().contains(x, y))
+            .find(|it| {
+                st.doc.page().is_editable(&it.id)
+                    && matches!(it.content, Content::Math { .. })
+                    && it.bounds().contains(x, y)
+            })
             .map(|it| it.id.clone())
     }
 
@@ -1430,8 +1463,8 @@ impl PageDoc {
         let st = self.state.lock().unwrap();
         st.doc
             .page()
-            .items
-            .iter()
+            .drawing_order()
+            .into_iter()
             .filter_map(|it| match &it.content {
                 Content::Text {
                     rect,
@@ -1530,7 +1563,11 @@ impl PageDoc {
             .items
             .iter()
             .rev()
-            .find(|it| matches!(it.content, Content::Text { .. }) && it.bounds().contains(x, y))
+            .find(|it| {
+                st.doc.page().is_editable(&it.id)
+                    && matches!(it.content, Content::Text { .. })
+                    && it.bounds().contains(x, y)
+            })
             .map(|it| it.id.clone())
     }
 
@@ -1556,6 +1593,7 @@ impl PageDoc {
                 erasing: None,
                 partial: None,
                 instrument: None,
+                tiles: Default::default(),
                 seq: 0,
                 fresh: Vec::new(),
             }),

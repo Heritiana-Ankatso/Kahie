@@ -68,8 +68,10 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         val addPage: () -> Unit,
         val toggleShapes: () -> Unit,
         val pdfText: () -> Unit,
+        val pdfSelect: () -> Unit,
         val tutorials: () -> Unit,
         val settings: () -> Unit,
+        val report: () -> Unit,
         val syncStatus: () -> Unit,
         /** Lasso selection (P1-14), tool options: pencil, brush, eraser modes (P1-10/11), search (P1-32). */
         val lasso: () -> Unit = {},
@@ -77,6 +79,8 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         val search: () -> Unit = {},
         /** Virtual instruments (E2.10). */
         val instruments: () -> Unit = {},
+        /** Layers dialog (E2.11). */
+        val layers: () -> Unit = {},
         /** One of [EditingUi.widths] chosen on the bar (index); saved as the width preset. */
         val widthPreset: (Int) -> Unit = {},
         /** The width preset in use, to mark its button. */
@@ -716,11 +720,16 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         if (!advanced) tools += MoreItem(R.drawable.ic_m_shapes, R.string.shapes_title, action = act.toggleShapes)
         if (!advanced) tools += MoreItem(R.drawable.ic_m_ruler, R.string.instruments, action = act.instruments)
         tools += MoreItem(R.drawable.ic_pen, R.string.tool_options, action = act.toolOptions)
-        if (ink.doc?.pdfSource() != null) tools += MoreItem(R.drawable.ic_m_paper, R.string.pdf_text, action = act.pdfText)
+        tools += MoreItem(R.drawable.ic_m_layers, R.string.layers, action = act.layers)
+        if (ink.doc?.pdfSource() != null) {
+            tools += MoreItem(R.drawable.ic_m_cursor, R.string.pdf_select, action = act.pdfSelect)
+            tools += MoreItem(R.drawable.ic_m_paper, R.string.pdf_text, action = act.pdfText)
+        }
         groups += MoreGroup(R.string.more_tools, tools)
         val last = ArrayList<MoreItem>()
         last += MoreItem(R.drawable.ic_m_settings, R.string.settings, action = act.settings)
         last += MoreItem(R.drawable.ic_m_help, R.string.tutorials, action = act.tutorials)
+        last += MoreItem(R.drawable.ic_m_help, R.string.report_problem, action = act.report)
         last += MoreItem(R.drawable.ic_trash, R.string.clear, danger = true, action = act.clear)
         groups += MoreGroup(null, last)
 

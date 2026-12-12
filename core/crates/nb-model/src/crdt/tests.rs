@@ -719,3 +719,140 @@ fn plain_text_blocks_from_older_versions_still_load() {
     };
     assert!(spans[0].italic);
 }
+
+#[test]
+fn layers_are_stored_synced_and_undoable() {
+    let mut a = CrdtPage::new("p", 1);
+    assert_eq!(
+        a.page().layers,
+        vec![Layer::base()],
+        "a new page has the base layer only"
+    );
+    a.apply(&Op::add(
+        a.page(),
+        vec![stroke("x", &[(0.0, 0.0), (5.0, 5.0)]), text("y", "t")],
+    ));
+    assert!(a.add_layer("l1", "Notes"));
+    assert!(!a.add_layer("l1", "again"), "ids are unique");
+    assert!(!a.add_layer("base", "no"), "the base layer exists");
+    assert_eq!(
+        a.page().layers.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(),
+        ["base", "l1"]
+    );
+    assert!(a.assign_layer(&["y"], "l1"));
+    assert!(!a.assign_layer(&["y"], "l1"), "no change");
+    assert!(!a.assign_layer(&["y"], "nope"), "unknown layer");
+    assert_eq!(a.page().layer_of("y").id, "l1");
+    assert_eq!(a.page().layer_of("x").id, BASE_LAYER);
+
+    // hide and lock
+    assert!(a.set_layer_visible("l1", false));
+    assert!(a.page().is_hidden("y") && !a.page().is_hidden("x"));
+    assert_eq!(a.page().drawing_order().len(), 1);
+    assert!(a.set_layer_visible("l1", true));
+    assert!(a.set_layer_locked("l1", true));
+    assert!(a.page().is_locked("y") && !a.page().is_editable("y") && a.page().is_editable("x"));
+    assert_eq!(a.page().drawing_order().len(), 2, "locked items are still drawn");
+    assert!(!a.set_layer_locked("l1", true), "no change");
+
+    // sync to a second replica
+    let mut b = CrdtPage::new("p", 2);
+    sync(&mut a, &mut b);
+    assert_eq!(a.page(), b.page());
+    assert_eq!(b.page().layer_of("y").id, "l1");
+
+    // layer order: the new layer is on top, moving swaps places
+    assert!(a.move_layer("l1", false));
+    assert_eq!(a.page().layers[0].id, "l1");
+    assert_eq!(a.page().drawing_order()[0].id, "y", "items follow their layer's place");
+    assert!(!a.move_layer("l1", false), "already at the bottom");
+    assert!(a.move_layer("l1", true));
+
+    // undo steps
+    assert!(a.undo()); // move up
+    assert!(a.undo()); // move down
+    assert_eq!(a.page().layers[1].id, "l1");
+    assert!(a.undo()); // lock
+    assert!(!a.page().is_locked("y"));
+
+    // deleting a layer keeps its items, on the base layer
+    assert!(a.delete_layer("l1"));
+    assert!(!a.delete_layer("base"));
+    assert_eq!(a.page().layers, vec![Layer::base()]);
+    assert_eq!(a.page().items.len(), 2);
+    assert_eq!(a.page().layer_of("y").id, BASE_LAYER);
+    assert!(a.undo());
+    assert_eq!(a.page().layer_of("y").id, "l1", "undo restores the layer and its items");
+}
+
+#[test]
+fn new_objects_go_to_the_active_layer() {
+    let mut p = CrdtPage::new("p", 1);
+    p.add_layer("l1", "Layer 2");
+    p.set_active_layer(Some("l1"));
+    assert_eq!(p.active_layer(), "l1");
+    p.apply(&Op::add(p.page(), vec![stroke("a", &[(0.0, 0.0), (5.0, 5.0)])]));
+    assert_eq!(p.page().layer_of("a").id, "l1");
+    // a hidden or locked active layer falls back to the base layer
+    p.set_layer_locked("l1", true);
+    assert_eq!(p.active_layer(), BASE_LAYER);
+    p.apply(&Op::add(p.page(), vec![stroke("b", &[(0.0, 0.0), (5.0, 5.0)])]));
+    assert_eq!(p.page().layer_of("b").id, BASE_LAYER);
+    p.set_layer_locked("l1", false);
+    // adding and drawing is one undo step, including the layer
+    p.apply(&Op::add(p.page(), vec![stroke("c", &[(0.0, 0.0), (5.0, 5.0)])]));
+    assert!(p.undo());
+    assert!(!ids(&p).contains(&"c"));
+    assert!(!p.page().layer_of.contains_key("c"), "no stale layer entry in the view");
+    assert!(p.redo());
+    assert_eq!(p.page().layer_of("c").id, "l1");
+    // deleting the active layer resets it
+    p.delete_layer("l1");
+    assert_eq!(p.active_layer(), BASE_LAYER);
+}
+
+#[test]
+fn layer_state_survives_snapshot_and_json() {
+    let mut p = CrdtPage::new("p", 1);
+    p.apply(&Op::add(p.page(), vec![stroke("a", &[(0.0, 0.0), (5.0, 5.0)])]));
+    let plain = serde_json::to_value(p.page()).unwrap();
+    assert!(
+        plain.get("layers").is_none() && plain.get("layer_of").is_none(),
+        "unchanged format for plain pages"
+    );
+    p.add_layer("l1", "Grid");
+    p.assign_layer(&["a"], "l1");
+    p.set_layer_visible("l1", false);
+    p.rename_layer(BASE_LAYER, "Paper");
+    let q = CrdtPage::from_snapshot(&p.snapshot(), 2).unwrap();
+    assert_eq!(q.page(), p.page());
+    let json = serde_json::to_string(p.page()).unwrap();
+    let back: Page = serde_json::from_str(&json).unwrap();
+    assert_eq!(&back, p.page());
+    assert_eq!(back.layers[0].name, "Paper");
+    assert!(!back.layers[1].visible);
+    let migrated = CrdtPage::from_page(&back, 3);
+    assert_eq!(migrated.page().layers, back.layers);
+    assert_eq!(migrated.page().layer_of, back.layer_of);
+}
+
+#[test]
+fn concurrent_layer_edits_converge() {
+    let mut a = CrdtPage::new("p", 1);
+    a.apply(&Op::add(a.page(), vec![stroke("a", &[(0.0, 0.0), (5.0, 5.0)])]));
+    a.add_layer("l1", "One");
+    let mut b = CrdtPage::new("p", 2);
+    sync(&mut a, &mut b);
+    a.set_layer_visible("l1", false);
+    b.rename_layer("l1", "Uno");
+    b.add_layer("l2", "Two");
+    a.add_layer("l3", "Three");
+    sync(&mut a, &mut b);
+    assert_eq!(a.page(), b.page());
+    let l1 = a.page().layer_by_id("l1");
+    assert!(
+        !l1.visible && l1.name == "Uno",
+        "edits of different fields both survive"
+    );
+    assert_eq!(a.page().layers.len(), 4);
+}

@@ -1,6 +1,7 @@
 //! Shape recognition: turns a hand-drawn stroke into a clean geometric
 //! interpretation. Raw ink is never modified (ADR-0003). Port of `app/web/src/shapes.js`.
 
+pub mod align;
 pub mod glyph;
 pub mod hwr;
 pub mod instruments;
