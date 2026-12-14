@@ -25,6 +25,11 @@ import kotlin.math.min
 class InkView(context: Context) : View(context) {
     enum class Tool { PEN, PENCIL, BRUSH, HIGHLIGHTER, ERASER, TEXT, SELECT, MATH, PLOT }
 
+    private companion object {
+        /** Tools that write or erase with a stroke. */
+        val INK_TOOLS = setOf(Tool.PEN, Tool.PENCIL, Tool.BRUSH, Tool.HIGHLIGHTER, Tool.ERASER)
+    }
+
     /** Optional low-latency renderer for the stroke in progress (see [JetpackWetInk]). */
     interface WetInk {
         /** Returns false if the stroke could not be started; InkView then draws it itself. */
@@ -157,7 +162,8 @@ class InkView(context: Context) : View(context) {
     /** Virtual instruments (E2.10). */
     val instruments by lazy { InstrumentOverlay(density) }
     private var guidedStart: Double? = null
-    var fingerDraws = true
+    /** What one finger does once a stylus has been used (default: erase). */
+    var fingerAction = FingerAction.ERASE
     /** Eraser tool erases only what it touches (P1-11) instead of whole strokes. */
     var partialEraser = false
     /** The stylus eraser end erases partially (else whole strokes). */
@@ -323,7 +329,20 @@ class InkView(context: Context) : View(context) {
     private var ox = 0f
     private var oy = 0f
     private var fitted = false
-    private var stylusSeen = false
+    /** A stylus has been used on this tablet; restored from the preferences (EditingUi). */
+    var stylusSeen = false
+    /** Called the first time a stylus touches or hovers, so it can be stored. */
+    var onStylusSeen: () -> Unit = {}
+    /** Palm rejection (pointer classification); handedness set from the preferences. */
+    val palm by lazy {
+        val dm = resources.displayMetrics
+        val xdpi = if (dm.xdpi in 100f..1000f) dm.xdpi else dm.density * 160f
+        PalmRejection(xdpi / 25.4f)
+    }
+    /** The stroke or erase in progress was started by the stylus (a palm must not cut it). */
+    private var inkByStylus = false
+    /** The rest of this touch sequence is ignored (it started on a palm, or its owner left or was a palm). */
+    private var ignoreRest = false
 
     private class CachedPath(val path: Path, val paint: Paint) {
         val bounds = RectF().also { path.computeBounds(it, true) }
@@ -832,14 +851,94 @@ class InkView(context: Context) : View(context) {
     // ---------- input ----------
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        val masked = e.actionMasked
+        if (masked == MotionEvent.ACTION_DOWN) { palm.reset(); ignoreRest = false }
+        val id = e.getPointerId(e.actionIndex)
+        val r = try { handleTouch(e) } finally {
+            when (masked) {
+                MotionEvent.ACTION_POINTER_UP -> palm.up(id)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { palm.reset(); ignoreRest = false }
+            }
+        }
+        return r
+    }
+
+    private fun isStylusTool(t: Int) = t == MotionEvent.TOOL_TYPE_STYLUS || t == MotionEvent.TOOL_TYPE_ERASER
+
+    /**
+     * Palm rejection (see [PalmRejection]): classify the pointer that went down, notice a finger
+     * that grew into a palm or that Android cancelled, undo what a palm started, let a stylus that
+     * lands while a palm rests write at once, and never let a palm cut a stylus stroke.
+     * Returns true when the event is fully handled here.
+     */
+    private fun filterPalms(e: MotionEvent): Boolean {
+        val masked = e.actionMasked
+        val i = e.actionIndex
+        val id = e.getPointerId(i)
+        val toolType = e.getToolType(i)
+        val isStylus = isStylusTool(toolType)
+        when (masked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN ->
+                palm.down(id, isStylus, toolType == PalmRejection.TOOL_TYPE_PALM, e.getX(i), e.getY(i), e.getTouchMajor(i), e.eventTime)
+            MotionEvent.ACTION_MOVE -> for (k in 0 until e.pointerCount) {
+                if (!isStylusTool(e.getToolType(k))) palm.move(e.getPointerId(k), e.getTouchMajor(k))
+            }
+            MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP ->
+                if (android.os.Build.VERSION.SDK_INT >= 33 && (e.flags and MotionEvent.FLAG_CANCELED) != 0) palm.markPalm(id)
+        }
+        // What a finger started turned out to be a palm's: undo it (stroke and erase are transactions).
+        if ((drawing || erasing) && !inkByStylus && palm.kindOf(activePointer) == PointerKind.PALM) {
+            cancelInk(e)
+            ignoreRest = true
+        }
+        if (panning && palm.palmDown) {
+            panning = false
+            ignoreRest = true
+        }
+        // A stylus landing while a palm (or a finger) is down: that hand is resting; write with the stylus.
+        if (masked == MotionEvent.ACTION_POINTER_DOWN && isStylus) {
+            if ((drawing || erasing) && !inkByStylus) cancelInk(e)
+            panning = false
+            ignoreRest = true
+            if (!drawing && !erasing && !readOnly && tool in INK_TOOLS) {
+                ignoreRest = false
+                beginInk(e, i, TouchUse.DRAW)
+            }
+            return true
+        }
+        // The pointer that was writing or erasing lifted while others (palms) stay down.
+        if (masked == MotionEvent.ACTION_POINTER_UP && id == activePointer && (drawing || erasing)) {
+            if (palm.kindOf(id) == PointerKind.PALM) cancelInk(e) else if (erasing) endErase() else endInk(e)
+            ignoreRest = true
+            return true
+        }
+        if (ignoreRest) {
+            if (masked == MotionEvent.ACTION_CANCEL) cancelInk(e)
+            return true
+        }
+        // A palm going down or up changes nothing else.
+        if ((masked == MotionEvent.ACTION_POINTER_DOWN || masked == MotionEvent.ACTION_POINTER_UP) &&
+            palm.kindOf(id) == PointerKind.PALM) return true
+        if (masked == MotionEvent.ACTION_DOWN && palm.kindOf(id) == PointerKind.PALM) {
+            ignoreRest = true
+            return true
+        }
+        return false
+    }
+
+    private fun handleTouch(e: MotionEvent): Boolean {
+        if ((0 until e.pointerCount).any { isStylusTool(e.getToolType(it)) }) noteStylus(e)
+        if (filterPalms(e)) return true
         val toolType = e.getToolType(e.actionIndex)
-        val isStylus = toolType == MotionEvent.TOOL_TYPE_STYLUS || toolType == MotionEvent.TOOL_TYPE_ERASER
-        if (isStylus) stylusSeen = true
-        val fingerNavOnly = stylusSeen && !fingerDraws
+        val inkTool = tool in INK_TOOLS
+        val use = FingerInput.use(toolType == MotionEvent.TOOL_TYPE_FINGER, stylusSeen, fingerAction, inkTool)
+        val fingerNavOnly = use == TouchUse.NAVIGATE
+        // Two or more real fingers (no palm, no stylus) navigate.
+        val fingers = palm.fingerCount >= 2 && !palm.palmDown && !palm.stylusDown
 
         // A finger on an instrument moves, turns or opens it (E2.10); a second finger navigates.
         if (instruments.spec != null && !drawing && !erasing && toolType == MotionEvent.TOOL_TYPE_FINGER) {
-            if (e.pointerCount >= 2) {
+            if (fingers) {
                 instruments.cancelDrag()
             } else if ((instruments.dragging || e.actionMasked == MotionEvent.ACTION_DOWN) &&
                 instruments.touch(e.actionMasked, toPageX(e.x), toPageY(e.y), s)) {
@@ -849,11 +948,11 @@ class InkView(context: Context) : View(context) {
         }
 
         // Two or more fingers, or fingers while a stylus is in use: pan and zoom.
-        if (!drawing && !erasing && (e.pointerCount >= 2 || (toolType == MotionEvent.TOOL_TYPE_FINGER && fingerNavOnly))) {
+        if (!drawing && !erasing && (fingers || (toolType == MotionEvent.TOOL_TYPE_FINGER && fingerNavOnly))) {
             return handleGesture(e)
         }
-        if ((drawing || erasing) && e.pointerCount >= 2 && toolType == MotionEvent.TOOL_TYPE_FINGER && e.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
-            // A second finger means the user is navigating: drop the stroke.
+        if ((drawing || erasing) && !inkByStylus && fingers && e.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
+            // A second finger (not a palm) means the user is navigating: drop the finger's stroke.
             cancelInk(e)
             return handleGesture(e)
         }
@@ -886,18 +985,7 @@ class InkView(context: Context) : View(context) {
             return true
         }
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                requestUnbufferedDispatch(e)
-                activePointer = e.getPointerId(0)
-                // Stylus eraser end and side button (P1-11): mapped in the tool options.
-                val side = (e.buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY) != 0
-                when {
-                    tool == Tool.ERASER -> startErase(e.x, e.y, partialEraser)
-                    toolType == MotionEvent.TOOL_TYPE_ERASER -> startErase(e.x, e.y, eraserEndPartial)
-                    side && sideButton != 2 -> startErase(e.x, e.y, sideButton == 1)
-                    else -> startInk(e)
-                }
-            }
+            MotionEvent.ACTION_DOWN -> beginInk(e, 0, use)
             MotionEvent.ACTION_MOVE -> {
                 val idx = e.findPointerIndex(activePointer)
                 if (idx < 0) return true
@@ -907,6 +995,26 @@ class InkView(context: Context) : View(context) {
             MotionEvent.ACTION_CANCEL -> cancelInk(e)
         }
         return true
+    }
+
+    /** Start a stroke or an erase with pointer [i] (ACTION_DOWN, or a stylus landing beside a palm). */
+    private fun beginInk(e: MotionEvent, i: Int, use: TouchUse) {
+        requestUnbufferedDispatch(e)
+        activePointer = e.getPointerId(i)
+        val toolType = e.getToolType(i)
+        inkByStylus = isStylusTool(toolType)
+        val x = e.getX(i)
+        val y = e.getY(i)
+        // Stylus eraser end and side button (P1-11): mapped in the tool options.
+        val side = (e.buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY) != 0
+        when {
+            tool == Tool.ERASER -> startErase(x, y, partialEraser)
+            toolType == MotionEvent.TOOL_TYPE_ERASER -> startErase(x, y, eraserEndPartial)
+            side && sideButton != 2 -> startErase(x, y, sideButton == 1)
+            // A finger erases (default once a stylus is used), like the eraser tool.
+            use == TouchUse.ERASE -> startErase(x, y, partialEraser)
+            else -> startInk(e, i)
+        }
     }
 
     private fun handleSelect(e: MotionEvent) {
@@ -1123,12 +1231,12 @@ class InkView(context: Context) : View(context) {
         return if (t.isNaN()) 0f else t.coerceIn(0f, (Math.PI / 2).toFloat())
     }
 
-    private fun startInk(e: MotionEvent) {
+    private fun startInk(e: MotionEvent, i: Int = 0) {
         val d = doc ?: return
-        val x = toPageX(e.x)
-        val y = toPageY(e.y)
-        val p = pressureOf(e, 0)
-        val t = tiltOf(e, 0)
+        val x = toPageX(e.getX(i))
+        val y = toPageY(e.getY(i))
+        val p = pressureOf(e, i)
+        val t = tiltOf(e, i)
         wetTool = if (tool in listOf(Tool.PEN, Tool.PENCIL, Tool.BRUSH, Tool.HIGHLIGHTER)) tool else Tool.PEN
         val hl = wetTool == Tool.HIGHLIGHTER
         d.setInstrument(instruments.forStroke(s))
@@ -1149,7 +1257,7 @@ class InkView(context: Context) : View(context) {
         val color = if (hl) (highlighterColor and 0xFFFFFF) or (90 shl 24) else penColor
         val sizePx = (widthFor(wetTool) * s).toFloat()
         fastWet = if (guided || (!pressure && !hl)) false else wetInk?.start(e, activePointer, hl, color, sizePx) ?: false
-        holdX = e.x; holdY = e.y
+        holdX = e.getX(i); holdY = e.getY(i)
         if (!guided) armHold()
         invalidate()
     }
@@ -1266,6 +1374,20 @@ class InkView(context: Context) : View(context) {
         eraserCursor = null
         refresh()
         if (changed) onChanged()
+    }
+
+    /** Remember where and when the stylus last was (palm rejection) and that a stylus is used. */
+    private fun noteStylus(e: MotionEvent) {
+        for (k in 0 until e.pointerCount) {
+            if (isStylusTool(e.getToolType(k))) palm.stylus(e.getX(k), e.getY(k), e.eventTime)
+        }
+        if (!stylusSeen) { stylusSeen = true; onStylusSeen() }
+    }
+
+    override fun onHoverEvent(e: MotionEvent): Boolean {
+        // Hovering (and leaving hover) counts as stylus use: the hand is about to rest or just rested.
+        if (isStylusTool(e.getToolType(0))) noteStylus(e)
+        return super.onHoverEvent(e)
     }
 
     override fun onGenericMotionEvent(e: MotionEvent): Boolean {

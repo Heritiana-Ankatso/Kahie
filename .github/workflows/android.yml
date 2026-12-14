@@ -112,7 +112,7 @@ jobs:
           KAHIE_VERSION_CODE: ${{ github.run_number }}
           KAHIE_KEYSTORE_PASSWORD: ${{ secrets.KAHIE_KEYSTORE_PASSWORD }}
           KAHIE_KEY_ALIAS: ${{ secrets.KAHIE_KEY_ALIAS }}
-        run: ./gradlew --no-daemon assembleDebug assembleRelease
+        run: ./gradlew --no-daemon assembleDebug assembleRelease testDebugUnitTest
 
       - name: Check the release signature
         if: steps.key.outputs.signed == 'true'

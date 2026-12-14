@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Emulator smoke test: install, launch, draw two strokes and check that ink appears, then open
 # the text (with the CAS), maths, plot and pages tools, with a screenshot after each; nothing may crash.
+# Last, the stylus and finger defaults: a stylus stroke draws, then a finger over it erases it.
 # Run from the repository root with an emulator attached (CI: android.yml, job "smoke").
 set -Eeuo pipefail
 APK=${APK:-app/android/app/build/outputs/apk/debug/app-debug.apk}
@@ -158,6 +159,30 @@ if grep -E "FATAL EXCEPTION|AndroidRuntime: .*Exception" "$OUT/logcat.txt"; then
 fi
 adb shell pidof app.kahie >/dev/null || { echo "app is not running with the tile cache"; crashlog; exit 1; }
 echo "smoke: tile cache OK"
+
+# ---- stylus draws, finger erases (default once a stylus is used) ----
+# Until now no stylus has touched this emulator, so fingers drew. A stylus stroke turns the default
+# on (and is stored); a finger swiped over that stroke must then erase it.
+step "stylus and finger"
+sx0=$((W * 6 / 10)); sx1=$((W * 9 / 10)); sy0=$((H * 62 / 100)); sy1=$((H * 67 / 100))
+adb exec-out screencap -p > "$OUT/stylus-before.png"
+adb shell input stylus swipe "$sx0" "$sy0" "$sx1" "$sy1" 700
+adb shell input stylus swipe "$sx0" "$sy1" "$sx1" "$sy0" 700
+sleep 2
+adb exec-out screencap -p > "$OUT/stylus-after.png"
+python3 app/android/ci/ink_check.py "$OUT/stylus-before.png" "$OUT/stylus-after.png" "$sx0" "$sy0" "$sx1" "$sy1"
+# Wait past palm rejection's time windows (a finger within 0.5 s of the stylus, or near the writing
+# hand within 1 s, is taken for a palm), then erase with a finger.
+sleep 2
+adb shell input swipe "$sx0" "$(((sy0 + sy1) / 2))" "$sx1" "$(((sy0 + sy1) / 2))" 700
+sleep 2
+adb exec-out screencap -p > "$OUT/finger-erased.png"
+python3 app/android/ci/ink_check.py "$OUT/stylus-after.png" "$OUT/finger-erased.png" "$sx0" "$sy0" "$sx1" "$sy1" --gone
+adb logcat -d > "$OUT/logcat.txt"
+if grep -E "FATAL EXCEPTION|AndroidRuntime: .*Exception" "$OUT/logcat.txt"; then
+  echo "app crashed with stylus and finger input"; crashlog; exit 1
+fi
+echo "smoke: stylus draws, finger erases OK"
 
 # ---- page panel (wide screens) ----
 # Pretend to be a tablet (800 dp wide) so the page panel docks at the left; hide it with its ‹

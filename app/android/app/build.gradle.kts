@@ -29,7 +29,7 @@ android {
         targetSdk = 35
         // CI passes its run number so each build installs as an update over the previous one.
         versionCode = System.getenv("KAHIE_VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = "0.1.0-alpha.6"
+        versionName = "0.1.0-alpha.7"
     }
 
     // Release key from the environment (CI secrets; see app/android/README.md). Without it,
@@ -81,6 +81,8 @@ dependencies {
     implementation("com.caverock:androidsvg-aar:1.4")
     // Handwritten text to characters, on device (ML Kit; closed source, see D2 in docs/decisions-open.md).
     implementation("com.google.mlkit:digital-ink-recognition:18.1.0")
+    // JVM unit tests for plain-Kotlin logic (FingerInputTest).
+    testImplementation("junit:junit:4.13.2")
 }
 
 tasks.named("preBuild") { dependsOn(buildRustCore) }
