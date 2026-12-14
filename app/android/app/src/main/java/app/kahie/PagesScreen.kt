@@ -47,9 +47,9 @@ class PagesScreen(
 
     init {
         titleView.text = activity.getString(R.string.pages)
-        action(activity.getString(R.string.add_page)) { dismiss(); host.addPage() }
-        action(activity.getString(R.string.search)) { dismiss(); host.search() }
-        action(activity.getString(R.string.more)) { dismiss(); host.more() }
+        iconAction(R.drawable.ic_search, activity.getString(R.string.search)) { dismiss(); host.search() }
+        iconAction(R.drawable.ic_more, activity.getString(R.string.more)) { dismiss(); host.more() }
+        primaryAction(icon = R.drawable.ic_plus, label = activity.getString(R.string.add_page)) { dismiss(); host.addPage() }
         header.addView(label(activity.getString(R.string.pages_drag_hint), 13f, MUTED))
     }
 
@@ -84,12 +84,17 @@ class PagesScreen(
     private fun pageRow(e: OutlineEntry, number: Int) = LinearLayout(activity).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(indent(e) + px(4), px(6), px(4), px(6))
-        if (e.pageId == currentPageId) setBackgroundColor(0x1A2B59C3)
+        setPadding(indent(e) + px(8), px(8), px(8), px(8))
+        val current = e.pageId == currentPageId
+        background = Ui.ripple(activity, 14f, if (current) Ui.rounded(activity, 14f, ACCENT_SOFT) else null)
         val thumbW = px(64)
         val thumb = ImageView(activity).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
-            setBackgroundColor(0xFFFFFFFF.toInt())
+            background = Ui.rounded(activity, 6f, activity.getColor(R.color.kahie_paper), if (current) ACCENT else Ui.alpha(INK, 0x1A))
+            clipToOutline = true
+            elevation = 2 * dp
+            val pad = px(1)
+            setPadding(pad, pad, pad, pad)
             contentDescription = activity.getString(R.string.page_n, number)
         }
         addView(thumb, LinearLayout.LayoutParams(thumbW, (thumbW * 1.414f).toInt()))
@@ -97,8 +102,8 @@ class PagesScreen(
         if (id != null) Thumbnails.load(activity, thumb, notebook.pagePath(id), thumbW, if (id == currentPageId) openDoc else null)
         val text = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(px(12), 0, 0, 0)
-            addView(label(activity.getString(R.string.page_n, number), 12f, MUTED))
+            setPadding(px(16), 0, 0, 0)
+            addView(label(activity.getString(R.string.page_n, number), 12f, if (current) ACCENT else MUTED, bold = current))
             addView(label(e.title.ifEmpty { activity.getString(R.string.untitled_page) }, 16f, if (e.title.isEmpty()) MUTED else INK, e.pageId == currentPageId))
         }
         addView(text, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -109,7 +114,9 @@ class PagesScreen(
     private fun sectionRow(entries: List<OutlineEntry>, i: Int): View {
         val e = entries[i]
         return label("▸  " + e.title.ifEmpty { activity.getString(R.string.new_section) }, 17f, INK, bold = true).apply {
-            setPadding(indent(e) + px(4), px(14), px(4), px(8))
+            setPadding(indent(e) + px(8), px(18), px(8), px(8))
+            setTextColor(MUTED)
+            textSize = 14f
             isClickable = true
             setOnClickListener { dismiss(); host.section(entries, i) }
         }
@@ -154,7 +161,7 @@ class PagesScreen(
     /** Where a drop would land: a line above or below the row, or the whole row (into a section). */
     private inner class Mark(private val zone: Zone) : Drawable() {
         private val paint = Paint().apply { color = ACCENT; strokeWidth = 3 * dp }
-        private val fill = Paint().apply { color = 0x222B59C3 }
+        private val fill = Paint().apply { color = ACCENT_SOFT }
         override fun draw(c: Canvas) {
             val b = bounds
             when (zone) {

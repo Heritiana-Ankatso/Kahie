@@ -87,4 +87,8 @@
     <string name="instrument_square_45">Fandrafetana 45°</string>
     <string name="instrument_square_30_60">Fandrafetana 30°–60°</string>
     <string name="guides_toggle">Asehoy ny tsipika fampitovy rehefa mamindra na manova habe</string>
+    <string name="lib_folders">Lahatahiry</string>
+    <string name="focus_mode">Fifantohana</string>
+    <string name="focus_exit">Asehoy ny fitaovana</string>
+    <string name="focus_tools">Fitaovana fifantohana</string>
 </resources>

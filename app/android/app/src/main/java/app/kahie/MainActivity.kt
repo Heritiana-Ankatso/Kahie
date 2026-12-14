@@ -53,6 +53,11 @@ class MainActivity : Activity() {
     private val panelWidth get() = (136 * resources.displayMetrics.density).toInt()
     /** The floating ‹ n / m › pill, hidden while the page panel shows. */
     private var pageNavView: View? = null
+    /** The top bar or side rail, hidden in focus mode. */
+    private var barView: View? = null
+    /** Focus mode's floating pill of tools; shown instead of the bars. */
+    private var focusView: View? = null
+    private var focusOn = false
     private val pageLabel: TextView get() = toolbar.pageLabel
     /** One-time tips and the interactive tutorials (P1-40). */
     private lateinit var coach: Coach
@@ -240,6 +245,16 @@ class MainActivity : Activity() {
             root.addView(page, if (toolbar.side) LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
                 else LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
+        // Focus mode: only a small pill of tools in the top corner on the free hand's side.
+        barView = bar
+        val pill = toolbar.focusPill { setFocus(false) }
+        pill.visibility = View.GONE
+        focusView = pill
+        page.addView(pill, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or (if (toolbar.leftHanded) Gravity.END else Gravity.START)).apply {
+            val m = (12 * resources.displayMetrics.density).toInt()
+            setMargins(m, m, m, m)
+        })
         toolbar.onPageChanged = { pagePanel?.refresh() }
         if (toolbar.side && toolbar.leftHanded) root.addView(bar, barParams)
         root.setOnApplyWindowInsetsListener { v, insets ->
@@ -252,6 +267,7 @@ class MainActivity : Activity() {
         // Tips and tutorial steps float over the bottom of the page (never blocking it).
         coach.attach(page)
         setContentView(root)
+        if (prefs.getBoolean("focusMode", false)) setFocus(true, announce = false)
 
         // Before several notebooks existed, the only notebook lived in `notebook/`.
         val legacy = File(filesDir, "notebook")
@@ -1972,7 +1988,40 @@ class MainActivity : Activity() {
         widthPreset = { editing.setWidth(it) },
         currentWidthPreset = { editing.activeWidthPreset() },
         togglePanel = { if (pagePanel == null) showPages() else setPagePanelShown(!panelShown) },
+        focus = { setFocus(!focusOn) },
     )
+
+    /**
+     * Focus mode on or off (remembered). On: the bars, the page panel, its tab and the page pill
+     * hide, and the focus pill shows. Off: everything comes back as it was (the page panel as the
+     * user last left it). Back leaves focus mode.
+     */
+    private fun setFocus(on: Boolean, announce: Boolean = true) {
+        focusOn = on
+        prefs.edit().putBoolean("focusMode", on).apply()
+        barView?.visibility = if (on) View.GONE else View.VISIBLE
+        focusView?.visibility = if (on) View.VISIBLE else View.GONE
+        val panel = pagePanel
+        if (on) {
+            panel?.view?.visibility = View.GONE
+            panel?.tab?.visibility = View.GONE
+            pageNavView?.visibility = View.GONE
+        } else if (panel != null) {
+            setPagePanelShown(prefs.getBoolean("pagePanel", true), animate = false)
+        } else {
+            pageNavView?.visibility = View.VISIBLE
+        }
+        toolbar.update()
+        if (on) focusView?.let { Ui.pop(it) }
+        if (announce) (focusView ?: barView)?.announceForAccessibility(getString(if (on) R.string.focus_mode else R.string.focus_exit))
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (focusOn) { setFocus(false); return }
+        @Suppress("DEPRECATION")
+        super.onBackPressed()
+    }
 
     /**
      * Fold the page panel away (the page gets its width) or bring it back, and remember the choice.

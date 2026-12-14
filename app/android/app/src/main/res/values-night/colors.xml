@@ -1,13 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Dark theme tokens (P1-39). The paper stays white: only the chrome and the desk darken. -->
 <resources>
-    <color name="kahie_surface">#1E1F22</color>
+    <color name="kahie_surface">#1B1C1F</color>
+    <color name="kahie_surface_raised">#26282C</color>
     <color name="kahie_on_surface">#ECEAE5</color>
     <color name="kahie_on_surface_muted">#B4B8C0</color>
-    <color name="kahie_divider">#3A3C41</color>
+    <color name="kahie_divider">#373A40</color>
     <color name="kahie_accent">#9DB8FF</color>
     <color name="kahie_on_accent">#0E1424</color>
-    <color name="kahie_desk">#121315</color>
+    <color name="kahie_accent_soft">#2A3550</color>
+    <color name="kahie_desk">#111214</color>
+    <color name="kahie_folder">#2C3852</color>
+    <color name="kahie_folder_tab">#3A4868</color>
     <color name="kahie_paper">#FFFFFF</color>
     <color name="kahie_tip_bg">#E9EDF7</color>
     <color name="kahie_tip_fg">#141A29</color>

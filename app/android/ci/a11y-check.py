@@ -30,6 +30,12 @@ PAIRS = [
     ("kahie_pending", "kahie_surface", 3.0, "sync status: connecting"),
     ("kahie_error", "kahie_surface", 3.0, "sync status: offline"),
     ("#1D1D1F", "kahie_paper", 4.5, "default pen ink on the paper (white in both themes)"),
+    ("kahie_on_surface", "kahie_surface_raised", 4.5, "text in dialogs, sheets and floating pills"),
+    ("kahie_on_surface_muted", "kahie_surface_raised", 4.5, "secondary text in dialogs and sheets"),
+    ("kahie_accent", "kahie_surface_raised", 3.0, "selected tool and icons in floating pills"),
+    ("kahie_accent", "kahie_accent_soft", 4.5, "tonal buttons (New folder, Add page) and More icons"),
+    ("kahie_on_surface", "kahie_accent_soft", 4.5, "current page row in the pages screen"),
+    ("kahie_on_accent", "kahie_accent", 4.5, "primary button (New notebook)"),
 ]
 
 

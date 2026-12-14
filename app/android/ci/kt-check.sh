@@ -43,8 +43,8 @@ res = sys.argv[1]; kinds = {}
 for d in os.listdir(res):
     for f in os.listdir(os.path.join(res, d)):
         if d.startswith('values'):
-            for k, n in re.findall(r'<(string|plurals|color|dimen|integer|bool)\s+name="([^"]+)"', open(os.path.join(res, d, f)).read()):
-                kinds.setdefault(k, set()).add(n)
+            for k, n in re.findall(r'<(string|plurals|color|dimen|integer|bool|style)\s+name="([^"]+)"', open(os.path.join(res, d, f)).read()):
+                kinds.setdefault(k, set()).add(n.replace('.', '_'))
         else:
             kinds.setdefault(d.split('-')[0], set()).add(f.split('.')[0])
 print('package app.kahie\nobject R {')
