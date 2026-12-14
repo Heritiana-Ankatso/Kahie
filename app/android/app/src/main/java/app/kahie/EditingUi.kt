@@ -98,6 +98,10 @@ class EditingUi(
         private const val PREF_PEN_WIDTH = "penWidthExact"
         private const val PREF_HL_WIDTH = "highlighterWidthExact"
         private const val PREF_ERASER_SIZE = "eraserSizeExact"
+        /** What one finger does once a stylus is used ([FingerAction.pref]); unset means erase. */
+        private const val PREF_FINGER_ACTION = "fingerAction"
+        /** A stylus has touched or hovered over the page on this tablet. */
+        private const val PREF_STYLUS_SEEN = "stylusSeen"
         /** Tools worth reopening on: the drawing ones (not select, text, maths or plot, which act on a tap). */
         private val RESTORED_TOOLS = setOf(InkView.Tool.PEN, InkView.Tool.PENCIL, InkView.Tool.BRUSH, InkView.Tool.HIGHLIGHTER, InkView.Tool.ERASER)
         /** Largest attachment stored in a page (they sync with it). */
@@ -174,6 +178,12 @@ class EditingUi(
         ink.partialEraser = prefs.getBoolean("partialEraser", false)
         ink.eraserEndPartial = prefs.getBoolean("eraserEndPartial", false)
         ink.sideButton = prefs.getInt("sideButton", 0)
+        // Stylus draws, finger erases by default; the choice is in the tool options.
+        ink.fingerAction = FingerAction.fromPref(prefs.getInt(PREF_FINGER_ACTION, FingerAction.ERASE.pref))
+        ink.stylusSeen = prefs.getBoolean(PREF_STYLUS_SEEN, false)
+        ink.onStylusSeen = { prefs.edit().putBoolean(PREF_STYLUS_SEEN, true).apply() }
+        // Palm rejection looks for the writing hand on this side of the pen.
+        ink.palm.leftHanded = prefs.getBoolean(Toolbar.PREF_LEFT_HANDED, false)
         setWidth(widthPreset())
         // Exact widths from the style editor override the preset until a preset is chosen again.
         if (prefs.contains(PREF_PEN_WIDTH)) {
@@ -325,6 +335,23 @@ class EditingUi(
         }
         side.setOnCheckedChangeListener { _, id -> ink.sideButton = id - 2000; prefs.edit().putInt("sideButton", id - 2000).apply() }
         box.addView(side)
+
+        heading(R.string.finger)
+        val finger = RadioGroup(activity).apply { orientation = RadioGroup.VERTICAL }
+        val fingerChoices = listOf(
+            FingerAction.ERASE to R.string.finger_erase,
+            FingerAction.DRAW to R.string.finger_draw,
+            FingerAction.NAVIGATE to R.string.finger_navigate,
+        )
+        for ((a, res) in fingerChoices) {
+            finger.addView(RadioButton(activity).apply { id = 3000 + a.pref; text = activity.getString(res); isChecked = ink.fingerAction == a })
+        }
+        finger.setOnCheckedChangeListener { _, id ->
+            val a = FingerAction.fromPref(id - 3000)
+            ink.fingerAction = a
+            prefs.edit().putInt(PREF_FINGER_ACTION, a.pref).apply()
+        }
+        box.addView(finger)
 
         AlertDialog.Builder(activity)
             .setTitle(R.string.tool_options)

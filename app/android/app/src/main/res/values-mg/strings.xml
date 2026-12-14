@@ -236,6 +236,10 @@
     <string name="side_button_erase">Famafana tsipika iray manontolo</string>
     <string name="side_button_partial">Famafana ampahany</string>
     <string name="side_button_none">Tsy misy (manohy manoratra)</string>
+    <string name="finger">Rantsantanana iray, rehefa mampiasa stylet ianao</string>
+    <string name="finger_erase">Mamafa (toy ny fitaovana famafana)</string>
+    <string name="finger_draw">Manoratra amin’ny fitaovana voafidy</string>
+    <string name="finger_navigate">Mampikisaka ny pejy</string>
     <string name="tool_options">Fitaovana</string>
     <string name="insert">Ampidiro</string>
     <string name="insert_photo_gallery">Sary avy amin\'ny galerie</string>
