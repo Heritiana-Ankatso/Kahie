@@ -158,3 +158,36 @@ if grep -E "FATAL EXCEPTION|AndroidRuntime: .*Exception" "$OUT/logcat.txt"; then
 fi
 adb shell pidof app.kahie >/dev/null || { echo "app is not running with the tile cache"; crashlog; exit 1; }
 echo "smoke: tile cache OK"
+
+# ---- page panel (wide screens) ----
+# Pretend to be a tablet (800 dp wide) so the page panel docks at the left; hide it with its ‹
+# button, check that the edge tab brings it back, and that the choice survives a restart.
+step "page panel"
+has() { python3 app/android/ci/ui.py "$OUT/ui.xml" "$1" >/dev/null; }
+adb shell wm size 1600x2560
+adb shell wm density 320
+adb shell am force-stop app.kahie
+adb shell am start -W -n app.kahie/.MainActivity
+sleep 6
+dump
+has "Hide pages" || { echo "no page panel (Hide pages) on a wide screen"; false; }
+shot panel-shown 0
+press "Hide pages"; sleep 2; dump
+has "Show pages" || { echo "edge tab (Show pages) missing after hiding the panel"; false; }
+if has "Hide pages"; then echo "page panel still shown after Hide pages"; false; fi
+shot panel-hidden 0
+adb shell am force-stop app.kahie
+adb shell am start -W -n app.kahie/.MainActivity
+sleep 6
+dump
+has "Show pages" || { echo "page panel came back after a restart (choice not remembered)"; false; }
+press "Show pages"; sleep 2; dump
+has "Hide pages" || { echo "page panel did not come back from the edge tab"; false; }
+if has "Show pages"; then echo "edge tab still shown with the panel open"; false; fi
+adb logcat -d > "$OUT/logcat.txt"
+if grep -E "FATAL EXCEPTION|AndroidRuntime: .*Exception" "$OUT/logcat.txt"; then
+  echo "app crashed with the page panel"; crashlog; exit 1
+fi
+adb shell wm size reset
+adb shell wm density reset
+echo "smoke: page panel OK"

@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -20,6 +21,10 @@ import uniffi.nb_ffi.PageDoc
  * The page panel docked at the left of the page on wide screens: "n/m", a thumbnail per page
  * (the open one outlined), and "Add page" at the end. Tap a thumbnail to open its page; long
  * press for the page's actions.
+ *
+ * It folds away: the ‹ button in its header hides it, and [tab], a small tab on the page's left
+ * edge, brings it back (the toolbar's page panel button does both). MainActivity animates the
+ * width and remembers the choice (pref `pagePanel`).
  */
 class PagePanel(private val a: Activity, private val host: Host) {
 
@@ -31,6 +36,8 @@ class PagePanel(private val a: Activity, private val host: Host) {
         fun open(index: Int)
         fun addPage()
         fun pageActions(index: Int)
+        /** Hide (false) or show (true) the panel. */
+        fun setShown(show: Boolean)
     }
 
     private val dp = a.resources.displayMetrics.density
@@ -42,9 +49,44 @@ class PagePanel(private val a: Activity, private val host: Host) {
         textSize = 18f
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
-        setPadding(0, px(10), 0, px(10))
+        setPadding(0, px(6), 0, px(6))
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
+    /** An icon button with its label (screen readers, long-press tooltip), 48 dp touch target. */
+    private fun chevron(icon: Int, label: Int, onClick: () -> Unit) = ImageButton(a).apply {
+        setImageResource(icon)
+        contentDescription = a.getString(label)
+        tooltipText = a.getString(label)
+        scaleType = ImageView.ScaleType.CENTER
+        imageTintList = ColorStateList.valueOf(color(R.color.kahie_on_surface))
+        background = RippleDrawable(ColorStateList.valueOf(0x22000000), null, GradientDrawable().apply { cornerRadius = 8 * dp; setColor(Color.BLACK) })
+        setOnClickListener { onClick() }
+    }
+    private val hideButton = chevron(R.drawable.ic_prev, R.string.hide_pages) { host.setShown(false) }
+    private val headerRow = LinearLayout(a).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        // The count stays centred over the thumbnails: an empty space on the left as wide as the button.
+        addView(View(a), LinearLayout.LayoutParams(px(40), 1))
+        addView(header, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addView(hideButton, LinearLayout.LayoutParams(px(40), px(48)))
+    }
+
+    /**
+     * The tab that brings the hidden panel back: a small rounded tab with a › on the page's left
+     * edge, near the top (away from where the hand rests). MainActivity adds it over the page and
+     * shows it only while the panel is hidden.
+     */
+    val tab: View = chevron(R.drawable.ic_next, R.string.show_pages) { host.setShown(true) }.apply {
+        val r = 12 * dp
+        background = RippleDrawable(ColorStateList.valueOf(0x22000000), GradientDrawable().apply {
+            cornerRadii = floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
+            setColor(color(R.color.kahie_surface))
+            setStroke(px(1), color(R.color.kahie_divider))
+        }, null)
+        elevation = 3 * dp
+    }
+
     private val list = LinearLayout(a).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
@@ -58,7 +100,7 @@ class PagePanel(private val a: Activity, private val host: Host) {
         val column = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(color(R.color.kahie_surface))
-            addView(header)
+            addView(headerRow)
             addView(View(a).apply { setBackgroundColor(color(R.color.kahie_divider)) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(1)))
             addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }

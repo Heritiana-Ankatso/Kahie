@@ -398,6 +398,10 @@
     <string name="selection_actions">Selection actions</string>
     <string name="back_notebooks">Back to notebooks</string>
     <string name="page_panel">Page panel</string>
+    <string name="hide_pages">Hide pages</string>
+    <string name="show_pages">Show pages</string>
+    <string name="panel_shown">Shown</string>
+    <string name="panel_hidden">Hidden</string>
     <string name="more_colors">More colours</string>
     <string name="pressure">Pressure</string>
 </resources>
