@@ -171,8 +171,9 @@ adb shell input stylus swipe "$sx0" "$sy1" "$sx1" "$sy0" 700
 sleep 2
 adb exec-out screencap -p > "$OUT/stylus-after.png"
 python3 app/android/ci/ink_check.py "$OUT/stylus-before.png" "$OUT/stylus-after.png" "$sx0" "$sy0" "$sx1" "$sy1"
-# Past the palm guard (a finger right after the stylus is ignored), then erase with a finger.
-sleep 1
+# Wait past palm rejection's time windows (a finger within 0.5 s of the stylus, or near the writing
+# hand within 1 s, is taken for a palm), then erase with a finger.
+sleep 2
 adb shell input swipe "$sx0" "$(((sy0 + sy1) / 2))" "$sx1" "$(((sy0 + sy1) / 2))" 700
 sleep 2
 adb exec-out screencap -p > "$OUT/finger-erased.png"

@@ -29,7 +29,8 @@ Nothing here needs a computer, except step 0 if you install by cable.
 - [ ] Make a new page. Fill it with writing and drawing for 20 minutes (a real lecture note).
 - [ ] Add plenty of small strokes: write a page of dense maths, or draw a graph-paper figure with many short lines. Aim at 3 000 strokes or more on one page.
 - [ ] Scroll, zoom in and out, and write again. Scrolling and zoom should follow the finger at once.
-- [ ] Stylus and finger: write with the stylus, then rub one finger over a word: it is erased. Rest your palm on the screen before and while writing: nothing is erased. Note whether a palm landing mid-stroke cuts the stroke (it does if the tablet reports the palm as a finger). Two fingers still scroll, zoom and tap undo.
+- [ ] Stylus and finger: write with the stylus, put the pen away from the page, then rub one finger over a word: it is erased. Two fingers still scroll, zoom and tap undo.
+- [ ] Palm rejection: write a full page with your hand resting on the screen the whole time. Nothing is erased, no stroke is cut, the page does not scroll, and a stroke starts as soon as the pen touches even when the palm landed first. Also try: palm landing mid-stroke, palm landing just before the pen, resting the side of the hand while the pen hovers. Note any stray mark or missing stroke and where the hand was.
 - [ ] Undo 20 times, redo 20 times. No freeze.
 - [ ] Close the app, open it again. The page is the same, and opens in under 3 seconds.
 - [ ] Open *Report a problem* and look at the `page draw` and `tile build` lines in the timings (if present): note the p95 time.

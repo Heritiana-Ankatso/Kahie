@@ -182,6 +182,8 @@ class EditingUi(
         ink.fingerAction = FingerAction.fromPref(prefs.getInt(PREF_FINGER_ACTION, FingerAction.ERASE.pref))
         ink.stylusSeen = prefs.getBoolean(PREF_STYLUS_SEEN, false)
         ink.onStylusSeen = { prefs.edit().putBoolean(PREF_STYLUS_SEEN, true).apply() }
+        // Palm rejection looks for the writing hand on this side of the pen.
+        ink.palm.leftHanded = prefs.getBoolean(Toolbar.PREF_LEFT_HANDED, false)
         setWidth(widthPreset())
         // Exact widths from the style editor override the preset until a preset is chosen again.
         if (prefs.contains(PREF_PEN_WIDTH)) {

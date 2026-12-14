@@ -9,8 +9,7 @@ class FingerInputTest {
         stylusSeen: Boolean = true,
         action: FingerAction = FingerAction.ERASE,
         inkTool: Boolean = true,
-        msSinceStylus: Long? = 5_000,
-    ) = FingerInput.use(finger, stylusSeen, action, inkTool, msSinceStylus)
+    ) = FingerInput.use(finger, stylusSeen, action, inkTool)
 
     @Test fun defaultIsErase() {
         assertEquals(FingerAction.ERASE, FingerAction.fromPref(0))
@@ -40,14 +39,5 @@ class FingerInputTest {
 
     @Test fun nonInkToolsKeepTheirFingerBehaviour() {
         assertEquals(TouchUse.DRAW, use(inkTool = false))
-    }
-
-    @Test fun palmRightAfterTheStylusDoesNothing() {
-        assertEquals(TouchUse.IGNORE, use(msSinceStylus = 0))
-        assertEquals(TouchUse.IGNORE, use(msSinceStylus = FingerInput.PALM_MS - 1))
-        assertEquals(TouchUse.ERASE, use(msSinceStylus = FingerInput.PALM_MS))
-        assertEquals(TouchUse.ERASE, use(msSinceStylus = null))
-        // Only the eraser choice guards against palms; drawing with a finger is unchanged.
-        assertEquals(TouchUse.DRAW, use(action = FingerAction.DRAW, msSinceStylus = 0))
     }
 }
