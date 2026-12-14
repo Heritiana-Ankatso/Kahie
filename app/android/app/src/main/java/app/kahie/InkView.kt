@@ -157,7 +157,8 @@ class InkView(context: Context) : View(context) {
     /** Virtual instruments (E2.10). */
     val instruments by lazy { InstrumentOverlay(density) }
     private var guidedStart: Double? = null
-    var fingerDraws = true
+    /** What one finger does once a stylus has been used (default: erase). */
+    var fingerAction = FingerAction.ERASE
     /** Eraser tool erases only what it touches (P1-11) instead of whole strokes. */
     var partialEraser = false
     /** The stylus eraser end erases partially (else whole strokes). */
@@ -323,7 +324,12 @@ class InkView(context: Context) : View(context) {
     private var ox = 0f
     private var oy = 0f
     private var fitted = false
-    private var stylusSeen = false
+    /** A stylus has been used on this tablet; restored from the preferences (EditingUi). */
+    var stylusSeen = false
+    /** Called the first time a stylus touches or hovers, so it can be stored. */
+    var onStylusSeen: () -> Unit = {}
+    /** Event time of the last stylus touch or hover (palm guard for the finger eraser). */
+    private var lastStylusAt = -1L
 
     private class CachedPath(val path: Path, val paint: Paint) {
         val bounds = RectF().also { path.computeBounds(it, true) }
@@ -825,8 +831,11 @@ class InkView(context: Context) : View(context) {
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val toolType = e.getToolType(e.actionIndex)
         val isStylus = toolType == MotionEvent.TOOL_TYPE_STYLUS || toolType == MotionEvent.TOOL_TYPE_ERASER
-        if (isStylus) stylusSeen = true
-        val fingerNavOnly = stylusSeen && !fingerDraws
+        val sinceStylus = if (lastStylusAt < 0) null else e.eventTime - lastStylusAt
+        if (isStylus) noteStylus(e)
+        val inkTool = tool in listOf(Tool.PEN, Tool.PENCIL, Tool.BRUSH, Tool.HIGHLIGHTER, Tool.ERASER)
+        val use = FingerInput.use(toolType == MotionEvent.TOOL_TYPE_FINGER, stylusSeen, fingerAction, inkTool, sinceStylus)
+        val fingerNavOnly = use == TouchUse.NAVIGATE
 
         // A finger on an instrument moves, turns or opens it (E2.10); a second finger navigates.
         if (instruments.spec != null && !drawing && !erasing && toolType == MotionEvent.TOOL_TYPE_FINGER) {
@@ -886,6 +895,10 @@ class InkView(context: Context) : View(context) {
                     tool == Tool.ERASER -> startErase(e.x, e.y, partialEraser)
                     toolType == MotionEvent.TOOL_TYPE_ERASER -> startErase(e.x, e.y, eraserEndPartial)
                     side && sideButton != 2 -> startErase(e.x, e.y, sideButton == 1)
+                    // A finger erases (default once a stylus is used), like the eraser tool.
+                    use == TouchUse.ERASE -> startErase(e.x, e.y, partialEraser)
+                    // Probably the writing hand's palm: do nothing until it lifts.
+                    use == TouchUse.IGNORE -> {}
                     else -> startInk(e)
                 }
             }
@@ -1257,6 +1270,17 @@ class InkView(context: Context) : View(context) {
         eraserCursor = null
         refresh()
         if (changed) onChanged()
+    }
+
+    private fun noteStylus(e: MotionEvent) {
+        lastStylusAt = e.eventTime
+        if (!stylusSeen) { stylusSeen = true; onStylusSeen() }
+    }
+
+    override fun onHoverEvent(e: MotionEvent): Boolean {
+        val t = e.getToolType(0)
+        if (t == MotionEvent.TOOL_TYPE_STYLUS || t == MotionEvent.TOOL_TYPE_ERASER) noteStylus(e)
+        return super.onHoverEvent(e)
     }
 
     override fun onGenericMotionEvent(e: MotionEvent): Boolean {
