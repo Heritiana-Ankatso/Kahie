@@ -245,7 +245,8 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
      * as on the bar.
      */
     fun focusPill(exit: () -> Unit): View {
-        val w = dimen(R.dimen.kahie_touch)
+        // 44 dp buttons (48 dp tall) keep all seven on a 360 dp phone.
+        val w = (44 * dp).toInt()
         focusTools.clear()
         val pill = LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -279,7 +280,10 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         focusTool(InkView.Tool.HIGHLIGHTER, R.drawable.ic_highlighter, R.string.highlighter)
         focusTool(InkView.Tool.ERASER, R.drawable.ic_eraser, R.string.eraser)
         focusTool(InkView.Tool.SELECT, R.drawable.ic_select, R.string.lasso_tool) { act.lasso() }
-        pill.addView(divider())
+        pill.addView(View(a).apply {
+            setBackgroundColor(color(R.color.kahie_divider))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp.toInt().coerceAtLeast(1), (24 * dp).toInt()).apply { setMargins((4 * dp).toInt(), 0, (4 * dp).toInt(), 0) })
         focusUndo = iconButton(R.drawable.ic_undo, R.string.undo, w) { act.undo() }.also { it.isEnabled = undoBtn.isEnabled; pill.addView(it) }
         focusRedo = iconButton(R.drawable.ic_redo, R.string.redo, w) { act.redo() }.also { it.isEnabled = redoBtn.isEnabled; pill.addView(it) }
         pill.addView(iconButton(R.drawable.ic_focus_exit, R.string.focus_exit, w) { exit() })
