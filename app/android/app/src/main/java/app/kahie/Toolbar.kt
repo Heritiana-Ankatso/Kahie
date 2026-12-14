@@ -141,6 +141,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         swatches.clear()
         widthViews.clear()
         shapesBtn = null
+        panelBtn = null
         ink.pressure = prefs.getBoolean(PREF_PRESSURE, true)
         if (!side && !advanced) return buildTopBar()
         val touch = dimen(R.dimen.kahie_touch)
@@ -185,6 +186,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             tools += divider()
             tools += iconButton(R.drawable.ic_m_paper, R.string.paper) { act.paper() }
             tools += iconButton(R.drawable.ic_m_pages, R.string.pages) { act.pages() }
+            if (wide && !side) tools += panelButton()
             tools += iconButton(R.drawable.ic_m_notebooks, R.string.notebooks) { act.notebooks() }
             tools += iconButton(R.drawable.ic_m_search, R.string.search) { act.search() }
             tools += divider()
@@ -388,7 +390,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         titles.addView(titleView)
         titles.addView(subtitleView)
         app.addView(titles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        if (wide) app.addView(iconButton(R.drawable.ic_panel, R.string.page_panel) { act.togglePanel() })
+        if (wide) app.addView(panelButton())
         app.addView(undoBtn)
         app.addView(redoBtn)
         app.addView(iconButton(R.drawable.ic_plus, R.string.add_page) { act.addPage() })
@@ -423,6 +425,19 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         navItems = navViews()
         update()
         return col
+    }
+
+    /** Page panel button (wide screens): shows or hides the page panel; highlighted while it shows. */
+    private var panelBtn: View? = null
+    private var panelShown = true
+    private fun panelButton(): View =
+        iconButton(R.drawable.ic_panel, R.string.page_panel) { act.togglePanel() }.also { panelBtn = it; it.isSelected = panelShown }
+
+    /** Called when the page panel is shown or hidden, so the button shows its state. */
+    fun setPanelShown(shown: Boolean) {
+        panelShown = shown
+        panelBtn?.isSelected = shown
+        panelBtn?.stateDescription = a.getString(if (shown) R.string.panel_shown else R.string.panel_hidden)
     }
 
     private fun recentKey(hl: Boolean) = if (hl) "recentHighlighterColors" else "recentPenColors"

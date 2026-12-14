@@ -47,6 +47,10 @@ class MainActivity : Activity() {
     private lateinit var toolbar: Toolbar
     /** Page thumbnails at the left of the page (wide screens only). */
     private var pagePanel: PagePanel? = null
+    /** Whether the page panel is shown (or being shown); remembered as the pref `pagePanel`. */
+    private var panelShown = true
+    private var panelAnim: android.animation.ValueAnimator? = null
+    private val panelWidth get() = (136 * resources.displayMetrics.density).toInt()
     /** The floating ‹ n / m › pill, hidden while the page panel shows. */
     private var pageNavView: View? = null
     private val pageLabel: TextView get() = toolbar.pageLabel
@@ -220,13 +224,16 @@ class MainActivity : Activity() {
                 override fun open(index: Int) { if (index != pageIndex) goToPage(index) }
                 override fun addPage() = this@MainActivity.addPage()
                 override fun pageActions(index: Int) = showPageActions()
+                override fun setShown(show: Boolean) = setPagePanelShown(show)
             })
             pagePanel = panel
-            val showPanel = prefs.getBoolean("pagePanel", true)
-            panel.view.visibility = if (showPanel) View.VISIBLE else View.GONE
-            if (showPanel) pageNavView?.visibility = View.GONE
             val content = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            content.addView(panel.view, LinearLayout.LayoutParams((136 * resources.displayMetrics.density).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
+            content.addView(panel.view, LinearLayout.LayoutParams(panelWidth, ViewGroup.LayoutParams.MATCH_PARENT))
+            // While the panel is hidden, a tab on the page's left edge brings it back.
+            page.addView(panel.tab, android.widget.FrameLayout.LayoutParams((32 * dp).toInt(), (56 * dp).toInt(), Gravity.TOP or Gravity.START).apply {
+                topMargin = (16 * dp).toInt()
+            })
+            setPagePanelShown(prefs.getBoolean("pagePanel", true), animate = false)
             content.addView(page, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
             root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         } else {
@@ -1964,18 +1971,53 @@ class MainActivity : Activity() {
         search = { showSearch() },
         widthPreset = { editing.setWidth(it) },
         currentWidthPreset = { editing.activeWidthPreset() },
-        togglePanel = {
-            val panel = pagePanel
-            if (panel == null) showPages()
-            else {
-                val show = panel.view.visibility != View.VISIBLE
-                panel.view.visibility = if (show) View.VISIBLE else View.GONE
-                pageNavView?.visibility = if (show) View.GONE else View.VISIBLE
-                prefs.edit().putBoolean("pagePanel", show).apply()
-                if (show) panel.refresh()
-            }
-        },
+        togglePanel = { if (pagePanel == null) showPages() else setPagePanelShown(!panelShown) },
     )
+
+    /**
+     * Fold the page panel away (the page gets its width) or bring it back, and remember the choice.
+     * The width slides over 180 ms (instant when the system turns animations off); the page moves
+     * with the panel's edge, so what is under the pen keeps its size. While it is hidden the edge
+     * tab and the floating ‹ n / m › pill show instead.
+     */
+    private fun setPagePanelShown(show: Boolean, animate: Boolean = true) {
+        val panel = pagePanel ?: return
+        val v = panel.view
+        val lp = v.layoutParams
+        val full = panelWidth
+        val from = if (v.visibility == View.VISIBLE) lp.width else 0
+        val to = if (show) full else 0
+        panelShown = show
+        prefs.edit().putBoolean("pagePanel", show).apply()
+        panelAnim?.cancel()
+        panelAnim = null
+        if (show) {
+            v.visibility = View.VISIBLE
+            panel.refresh()
+        }
+        pageNavView?.visibility = if (show) View.GONE else View.VISIBLE
+        panel.tab.visibility = if (show) View.GONE else View.VISIBLE
+        toolbar.setPanelShown(show)
+        fun settle() {
+            lp.width = full
+            v.layoutParams = lp
+            if (!show) v.visibility = View.GONE
+        }
+        if (!animate || from == to || !android.animation.ValueAnimator.areAnimatorsEnabled()) { settle(); return }
+        lp.width = from
+        v.layoutParams = lp
+        panelAnim = android.animation.ValueAnimator.ofInt(from, to).apply {
+            duration = 180
+            interpolator = android.view.animation.DecelerateInterpolator()
+            addUpdateListener { lp.width = it.animatedValue as Int; v.layoutParams = lp }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
+                override fun onAnimationEnd(animation: android.animation.Animator) { if (!cancelled) settle() }
+            })
+            start()
+        }
+    }
 
     /** Switch to `t`, or back to the pen if `t` is already on; show its hint once. */
     private fun toggleTool(t: InkView.Tool, hint: Int) {
