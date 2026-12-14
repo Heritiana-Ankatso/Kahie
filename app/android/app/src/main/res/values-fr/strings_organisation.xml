@@ -86,4 +86,8 @@
     <string name="instrument_square_45">Équerre 45°</string>
     <string name="instrument_square_30_60">Équerre 30°–60°</string>
     <string name="guides_toggle">Afficher des repères d’alignement en déplaçant ou redimensionnant</string>
+    <string name="lib_folders">Dossiers</string>
+    <string name="focus_mode">Mode concentration</string>
+    <string name="focus_exit">Afficher la barre d’outils</string>
+    <string name="focus_tools">Outils du mode concentration</string>
 </resources>

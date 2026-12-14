@@ -43,11 +43,13 @@ class PagePanel(private val a: Activity, private val host: Host) {
     private val dp = a.resources.displayMetrics.density
     private fun px(v: Int) = (v * dp).toInt()
     private fun color(id: Int) = a.getColor(id)
+    /** Press ripple in the ink colour, faint (follows dark mode). */
+    private val rippleColor = (a.getColor(R.color.kahie_on_surface) and 0xFFFFFF) or 0x22000000
 
     private val header = TextView(a).apply {
-        setTextColor(color(R.color.kahie_accent))
-        textSize = 18f
-        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(color(R.color.kahie_on_surface))
+        textSize = 15f
+        typeface = Ui.MEDIUM
         gravity = Gravity.CENTER
         setPadding(0, px(6), 0, px(6))
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -59,7 +61,7 @@ class PagePanel(private val a: Activity, private val host: Host) {
         tooltipText = a.getString(label)
         scaleType = ImageView.ScaleType.CENTER
         imageTintList = ColorStateList.valueOf(color(R.color.kahie_on_surface))
-        background = RippleDrawable(ColorStateList.valueOf(0x22000000), null, GradientDrawable().apply { cornerRadius = 8 * dp; setColor(Color.BLACK) })
+        background = RippleDrawable(ColorStateList.valueOf(rippleColor), null, GradientDrawable().apply { cornerRadius = 8 * dp; setColor(Color.BLACK) })
         setOnClickListener { onClick() }
     }
     private val hideButton = chevron(R.drawable.ic_prev, R.string.hide_pages) { host.setShown(false) }
@@ -79,12 +81,12 @@ class PagePanel(private val a: Activity, private val host: Host) {
      */
     val tab: View = chevron(R.drawable.ic_next, R.string.show_pages) { host.setShown(true) }.apply {
         val r = 12 * dp
-        background = RippleDrawable(ColorStateList.valueOf(0x22000000), GradientDrawable().apply {
+        background = RippleDrawable(ColorStateList.valueOf(rippleColor), GradientDrawable().apply {
             cornerRadii = floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
-            setColor(color(R.color.kahie_surface))
+            setColor(color(R.color.kahie_surface_raised))
             setStroke(px(1), color(R.color.kahie_divider))
         }, null)
-        elevation = 3 * dp
+        elevation = 4 * dp
     }
 
     private val list = LinearLayout(a).apply {
@@ -126,14 +128,17 @@ class PagePanel(private val a: Activity, private val host: Host) {
         for ((i, id) in ids.withIndex()) {
             val selected = i == cur
             val card = FrameLayout(a).apply {
+                // Paper with a soft lift; the page being edited gets an accent ring.
                 background = GradientDrawable().apply {
-                    cornerRadius = 6 * dp
+                    cornerRadius = 8 * dp
                     setColor(color(R.color.kahie_paper))
-                    setStroke(px(if (selected) 2 else 1), color(if (selected) R.color.kahie_accent else R.color.kahie_divider))
+                    if (selected) setStroke(px(2), color(R.color.kahie_accent))
                 }
-                val pad = px(if (selected) 2 else 1)
+                val pad = px(if (selected) 2 else 0)
                 setPadding(pad, pad, pad, pad)
-                foreground = RippleDrawable(ColorStateList.valueOf(0x22000000), null, GradientDrawable().apply { cornerRadius = 6 * dp; setColor(Color.BLACK) })
+                elevation = (if (selected) 4 else 2) * dp
+                clipToOutline = true
+                foreground = RippleDrawable(ColorStateList.valueOf(rippleColor), null, GradientDrawable().apply { cornerRadius = 8 * dp; setColor(Color.BLACK) })
                 contentDescription = a.getString(R.string.page_n, i + 1)
                 isSelected = selected
                 isClickable = true
@@ -144,13 +149,14 @@ class PagePanel(private val a: Activity, private val host: Host) {
             val thumb = ImageView(a).apply { scaleType = ImageView.ScaleType.FIT_CENTER; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
             card.addView(thumb, FrameLayout.LayoutParams(thumbW, (thumbW * 1.414f).toInt()))
             Thumbnails.load(a, thumb, host.pagePath(id), thumbW, if (selected) host.openDoc() else null)
-            list.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(8) })
+            list.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(10) })
             list.addView(TextView(a).apply {
                 text = (i + 1).toString()
                 textSize = 12f
                 setTextColor(color(if (selected) R.color.kahie_accent else R.color.kahie_on_surface_muted))
-                if (selected) typeface = Typeface.DEFAULT_BOLD
+                if (selected) typeface = Ui.MEDIUM
                 gravity = Gravity.CENTER
+                setPadding(0, px(4), 0, 0)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             if (selected) currentView = card
@@ -159,12 +165,16 @@ class PagePanel(private val a: Activity, private val host: Host) {
             text = "＋  " + a.getString(R.string.add_page)
             contentDescription = a.getString(R.string.add_page)
             textSize = 14f
+            typeface = Ui.MEDIUM
             setTextColor(color(R.color.kahie_accent))
             gravity = Gravity.CENTER
             minHeight = px(48)
             isClickable = true
             isFocusable = true
-            background = RippleDrawable(ColorStateList.valueOf(0x22000000), null, GradientDrawable().apply { cornerRadius = 8 * dp; setColor(Color.BLACK) })
+            // A tonal pill, 40 dp tall inside the 48 dp target.
+            background = RippleDrawable(ColorStateList.valueOf(rippleColor),
+                android.graphics.drawable.InsetDrawable(GradientDrawable().apply { cornerRadius = 20 * dp; setColor(color(R.color.kahie_accent_soft)) }, 0, px(4), 0, px(4)),
+                null)
             setOnClickListener { host.addPage() }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(12) })
         currentView?.let { v -> scroll.post { scroll.smoothScrollTo(0, (v.top - px(24)).coerceAtLeast(0)) } }

@@ -1,12 +1,72 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Dark theme (P1-39): same styles as values/themes.xml on the dark parents. Dialogs, sheets and
+         full-screen panels share the same tokens, so every screen follows light and dark. -->
     <style name="Theme.Kahie" parent="android:Theme.Material.NoActionBar">
         <item name="android:colorAccent">@color/kahie_accent</item>
         <item name="android:windowBackground">@color/kahie_desk</item>
         <item name="android:colorControlNormal">@color/kahie_on_surface</item>
+        <item name="android:textColorPrimary">@color/kahie_on_surface</item>
+        <item name="android:textColorSecondary">@color/kahie_on_surface_muted</item>
         <item name="android:statusBarColor">@color/kahie_surface</item>
         <item name="android:navigationBarColor">@color/kahie_surface</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:alertDialogTheme">@style/Theme.Kahie.Dialog.Alert</item>
+        <item name="android:dialogTheme">@style/Theme.Kahie.Dialog</item>
+    </style>
+
+    <!-- Library, page list, search: full screen over the notebook, sliding up. -->
+    <style name="Theme.Kahie.Screen" parent="Theme.Kahie">
+        <item name="android:windowBackground">@color/kahie_surface</item>
+        <item name="android:windowAnimationStyle">@style/Kahie.Animation.Screen</item>
+    </style>
+
+    <!-- Alert dialogs: rounded card on the raised surface, sentence-case buttons. -->
+    <style name="Theme.Kahie.Dialog.Alert" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/kahie_dialog_bg</item>
+        <item name="android:colorBackground">@color/kahie_surface_raised</item>
+        <item name="android:colorAccent">@color/kahie_accent</item>
+        <item name="android:colorControlNormal">@color/kahie_on_surface_muted</item>
+        <item name="android:textColorPrimary">@color/kahie_on_surface</item>
+        <item name="android:textColorSecondary">@color/kahie_on_surface_muted</item>
+        <item name="android:buttonBarButtonStyle">@style/Kahie.DialogButton</item>
+        <item name="android:windowAnimationStyle">@style/Kahie.Animation.Dialog</item>
+    </style>
+
+    <!-- Plain dialogs (the More sheet sets its own background). -->
+    <style name="Theme.Kahie.Dialog" parent="android:Theme.Material.Dialog">
+        <item name="android:windowBackground">@drawable/kahie_dialog_bg</item>
+        <item name="android:colorBackground">@color/kahie_surface_raised</item>
+        <item name="android:colorAccent">@color/kahie_accent</item>
+        <item name="android:textColorPrimary">@color/kahie_on_surface</item>
+        <item name="android:textColorSecondary">@color/kahie_on_surface_muted</item>
+        <item name="android:buttonBarButtonStyle">@style/Kahie.DialogButton</item>
+        <item name="android:windowAnimationStyle">@style/Kahie.Animation.Dialog</item>
+    </style>
+
+    <style name="Kahie.DialogButton" parent="android:Widget.Material.Button.Borderless.Colored">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+
+    <!-- Motion: short and soft (150–220 ms). The system's "remove animations" setting turns these off. -->
+    <style name="Kahie.Animation.Dialog" parent="android:Animation.Dialog">
+        <item name="android:windowEnterAnimation">@anim/kahie_pop_in</item>
+        <item name="android:windowExitAnimation">@anim/kahie_pop_out</item>
+    </style>
+    <style name="Kahie.Animation.Popup" parent="android:Animation">
+        <item name="android:windowEnterAnimation">@anim/kahie_pop_in</item>
+        <item name="android:windowExitAnimation">@anim/kahie_pop_out</item>
+    </style>
+    <style name="Kahie.Animation.Sheet" parent="android:Animation">
+        <item name="android:windowEnterAnimation">@anim/kahie_sheet_in</item>
+        <item name="android:windowExitAnimation">@anim/kahie_sheet_out</item>
+    </style>
+    <style name="Kahie.Animation.Screen" parent="android:Animation.Activity">
+        <item name="android:windowEnterAnimation">@anim/kahie_screen_in</item>
+        <item name="android:windowExitAnimation">@anim/kahie_screen_out</item>
     </style>
 </resources>

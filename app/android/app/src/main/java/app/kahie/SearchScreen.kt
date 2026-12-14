@@ -9,6 +9,7 @@ import android.text.Spanned
 import android.text.TextWatcher
 import android.text.style.BackgroundColorSpan
 import android.text.style.StyleSpan
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -48,8 +49,21 @@ class SearchScreen(
 
     init {
         titleView.text = activity.getString(R.string.search)
-        action(activity.getString(R.string.lib_back)) { dismiss() }
-        header.addView(input)
+        // The search field: a rounded, tinted box with the search icon, like a real search bar.
+        input.background = Ui.rounded(activity, 24f, ACCENT_SOFT)
+        input.setTextColor(INK)
+        input.setHintTextColor(MUTED)
+        input.textSize = 17f
+        input.minHeight = px(52)
+        input.setPadding(px(16), 0, px(16), 0)
+        // Decorative: the field is labelled by its hint (R.string.search_hint).
+        activity.getDrawable(R.drawable.ic_search /* decorative, see R.string.search_hint */)?.mutate()?.let { d ->
+            d.setTint(MUTED)
+            d.setBounds(0, 0, px(22), px(22))
+            input.setCompoundDrawablesRelative(d, null, null, null)
+            input.compoundDrawablePadding = px(12)
+        }
+        header.addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(4) })
         val scope = RadioGroup(activity).apply {
             orientation = RadioGroup.HORIZONTAL
             addView(here)
@@ -59,6 +73,12 @@ class SearchScreen(
                 prefs.edit().putBoolean("searchAll", id == ID_ALL).apply()
                 search()
             }
+        }
+        for (b in listOf(here, everywhere)) {
+            b.setTextColor(INK)
+            b.buttonTintList = android.content.res.ColorStateList.valueOf(ACCENT)
+            b.minHeight = px(48)
+            b.setPadding(px(4), 0, px(16), 0)
         }
         header.addView(scope)
         input.addTextChangedListener(object : TextWatcher {
@@ -92,17 +112,16 @@ class SearchScreen(
     private fun show(hits: List<SearchHit>, ms: Long) {
         body.removeAllViews()
         val count = activity.resources.getQuantityString(R.plurals.search_results, hits.size, hits.size)
-        body.addView(label("$count · $ms ms", 12f, MUTED).apply { setPadding(0, px(4), 0, px(8)) })
+        // The icon is decorative; the text under it is what is read out.
+        if (hits.isEmpty()) { body.addView(emptyState(R.drawable.ic_search /* decorative, as R.string.search */, count)); return }
+        body.addView(label("$count · $ms ms", 12f, MUTED).apply { setPadding(px(4), px(4), 0, px(8)) })
         var lastDir: String? = null
         for (h in hits) {
             if (h.notebookDir != lastDir) {
                 lastDir = h.notebookDir
-                body.addView(label(h.notebookTitle.ifEmpty { activity.getString(R.string.untitled) }, 16f, INK, bold = true).apply {
-                    setPadding(0, px(12), 0, px(4))
-                })
+                body.addView(sectionLabel(h.notebookTitle.ifEmpty { activity.getString(R.string.untitled) }))
             }
             body.addView(row(h))
-            body.addView(divider())
         }
     }
 
@@ -120,7 +139,8 @@ class SearchScreen(
 
     private fun row(h: SearchHit) = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(px(8), px(8), px(8), px(8))
+        setPadding(px(12), px(10), px(12), px(10))
+        background = Ui.ripple(activity, 14f)
         val where = if (h.pageNumber > 0u) {
             activity.getString(R.string.page_n, h.pageNumber.toInt()) + (if (h.pageTitle.isNotEmpty() && h.kind != HitKind.PAGE_TITLE) " · ${h.pageTitle}" else "")
         } else ""

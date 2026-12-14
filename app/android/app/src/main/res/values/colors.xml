@@ -12,15 +12,22 @@
     <color name="bar">@color/kahie_surface</color>
 
     <!-- Toolbars, menus, banners. -->
-    <color name="kahie_surface">#F6F4EF</color>
-    <color name="kahie_on_surface">#1D1D1F</color>
-    <color name="kahie_on_surface_muted">#555A63</color>
-    <color name="kahie_divider">#DEDAD0</color>
+    <color name="kahie_surface">#FBFAF7</color>
+    <!-- Sheets, dialogs, cards, floating pills: one step above the bar. -->
+    <color name="kahie_surface_raised">#FFFFFF</color>
+    <color name="kahie_on_surface">#1C1D21</color>
+    <color name="kahie_on_surface_muted">#565B64</color>
+    <color name="kahie_divider">#E3DFD5</color>
     <!-- Selected tool background, links, focus. -->
     <color name="kahie_accent">#2B59C3</color>
     <color name="kahie_on_accent">#FFFFFF</color>
+    <!-- Soft tint behind a selected tool, a chip or a hovered row. -->
+    <color name="kahie_accent_soft">#E3EAFA</color>
     <!-- Around the page. -->
-    <color name="kahie_desk">#E6E3DC</color>
+    <color name="kahie_desk">#E9E5DC</color>
+    <!-- Folder covers in the library. -->
+    <color name="kahie_folder">#D9E2F5</color>
+    <color name="kahie_folder_tab">#C3D1EF</color>
     <color name="kahie_paper">#FFFFFF</color>
     <!-- Tips and tutorial banners. -->
     <color name="kahie_tip_bg">#1D2433</color>

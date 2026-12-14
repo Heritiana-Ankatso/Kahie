@@ -87,4 +87,8 @@
     <string name="instrument_square_45">Set square 45°</string>
     <string name="instrument_square_30_60">Set square 30°–60°</string>
     <string name="guides_toggle">Show alignment guides when moving or resizing</string>
+    <string name="lib_folders">Folders</string>
+    <string name="focus_mode">Focus mode</string>
+    <string name="focus_exit">Show toolbar</string>
+    <string name="focus_tools">Focus tools</string>
 </resources>

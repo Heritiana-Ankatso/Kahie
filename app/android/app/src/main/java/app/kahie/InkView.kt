@@ -364,7 +364,8 @@ class InkView(context: Context) : View(context) {
         strokeJoin = Paint.Join.ROUND
     }
     private val pagePaint = Paint().apply { color = Color.WHITE }
-    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x22000000 }
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
+    private val shadowRect = RectF()
     private val rulePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val eraserPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -577,7 +578,15 @@ class InkView(context: Context) : View(context) {
         if (infinite) {
             drawInfiniteTemplate(canvas, doc?.template() ?: "blank", view)
         } else {
-            canvas.drawRect(RectF(2f, 4f, pageW + 2f, pageH + 4f), shadowPaint)
+            // A soft shadow: a few faint, growing layers lower than the page, the same size on
+            // screen at any zoom (lifted paper instead of a hard grey edge).
+            val u = density / s
+            for (i in 1..4) {
+                val g = i * 1.5f * u
+                shadowPaint.alpha = 20 - i * 3
+                shadowRect.set(-g, -g + i * 1.2f * u, pageW + g, pageH + g + i * 1.2f * u)
+                canvas.drawRoundRect(shadowRect, g, g, shadowPaint)
+            }
             canvas.drawRect(0f, 0f, pageW, pageH, pagePaint)
             drawTemplate(canvas, doc?.template() ?: "lined")
         }
