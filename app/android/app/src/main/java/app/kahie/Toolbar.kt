@@ -18,7 +18,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
-import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -473,7 +472,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
 
         val row = LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER
             setPadding(m, 0, m, 0)
         }
         row.addView(tool(InkView.Tool.TEXT, R.drawable.ic_keyboard, R.string.text_tool) { act.textTool() })
@@ -491,7 +490,9 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             isHorizontalFadingEdgeEnabled = true
             setFadingEdgeLength((32 * dp).toInt())
             isFillViewport = true
-            addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+            // No layout gravity on the row: a centred child wider than the view would lose its start.
+            // fillViewport plus the row's own centre gravity centres it only when it fits.
+            addView(row, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
 
         if (oneRow) {
