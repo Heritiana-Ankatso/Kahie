@@ -225,6 +225,19 @@ press "Focus mode"; sleep 2; dump
 has "Show toolbar" || { echo "no focus pill (Show toolbar) after Focus mode"; false; }
 if has "More"; then echo "toolbar still shown in focus mode"; false; fi
 shot focus 0
+# In focus mode the pen and finger settings still hold: a stylus stroke draws, a finger over it erases.
+fx0=$((W * 4 / 10)); fx1=$((W * 8 / 10)); fy0=$((H * 50 / 100)); fy1=$((H * 55 / 100))
+adb exec-out screencap -p > "$OUT/focus-before.png"
+adb shell input stylus swipe "$fx0" "$fy0" "$fx1" "$fy1" 700
+adb shell input stylus swipe "$fx0" "$fy1" "$fx1" "$fy0" 700
+sleep 2
+adb exec-out screencap -p > "$OUT/focus-ink.png"
+python3 app/android/ci/ink_check.py "$OUT/focus-before.png" "$OUT/focus-ink.png" "$fx0" "$fy0" "$fx1" "$fy1"
+sleep 2
+adb shell input swipe "$fx0" "$(((fy0 + fy1) / 2))" "$fx1" "$(((fy0 + fy1) / 2))" 700
+sleep 2
+adb exec-out screencap -p > "$OUT/focus-erased.png"
+python3 app/android/ci/ink_check.py "$OUT/focus-ink.png" "$OUT/focus-erased.png" "$fx0" "$fy0" "$fx1" "$fy1" --gone
 press "Show toolbar"; sleep 2; dump
 has "More" || { echo "toolbar did not come back from focus mode"; false; }
 adb logcat -d > "$OUT/logcat.txt"
