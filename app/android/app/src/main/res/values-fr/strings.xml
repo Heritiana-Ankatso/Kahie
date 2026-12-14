@@ -396,6 +396,10 @@
     <string name="selection_actions">Actions sur la sélection</string>
     <string name="back_notebooks">Retour aux cahiers</string>
     <string name="page_panel">Panneau des pages</string>
+    <string name="hide_pages">Masquer les pages</string>
+    <string name="show_pages">Afficher les pages</string>
+    <string name="panel_shown">Affiché</string>
+    <string name="panel_hidden">Masqué</string>
     <string name="more_colors">Plus de couleurs</string>
     <string name="pressure">Pression</string>
 </resources>
