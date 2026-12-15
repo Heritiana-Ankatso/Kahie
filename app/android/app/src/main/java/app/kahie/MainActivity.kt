@@ -230,6 +230,7 @@ class MainActivity : Activity() {
                 override fun addPage() = this@MainActivity.addPage()
                 override fun pageActions(index: Int) = showPageActions()
                 override fun setShown(show: Boolean) = setPagePanelShown(show)
+                override fun movePage(from: Int, gap: Int) = movePageTo(from, gap)
             })
             pagePanel = panel
             val content = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -1552,6 +1553,27 @@ class MainActivity : Activity() {
         showPages()
     }
 
+    /**
+     * Page [from] dragged into [gap] in the page panel ([PageDrop]): put it next to the page at
+     * that place (it joins that page's section, if any). The open page stays open.
+     */
+    private fun movePageTo(from: Int, gap: Int) {
+        val (at, after) = PageDrop.anchor(from, gap, pageIds.size) ?: return
+        val outline = notebook.outline()
+        fun node(i: Int) = pageIds.getOrNull(i)?.let { id -> outline.firstOrNull { it.pageId == id }?.node }
+        val moving = node(from) ?: return
+        val target = node(at) ?: return
+        val current = pageIds.getOrNull(pageIndex)
+        if (!notebook.moveNextTo(moving, target, after)) {
+            toast(getString(R.string.pages_cannot_move))
+            return
+        }
+        pageIds = notebook.pageIds()
+        pageIndex = pageIds.indexOf(current).coerceAtLeast(0)
+        pageLabel.text = getString(R.string.page_count, pageIndex + 1, pageIds.size)
+        pagePanel?.refresh()
+    }
+
     /** Move the open page to the end of a section (or to the top level). */
     private fun moveCurrentPage() {
         val e = currentPageNode() ?: return
@@ -1915,6 +1937,7 @@ class MainActivity : Activity() {
         pdfSelect = { if (ink.pdfSelectStart()) toast(getString(R.string.pdf_select_hint)) else toast(getString(R.string.pdf_text_none)) },
         tutorials = { coach.chooseTutorial() },
         settings = { Settings.show(this, prefs, ::recreate) },
+        relayout = { saveNow(); recreate() },
         report = { reportProblem() },
         syncStatus = { toast(syncState ?: getString(R.string.sync_online)) },
         lasso = {

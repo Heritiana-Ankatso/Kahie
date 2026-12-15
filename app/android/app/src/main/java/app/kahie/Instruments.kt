@@ -25,6 +25,10 @@ import kotlin.math.sin
  * - Set square (45° or 30°-60°): drag its body to move it; drag the handle beyond the end of
  *   its long leg to turn it about the right angle.
  *
+ * - Any of them, with two fingers (the first one on the instrument): it follows the fingers,
+ *   moving with them and turning with them ([InstrumentGesture]); the compass also opens and
+ *   closes with their spread. The angle shows while turning; lifting one finger goes on moving it.
+ *
  * A stroke that starts on the ruler's edge, on one of the three sides of a set square, on the
  * compass circle or at the protractor's centre follows the instrument.
  */
@@ -43,6 +47,13 @@ class InstrumentOverlay(private val density: Float) {
     private var grabSpecAngle = 0.0
 
     val dragging get() = drag != 0
+
+    /** A two-finger move and turn: where the fingers and the instrument were when it began. */
+    private var turnFrom: FingerPair? = null
+    private var turnStart: InstrumentSpec? = null
+    /** Where the fingers are now (page units), to place the angle reading. */
+    private var turnNow: FingerPair? = null
+    val turning get() = turnFrom != null
 
     private val body = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x332B59C3; style = Paint.Style.FILL }
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xCC2B59C3.toInt(); style = Paint.Style.STROKE }
@@ -167,6 +178,51 @@ class InstrumentOverlay(private val density: Float) {
 
     fun cancelDrag() { drag = 0 }
 
+    /** Whether a finger at page point (x, y) is on the instrument (its body or its handle). */
+    fun contains(x: Float, y: Float, scale: Float): Boolean {
+        val sp = spec ?: return false
+        val tol = 18f * density / scale
+        val (hx, hy) = handlePoint(sp)
+        return hypot(x - hx, y - hy) <= tol * 1.4f || onBody(sp, x, y, tol)
+    }
+
+    /** Two fingers took the instrument (page units); a one-finger drag in progress gives way. */
+    fun beginTurn(p: FingerPair) {
+        val sp = spec ?: return
+        drag = 0
+        turnFrom = p
+        turnStart = sp
+        turnNow = p
+    }
+
+    /** The fingers moved: the instrument follows them. */
+    fun moveTurn(p: FingerPair) {
+        val from = turnFrom ?: return
+        val start = turnStart ?: return
+        val pose = InstrumentGesture.follow(
+            InstrumentPose(start.x, start.y, start.angle, start.size), from, p,
+            scales = start.kind == InstrumentKind.COMPASS,
+        )
+        spec = start.copy(x = pose.x, y = pose.y, angle = pose.angle, size = pose.size)
+        turnNow = p
+    }
+
+    /**
+     * One finger lifted (or the gesture was cancelled): the turn ends and the place is saved.
+     * The finger still down at page point ([x], [y]), if any, goes on moving the instrument.
+     */
+    fun endTurn(x: Float? = null, y: Float? = null) {
+        if (turnFrom == null) return
+        turnFrom = null
+        turnStart = null
+        turnNow = null
+        if (x != null && y != null && spec != null) {
+            drag = 1
+            lastX = x; lastY = y
+        }
+        onChanged(spec)
+    }
+
     private fun roundDeg(a: Double): Double = Math.toRadians(Math.toDegrees(a).roundToInt().toDouble())
 
     /** Draw the instrument (canvas in page units, `scale` = screen pixels per page unit). */
@@ -240,6 +296,12 @@ class InstrumentOverlay(private val density: Float) {
         canvas.restore()
         val (hx, hy) = handlePoint(sp)
         canvas.drawCircle(hx, hy, 9f * density * px, handle)
+        // While two fingers turn it: the angle (the compass: its opening), above the upper finger.
+        turnNow?.let { p ->
+            val value = if (sp.kind == InstrumentKind.COMPASS) "r = %.1f cm".format(sp.size / UNITS_PER_CM)
+                else "${InstrumentGesture.degreesShown(sp.angle)}°"
+            drawReading(canvas, scale, value, p.midX.toFloat(), (kotlin.math.min(p.ay, p.by) - 28f * density * px).toFloat())
+        }
     }
 
     /**

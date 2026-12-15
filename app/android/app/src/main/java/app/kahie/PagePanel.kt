@@ -19,8 +19,10 @@ import uniffi.nb_ffi.PageDoc
 
 /**
  * The page panel docked at the left of the page on wide screens: "n/m", a thumbnail per page
- * (the open one outlined), and "Add page" at the end. Tap a thumbnail to open its page; long
- * press for the page's actions.
+ * (the open one outlined), and "Add page" at the end. Tap a thumbnail to open its page. Long
+ * press a thumbnail and drag it to move the page: a line shows where it will go and the list
+ * scrolls near its ends ([PageDrop]); let go without moving for the page's actions. TalkBack
+ * users get *Move page up* and *Move page down* as actions on each thumbnail.
  *
  * It folds away: the ‹ button in its header hides it, and [tab], a small tab on the page's left
  * edge, brings it back (the toolbar's page panel button does both). MainActivity animates the
@@ -36,6 +38,8 @@ class PagePanel(private val a: Activity, private val host: Host) {
         fun open(index: Int)
         fun addPage()
         fun pageActions(index: Int)
+        /** Move page [from] into [gap] (a place between pages, see [PageDrop]). */
+        fun movePage(from: Int, gap: Int)
         /** Hide (false) or show (true) the panel. */
         fun setShown(show: Boolean)
     }
@@ -113,6 +117,88 @@ class PagePanel(private val a: Activity, private val host: Host) {
     private var shown: List<String> = emptyList()
     private var shownCurrent = -1
 
+    /** The thumbnails and their numbers, in page order, for the drop place while dragging. */
+    private val cards = ArrayList<View>()
+    private val numbers = ArrayList<View>()
+    /** The page being dragged (-1 none), and whether the finger went to another place. */
+    private var dragFrom = -1
+    private var dragMoved = false
+    /** The accent line that shows where the dragged page will go. */
+    private val marker = GradientDrawable().apply { cornerRadius = 2 * dp; setColor(a.getColor(R.color.kahie_accent)) }
+
+    init {
+        list.setOnDragListener { _, ev -> onDrag(ev) }
+    }
+
+    /** Long press on page [i]: pick it up. */
+    private fun startDrag(card: View, i: Int): Boolean {
+        dragFrom = i
+        dragMoved = false
+        val ok = card.startDragAndDrop(android.content.ClipData.newPlainText("kahie-page", i.toString()),
+            View.DragShadowBuilder(card), i, View.DRAG_FLAG_OPAQUE)
+        if (!ok) {
+            // No drag (rare): long press still gives the page's actions.
+            dragFrom = -1
+            host.open(i); host.pageActions(i)
+            return true
+        }
+        card.alpha = 0.35f
+        card.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        return true
+    }
+
+    private fun gapAt(y: Float) = PageDrop.gap(cards.map { (it.top + it.bottom) / 2f }, y)
+
+    /** Show the drop line in [gap], or hide it (null). */
+    private fun showMarker(gap: Int?) {
+        list.overlay.remove(marker)
+        if (gap == null || cards.isEmpty()) return
+        val y = when {
+            gap == 0 -> cards[0].top - px(5)
+            gap >= cards.size -> numbers.last().bottom + px(3)
+            else -> (numbers[gap - 1].bottom + cards[gap].top) / 2
+        }
+        val left = cards[0].left - px(4)
+        val right = cards[0].right + px(4)
+        marker.setBounds(left, y - px(2), right, y + px(2))
+        list.overlay.add(marker)
+    }
+
+    private fun onDrag(ev: android.view.DragEvent): Boolean {
+        val from = ev.localState as? Int ?: return false
+        when (ev.action) {
+            android.view.DragEvent.ACTION_DRAG_STARTED -> return true
+            android.view.DragEvent.ACTION_DRAG_LOCATION -> {
+                val gap = gapAt(ev.y)
+                val moves = PageDrop.moves(from, gap)
+                if (moves) dragMoved = true
+                showMarker(if (moves) gap else null)
+                // Scroll when the finger nears the top or bottom of the panel.
+                val inView = ev.y - scroll.scrollY
+                if (inView < px(56)) scroll.smoothScrollBy(0, -px(24))
+                if (inView > scroll.height - px(56)) scroll.smoothScrollBy(0, px(24))
+            }
+            android.view.DragEvent.ACTION_DRAG_EXITED -> { showMarker(null); dragMoved = true }
+            android.view.DragEvent.ACTION_DROP -> {
+                showMarker(null)
+                val gap = gapAt(ev.y)
+                if (!PageDrop.moves(from, gap)) return false
+                dragFrom = -1
+                // After the drag event: moving rebuilds the list.
+                list.post { host.movePage(from, gap) }
+                return true
+            }
+            android.view.DragEvent.ACTION_DRAG_ENDED -> {
+                showMarker(null)
+                cards.getOrNull(from)?.alpha = 1f
+                // Let go where it was: the page's actions, as a long press gave before.
+                if (dragFrom == from && !dragMoved) list.post { host.open(from); host.pageActions(from) }
+                dragFrom = -1
+            }
+        }
+        return true
+    }
+
     /** Rebuild after a page change, an added or moved page. */
     fun refresh() {
         val ids = host.pageIds()
@@ -123,6 +209,8 @@ class PagePanel(private val a: Activity, private val host: Host) {
         shown = ids
         shownCurrent = cur
         list.removeAllViews()
+        cards.clear()
+        numbers.clear()
         val thumbW = px(108)
         var currentView: View? = null
         for ((i, id) in ids.withIndex()) {
@@ -144,13 +232,16 @@ class PagePanel(private val a: Activity, private val host: Host) {
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { host.open(i) }
-                setOnLongClickListener { host.open(i); host.pageActions(i); true }
+                setOnLongClickListener { v -> startDrag(v, i) }
+                // TalkBack: move without dragging.
+                if (i > 0) A11yActions.add(this, A11yActions.MOVE_UP, a.getString(R.string.move_page_up)) { host.movePage(i, i - 1) }
+                if (i < ids.size - 1) A11yActions.add(this, A11yActions.MOVE_DOWN, a.getString(R.string.move_page_down)) { host.movePage(i, i + 2) }
             }
             val thumb = ImageView(a).apply { scaleType = ImageView.ScaleType.FIT_CENTER; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
             card.addView(thumb, FrameLayout.LayoutParams(thumbW, (thumbW * 1.414f).toInt()))
             Thumbnails.load(a, thumb, host.pagePath(id), thumbW, if (selected) host.openDoc() else null)
             list.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(10) })
-            list.addView(TextView(a).apply {
+            val number = TextView(a).apply {
                 text = (i + 1).toString()
                 textSize = 12f
                 setTextColor(color(if (selected) R.color.kahie_accent else R.color.kahie_on_surface_muted))
@@ -158,7 +249,10 @@ class PagePanel(private val a: Activity, private val host: Host) {
                 gravity = Gravity.CENTER
                 setPadding(0, px(4), 0, 0)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+            list.addView(number, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            cards += card
+            numbers += number
             if (selected) currentView = card
         }
         list.addView(TextView(a).apply {
@@ -180,3 +274,4 @@ class PagePanel(private val a: Activity, private val host: Host) {
         currentView?.let { v -> scroll.post { scroll.smoothScrollTo(0, (v.top - px(24)).coerceAtLeast(0)) } }
     }
 }
+

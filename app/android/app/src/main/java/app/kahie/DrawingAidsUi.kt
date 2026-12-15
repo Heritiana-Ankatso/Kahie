@@ -135,8 +135,16 @@ class DrawingAidsUi(
             .setTitle(R.string.instruments)
             .setItems(labels.toTypedArray()) { _, i ->
                 val c = ink.visibleCentre()
-                ink.instruments.choose(kinds.getOrNull(i)?.first, c[0], c[1], ink.visibleWidth())
+                val kind = kinds.getOrNull(i)?.first
+                ink.instruments.choose(kind, c[0], c[1], ink.visibleWidth())
                 ink.invalidate()
+                // The first few times: two fingers move and turn it.
+                val prefs = activity.getSharedPreferences("kahie", android.content.Context.MODE_PRIVATE)
+                val shown = prefs.getInt(PREF_TURN_HINT, 0)
+                if (kind != null && shown < 3) {
+                    android.widget.Toast.makeText(activity, R.string.instrument_turn_hint, android.widget.Toast.LENGTH_LONG).show()
+                    prefs.edit().putInt(PREF_TURN_HINT, shown + 1).apply()
+                }
             }
             .show()
     }
@@ -156,5 +164,7 @@ class DrawingAidsUi(
         const val PREF_SNAP = "snapping"
         const val PREF_GUIDES = "smartGuides"
         const val PREF_INSTRUMENT = "instrument"
+        /** How many times the two-finger hint was shown when an instrument was chosen. */
+        const val PREF_TURN_HINT = "instrumentTurnHint"
     }
 }

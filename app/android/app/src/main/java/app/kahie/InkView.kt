@@ -858,7 +858,10 @@ class InkView(context: Context) : View(context) {
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val masked = e.actionMasked
-        if (masked == MotionEvent.ACTION_DOWN) { palm.reset(); ignoreRest = false; fingerTap.cancel(); fingerMovesSelection = false }
+        if (masked == MotionEvent.ACTION_DOWN) {
+            palm.reset(); ignoreRest = false; fingerTap.cancel(); fingerMovesSelection = false
+            if (turnIds != null) { turnIds = null; instruments.endTurn() }
+        }
         val id = e.getPointerId(e.actionIndex)
         val r = try { handleTouch(e) } finally {
             when (masked) {
@@ -908,6 +911,7 @@ class InkView(context: Context) : View(context) {
         }
         // A stylus landing while a palm (or a finger) is down: that hand is resting; write with the stylus.
         if (masked == MotionEvent.ACTION_POINTER_DOWN && isStylus) {
+            if (turnIds != null) { turnIds = null; instruments.endTurn() }
             if ((drawing || erasing) && !inkByStylus) cancelInk(e)
             dropFinger()
             panning = false
@@ -957,8 +961,13 @@ class InkView(context: Context) : View(context) {
         // A second finger: the first one was the start of a pinch or a two-finger tap, not a tap or an erase.
         if (fingers && (fingerTap.pending || fingerMovesSelection)) dropFinger()
 
-        // A finger on an instrument moves, turns or opens it (E2.10); a second finger navigates.
+        // A finger on an instrument moves, turns or opens it (E2.10); a second finger with it moves
+        // and turns it with both fingers; two fingers elsewhere navigate.
         if (instruments.spec != null && !drawing && !erasing && toolType == MotionEvent.TOOL_TYPE_FINGER) {
+            if (handleInstrumentTurn(e, fingers)) {
+                invalidate()
+                return true
+            }
             if (fingers) {
                 instruments.cancelDrag()
             } else if ((instruments.dragging || e.actionMasked == MotionEvent.ACTION_DOWN) &&
@@ -1030,6 +1039,67 @@ class InkView(context: Context) : View(context) {
             }
             MotionEvent.ACTION_CANCEL -> { fingerTap.cancel(); cancelInk(e) }
         }
+        return true
+    }
+
+    /** The two fingers moving and turning the instrument (pointer ids), while they do. */
+    private var turnIds: Pair<Int, Int>? = null
+
+    private fun fingerPair(e: MotionEvent, a: Int, b: Int): FingerPair? {
+        val ia = e.findPointerIndex(a)
+        val ib = e.findPointerIndex(b)
+        if (ia < 0 || ib < 0) return null
+        return FingerPair(
+            toPageX(e.getX(ia)).toDouble(), toPageY(e.getY(ia)).toDouble(),
+            toPageX(e.getX(ib)).toDouble(), toPageY(e.getY(ib)).toDouble(),
+        )
+    }
+
+    /**
+     * Two fingers on an instrument ([InstrumentGesture]): a second real finger landing while the
+     * first one holds the instrument (or rests on it) starts a two-finger move and turn; lifting
+     * one of the two ends it, and the other finger goes on moving the instrument. Returns true
+     * when the event belongs to that gesture.
+     */
+    private fun handleInstrumentTurn(e: MotionEvent, fingers: Boolean): Boolean {
+        val ids = turnIds
+        if (ids == null) {
+            if (e.actionMasked != MotionEvent.ACTION_POINTER_DOWN || e.pointerCount != 2 || !fingers) return false
+            val firstIdx = if (e.actionIndex == 0) 1 else 0
+            val held = instruments.dragging || instruments.contains(toPageX(e.getX(firstIdx)), toPageY(e.getY(firstIdx)), s)
+            if (!held) return false
+            val a = e.getPointerId(firstIdx)
+            val b = e.getPointerId(e.actionIndex)
+            val pair = fingerPair(e, a, b) ?: return false
+            turnIds = a to b
+            instruments.beginTurn(pair)
+            return true
+        }
+        when (e.actionMasked) {
+            MotionEvent.ACTION_MOVE -> {
+                val pair = fingerPair(e, ids.first, ids.second)
+                if (pair != null) instruments.moveTurn(pair) else {
+                    // One of them was lifted unseen (taken for a palm): keep the other one moving it.
+                    val other = listOf(ids.first, ids.second).map { e.findPointerIndex(it) }.firstOrNull { it >= 0 }
+                    turnIds = null
+                    if (other != null) instruments.endTurn(toPageX(e.getX(other)), toPageY(e.getY(other))) else instruments.endTurn()
+                }
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                val up = e.getPointerId(e.actionIndex)
+                if (up == ids.first || up == ids.second) {
+                    val other = e.findPointerIndex(if (up == ids.first) ids.second else ids.first)
+                    turnIds = null
+                    if (other >= 0) instruments.endTurn(toPageX(e.getX(other)), toPageY(e.getY(other))) else instruments.endTurn()
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                turnIds = null
+                instruments.endTurn()
+                instruments.cancelDrag()
+            }
+        }
+        // A third finger going down or up changes nothing.
         return true
     }
 

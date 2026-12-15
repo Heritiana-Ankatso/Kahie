@@ -10,4 +10,21 @@
     <string name="quick_color_change">hanova ity loko ity</string>
     <string name="menu_pen_touch">Penina, rantsantanana ary famafana</string>
     <string name="menu_app">Kahie</string>
+    <string name="eraser_mode_stroke">Tsipika</string>
+    <string name="eraser_mode_area">Faritra</string>
+    <string name="eraser_mode_stroke_hint">Mamafa tsipika manontolo</string>
+    <string name="eraser_mode_area_hint">Mamafa ny faritra eo ambanin\'ny famafana ihany</string>
+    <string name="instrument_turn_hint">Rantsantanana roa eo amin\'ny fitaovana no mamindra sy manodina azy</string>
+    <string name="customize_toolbar">Hanamboatra ny bara</string>
+    <string name="customize_toolbar_hint">Kasiho ny maso hanehoana na hanafenana fitaovana, sintony ny tahony hanovana ny filaharana. Mijanona ao amin\'ny Hafa ny fitaovana miafina.</string>
+    <string name="customize_keep_one">Fitaovana iray farafahakeliny no mijanona eo amin\'ny bara</string>
+    <string name="customize_reset">Averina</string>
+    <string name="customize_done">Vita</string>
+    <string name="tool_show">Asehoy eo amin\'ny bara ny %1$s</string>
+    <string name="tool_hide">Afeno amin\'ny bara ny %1$s</string>
+    <string name="tool_drag">Sintony hamindrana ny %1$s</string>
+    <string name="tool_on_bar">%1$s, eo amin\'ny bara</string>
+    <string name="tool_off_bar">%1$s, miafina</string>
+    <string name="tool_move_up">Akarina</string>
+    <string name="tool_move_down">Ampidinina</string>
 </resources>

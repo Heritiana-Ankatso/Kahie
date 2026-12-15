@@ -9,4 +9,21 @@
     <string name="quick_color_change">changer cette couleur</string>
     <string name="menu_pen_touch">Stylet, doigt et gomme</string>
     <string name="menu_app">Kahie</string>
+    <string name="eraser_mode_stroke">Trait</string>
+    <string name="eraser_mode_area">Zone</string>
+    <string name="eraser_mode_stroke_hint">Effacer des traits entiers</string>
+    <string name="eraser_mode_area_hint">Effacer seulement la zone sous la gomme</string>
+    <string name="instrument_turn_hint">Deux doigts sur un instrument le déplacent et le font tourner</string>
+    <string name="customize_toolbar">Personnaliser la barre</string>
+    <string name="customize_toolbar_hint">Touchez l\'œil pour afficher ou masquer un outil, faites glisser la poignée pour changer l\'ordre. Les outils masqués restent dans Plus.</string>
+    <string name="customize_keep_one">Au moins un outil reste sur la barre</string>
+    <string name="customize_reset">Réinitialiser</string>
+    <string name="customize_done">Terminé</string>
+    <string name="tool_show">Afficher %1$s sur la barre</string>
+    <string name="tool_hide">Masquer %1$s de la barre</string>
+    <string name="tool_drag">Faire glisser pour déplacer %1$s</string>
+    <string name="tool_on_bar">%1$s, sur la barre</string>
+    <string name="tool_off_bar">%1$s, masqué</string>
+    <string name="tool_move_up">Monter</string>
+    <string name="tool_move_down">Descendre</string>
 </resources>
