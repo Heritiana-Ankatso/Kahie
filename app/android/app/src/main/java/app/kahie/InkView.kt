@@ -624,6 +624,15 @@ class InkView(context: Context) : View(context) {
                 canvas.restore()
             }
         }
+        // Plots too, so ink written over a plot stays on top of it (it used to vanish under the
+        // plot's white box). Plots are transparent unless they ask for a white background.
+        for (p in plots) {
+            if (p.key in hidden) continue
+            canvas.save()
+            if (moving && p.id in selection) canvas.concat(selMatrix)
+            PageRenderer.drawPlot(canvas, p, 1f / s * density)
+            canvas.restore()
+        }
         if (tileMin >= 0 && paths.size >= tileMin) {
             drawInkTiles(canvas, view, moving)
         } else {
@@ -643,13 +652,6 @@ class InkView(context: Context) : View(context) {
             if (moving && t.block.id in selection) canvas.concat(selMatrix)
             canvas.translate(t.block.x, t.block.y)
             t.layout.draw(canvas)
-            canvas.restore()
-        }
-        for (p in plots) {
-            if (p.key in hidden) continue
-            canvas.save()
-            if (moving && p.id in selection) canvas.concat(selMatrix)
-            PageRenderer.drawPlot(canvas, p, 1f / s * density)
             canvas.restore()
         }
         for (m in maths) {

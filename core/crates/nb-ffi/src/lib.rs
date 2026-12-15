@@ -166,6 +166,8 @@ pub struct PlotBlock {
     pub shades: Vec<PlotShade>,
     /// Draw axes and grid (false after an `axes off` line).
     pub axes: bool,
+    /// Fill the box with white (a `background white` line); plots are transparent by default.
+    pub opaque: bool,
     /// Lines that are invalid, with the reason (same order as `exprs`, empty if fine).
     pub errors: Vec<String>,
     /// Tick spacing on each axis, in window units.
@@ -231,7 +233,7 @@ fn plot_block(it: &Item) -> Option<PlotBlock> {
             }
         })
         .collect();
-    let (dashed, errors, axes, colors, widths) = (r.dashed, r.errors, r.axes, r.colors, r.widths);
+    let (dashed, errors, axes, opaque, colors, widths) = (r.dashed, r.errors, r.axes, r.opaque, r.colors, r.widths);
     Some(PlotBlock {
         key: item_key(it),
         id: it.id.clone(),
@@ -251,6 +253,7 @@ fn plot_block(it: &Item) -> Option<PlotBlock> {
         markers,
         shades,
         axes,
+        opaque,
         errors,
         x_step: nb_math::tick_step(x1 - x0, 8.0),
         y_step: nb_math::tick_step(y1 - y0, 8.0),
@@ -1367,6 +1370,43 @@ impl PageDoc {
         plot_block(&it)
     }
 
+    /// A plot that is not on the page: `exprs` in the window [x0, x1] × [y0, y1], drawn in a
+    /// `width` × `height` box at the origin. For the live preview of the plot dialog.
+    /// `None` when the window is invalid.
+    #[allow(clippy::too_many_arguments)] // flat FFI signature
+    pub fn plot_preview(
+        &self,
+        width: f64,
+        height: f64,
+        exprs: Vec<String>,
+        x0: f64,
+        x1: f64,
+        y0: f64,
+        y1: f64,
+    ) -> Option<PlotBlock> {
+        check_window(x0, x1, y0, y1).ok()?;
+        if !(width > 0.0 && height > 0.0) {
+            return None;
+        }
+        let it = Item {
+            id: "preview".into(),
+            content: Content::Plot {
+                rect: nb_model::Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: width,
+                    h: height,
+                },
+                exprs,
+                x0,
+                x1,
+                y0,
+                y1,
+            },
+        };
+        plot_block(&it)
+    }
+
     /// Topmost plot containing (x, y), if any.
     pub fn plot_at(&self, x: f64, y: f64) -> Option<String> {
         let st = self.state.lock().unwrap();
@@ -1909,6 +1949,40 @@ mod tests {
             "no expression deletes"
         );
         assert!(doc.plot_blocks().is_empty());
+    }
+
+    #[test]
+    fn plot_preview_and_background() {
+        let doc = PageDoc::new_in_memory();
+        let p = doc
+            .plot_preview(200.0, 150.0, vec!["y = x".into()], -5.0, 5.0, -5.0, 5.0)
+            .unwrap();
+        assert!(!p.opaque, "plots are transparent by default");
+        assert_eq!((p.x, p.y, p.width, p.height), (0.0, 0.0, 200.0, 150.0));
+        assert_eq!(p.curves[0].len(), 1);
+        assert!(doc.plot_blocks().is_empty(), "a preview is not added to the page");
+        assert!(doc
+            .plot_preview(200.0, 150.0, vec!["x".into()], 1.0, 1.0, 0.0, 1.0)
+            .is_none());
+        assert!(doc
+            .plot_preview(0.0, 150.0, vec!["x".into()], -1.0, 1.0, 0.0, 1.0)
+            .is_none());
+        let id = doc
+            .add_plot(
+                0.0,
+                0.0,
+                100.0,
+                100.0,
+                vec!["x".into(), "background white".into()],
+                -1.0,
+                1.0,
+                -1.0,
+                1.0,
+            )
+            .unwrap();
+        let b = doc.plot_blocks().into_iter().find(|b| b.id == id).unwrap();
+        assert!(b.opaque);
+        assert!(b.errors.iter().all(String::is_empty));
     }
 
     #[test]

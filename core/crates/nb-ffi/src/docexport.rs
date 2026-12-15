@@ -291,7 +291,8 @@ fn page(p: &PageContent, tex: bool, out: &mut String, images: &mut Vec<DocImage>
                             out.push_str(&to_pgfplots(exprs, &w, cm));
                             out.push_str("\\end{center}\n\n");
                         } else {
-                            let path = format!("assets/{}-{}.png", p.id, it.id);
+                            // SVG, so the plot stays vector (the app writes it, see `DocExport.kt`).
+                            let path = format!("assets/{}-{}.svg", p.id, it.id);
                             images.push(DocImage {
                                 path: path.clone(),
                                 page_id: p.id.clone(),
@@ -481,6 +482,7 @@ mod tests {
             "reading order: plot (y=200) before ink (y=600)"
         );
         assert_eq!(md.images[1].crop.len(), 4);
+        assert!(md.images[0].path.ends_with(".svg"), "plots stay vector");
         std::fs::remove_dir_all(dir).ok();
     }
 

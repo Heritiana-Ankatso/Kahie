@@ -73,7 +73,6 @@
     <string name="plot_tool">Courbe</string>
     <string name="plot_tool_hint">Touchez la page pour tracer des fonctions de x, ou une courbe pour la modifier</string>
     <string name="add_plot">Tracer des fonctions de x</string>
-    <string name="edit_plot">Modifier la courbe (aucune expression pour supprimer)</string>
     <string name="plot_bad_window">Vérifiez la fenêtre : x min &lt; x max et y min &lt; y max</string>
     <string name="image_tool">Image</string>
     <string name="import_pdf">Importer un PDF (pour l’annoter)</string>
@@ -186,6 +185,16 @@
     <string name="nbtpl_sec_assessments">Évaluations</string>
     <string name="nbtpl_week_n">Semaine %1$d</string>
     <string name="plot_syntax_help">Une ligne par élément : y = x^2 − 2 · (cos t, sin t) · r = 1 + cos θ · (2, 1) · racines 1 · extremums 1 · tangente 1 en 2 · aire 1 de 0 à 2 · intersections 1 2</string>
+    <string name="plot_edit_title">Modifier la courbe</string>
+    <string name="plot_lines">Fonctions, points et constructions (une par ligne)</string>
+    <string name="plot_syntax">Syntaxe</string>
+    <string name="plot_window">Fenêtre</string>
+    <string name="plot_same_scale">Même échelle</string>
+    <string name="plot_grid_axes">Grille et axes</string>
+    <string name="plot_white_background">Fond blanc (cache les lignes du papier)</string>
+    <string name="plot_empty_hint">Tapez une fonction, par exemple y = x^2 - 2</string>
+    <string name="plot_line_error">Ligne %1$d : %2$s</string>
+    <string name="plot_preview">Aperçu de la courbe</string>
     <string name="plot_analyse">Analyser…</string>
     <string name="plot_an_roots">Racines</string>
     <string name="plot_an_extrema">Maximum et minimum</string>

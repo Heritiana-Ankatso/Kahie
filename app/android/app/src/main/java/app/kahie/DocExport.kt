@@ -12,8 +12,9 @@ import java.util.zip.ZipOutputStream
 /**
  * Markdown / LaTeX export of a notebook (E2.12) as one ZIP: `notebook.md` or `notebook.tex`
  * plus `assets/`. The core writes the text and lists the pictures; this renders the
- * handwriting drawings and (for Markdown) the plots as PNG at 2× (192 dpi), and inserted
- * SVG pictures as one-page vector PDFs for LaTeX (Markdown gets the SVG file itself).
+ * handwriting drawings as PNG at 2× (192 dpi), (for Markdown) the plots as SVG, and inserted
+ * SVG pictures as one-page vector PDFs for LaTeX (Markdown gets the SVG file itself; LaTeX
+ * gets plots as pgfplots code).
  */
 object DocExport {
     private const val SCALE = 2f
@@ -29,9 +30,10 @@ object DocExport {
                 val bytes = img.bytes ?: run {
                     val p = pages.getOrPut(img.pageId) { page(img.pageId) }
                     if (img.kind == "svg") return@run svgPdf(p, img.blockId)
+                    // Plots as SVG: vector and transparent, like on the page.
+                    if (img.kind == "plot") return@run p.plotBlocks().firstOrNull { it.id == img.blockId }?.let { SvgExport.plotSvg(it).toByteArray() }
                     val bmp = when (img.kind) {
                         "drawing" -> drawing(p, img.crop)
-                        "plot" -> p.plotBlocks().firstOrNull { it.id == img.blockId }?.let { plot(it) }
                         else -> null
                     } ?: return@run null
                     val buf = java.io.ByteArrayOutputStream()
@@ -65,15 +67,6 @@ object DocExport {
             val g = d.geometry(key) ?: continue
             c.drawPath(PageRenderer.inkPath(g), PageRenderer.inkPaint(g))
         }
-        return bmp
-    }
-
-    private fun plot(p: uniffi.nb_ffi.PlotBlock): Bitmap {
-        val bmp = Bitmap.createBitmap((p.width * SCALE).toInt().coerceAtLeast(1), (p.height * SCALE).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        c.scale(SCALE, SCALE)
-        c.translate(-p.x, -p.y)
-        PageRenderer.drawPlot(c, p, 0.75f)
         return bmp
     }
 }
