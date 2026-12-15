@@ -41,10 +41,12 @@ class UpdateJson(unittest.TestCase):
     def test_has_every_key_the_app_reads(self):
         parse = re.search(r"fun parse\(.*?\n    }", UPDATES_KT.read_text(), re.S).group()
         read = dict((key, kind) for kind, key in re.findall(r'o\.(?:get|opt)(\w+)\("(\w+)"', parse))
-        self.assertEqual(read, {"versionCode": "Long", "versionName": "String"})
+        # `patches` is added at release time by the android-release workflow (see test_delta.py).
+        self.assertEqual(read, {"versionCode": "Long", "versionName": "String", "sha256": "String", "patches": "JSONArray"})
         data = update_json.manifest(self.dir)
         self.assertIs(type(data["versionCode"]), int)
         self.assertIs(type(data["versionName"]), str)
+        self.assertRegex(data["sha256"], "^[0-9a-f]{64}$")
 
     def test_rejects_another_version_code(self):
         self.assertEqual(update_json.main([str(self.dir), "--expect-version-code", "48"]), 1)

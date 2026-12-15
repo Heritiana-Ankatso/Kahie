@@ -277,14 +277,24 @@ class MainActivity : Activity() {
             ?: libraryFirst() ?: File(notebooksRoot, nextNotebookName())
         openNotebook(current, prefs.getString("pageId", null))
         // First run (P1-37): a blank page with the pen selected, no prompt of any kind.
-        if (!prefs.getBoolean("firstRunDone", false)) {
+        val firstRun = !prefs.getBoolean("firstRunDone", false)
+        if (firstRun) {
             ink.tool = InkView.Tool.PEN
             prefs.edit().putBoolean("firstRunDone", true).apply()
         }
         updateToolbar()
+        Updates.onLaunch(this, prefs, firstRun)
         if (savedInstanceState == null) {
-            handleIncoming(intent)
-            Updates.maybeCheck(this, prefs) // only if the user turned it on (Settings → Updates)
+            if (intent?.action == Updates.ACTION_INSTALL_STATUS) Updates.onInstallStatus(this, intent)
+            else handleIncoming(intent)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // New-version check, at most once a day and only if the user said yes (Settings → Updates).
+        Updates.onResume(this, prefs) { yes, no ->
+            coach.ask(R.string.update_ask_message, 30_000, R.string.update_ask_yes to yes, R.string.update_ask_no to no)
         }
     }
 
@@ -955,7 +965,8 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
-        handleIncoming(intent)
+        if (intent.action == Updates.ACTION_INSTALL_STATUS) Updates.onInstallStatus(this, intent)
+        else handleIncoming(intent)
     }
 
     /** A PDF or .kahie opened with / shared to Kahie: import it as a new notebook. */
