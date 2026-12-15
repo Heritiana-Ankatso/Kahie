@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pen_color">Couleur du stylo</string>
+    <string name="highlighter_color">Couleur du surligneur</string>
+    <string name="color_picker">Choisir une couleur</string>
+    <string name="color_wheel">Roue des couleurs</string>
+    <string name="color_brightness">Luminosité</string>
+    <string name="color_hex">Code hexadécimal</string>
+    <string name="quick_color_change">changer cette couleur</string>
+    <string name="menu_pen_touch">Stylet, doigt et gomme</string>
+    <string name="menu_app">Kahie</string>
+</resources>

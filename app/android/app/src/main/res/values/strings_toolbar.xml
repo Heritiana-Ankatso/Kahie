@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Toolbar: quick colours, colour picker, main menu (2026-12-15). -->
+<resources>
+    <string name="pen_color">Pen colour</string>
+    <string name="highlighter_color">Highlighter colour</string>
+    <string name="color_picker">Colour picker</string>
+    <string name="color_wheel">Colour wheel</string>
+    <string name="color_brightness">Brightness</string>
+    <string name="color_hex">Hex code</string>
+    <string name="quick_color_change">change this colour</string>
+    <string name="menu_pen_touch">Pen, touch and eraser</string>
+    <string name="menu_app">Kahie</string>
+</resources>
