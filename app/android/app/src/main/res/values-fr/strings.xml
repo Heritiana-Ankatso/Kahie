@@ -245,7 +245,7 @@
     <string name="side_button_partial">Gomme partielle</string>
     <string name="side_button_none">Rien (continuer à écrire)</string>
     <string name="finger">Un doigt, quand vous utilisez un stylet</string>
-    <string name="finger_erase">Efface (comme l’outil Gomme)</string>
+    <string name="finger_erase">Efface en glissant, sélectionne d’un toucher</string>
     <string name="finger_draw">Écrit avec l’outil choisi</string>
     <string name="finger_navigate">Fait défiler la page</string>
     <string name="tool_options">Outils</string>

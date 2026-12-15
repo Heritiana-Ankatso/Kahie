@@ -162,8 +162,12 @@ class InkView(context: Context) : View(context) {
     /** Virtual instruments (E2.10). */
     val instruments by lazy { InstrumentOverlay(density) }
     private var guidedStart: Double? = null
-    /** What one finger does once a stylus has been used (default: erase). */
+    /** What one finger does once a stylus has been used (default: erase when dragged, select when tapped). */
     var fingerAction = FingerAction.ERASE
+    /** One finger that erases: undecided until it moves past the touch slop (erase) or lifts (tap: select). */
+    private val fingerTap = TapOrDrag(android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat())
+    /** That finger went down on the selection or one of its handles: it moves, scales or turns it. */
+    private var fingerMovesSelection = false
     /** Eraser tool erases only what it touches (P1-11) instead of whole strokes. */
     var partialEraser = false
     /** The stylus eraser end erases partially (else whole strokes). */
@@ -685,7 +689,7 @@ class InkView(context: Context) : View(context) {
             canvas.save()
             canvas.concat(selMatrix)
             canvas.drawRect(it.left - pad, it.top - pad, it.right + pad, it.bottom + pad, bandPaint)
-            if (tool == Tool.SELECT && !readOnly) {
+            if ((tool == Tool.SELECT || tool in INK_TOOLS) && !readOnly) {
                 // Handles: scale at the bottom-right corner, rotate above the top edge.
                 val r = 7f / s * density
                 canvas.drawRect(it.right + pad - r, it.bottom + pad - r, it.right + pad + r, it.bottom + pad + r, handlePaint)
@@ -854,7 +858,7 @@ class InkView(context: Context) : View(context) {
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val masked = e.actionMasked
-        if (masked == MotionEvent.ACTION_DOWN) { palm.reset(); ignoreRest = false }
+        if (masked == MotionEvent.ACTION_DOWN) { palm.reset(); ignoreRest = false; fingerTap.cancel(); fingerMovesSelection = false }
         val id = e.getPointerId(e.actionIndex)
         val r = try { handleTouch(e) } finally {
             when (masked) {
@@ -893,6 +897,11 @@ class InkView(context: Context) : View(context) {
             cancelInk(e)
             ignoreRest = true
         }
+        // The same for a finger that had not yet erased or selected, or that was moving the selection.
+        if ((fingerTap.pending || fingerMovesSelection) && palm.kindOf(activePointer) == PointerKind.PALM) {
+            dropFinger()
+            ignoreRest = true
+        }
         if (panning && palm.palmDown) {
             panning = false
             ignoreRest = true
@@ -900,12 +909,20 @@ class InkView(context: Context) : View(context) {
         // A stylus landing while a palm (or a finger) is down: that hand is resting; write with the stylus.
         if (masked == MotionEvent.ACTION_POINTER_DOWN && isStylus) {
             if ((drawing || erasing) && !inkByStylus) cancelInk(e)
+            dropFinger()
             panning = false
             ignoreRest = true
             if (!drawing && !erasing && !readOnly && tool in INK_TOOLS) {
                 ignoreRest = false
                 beginInk(e, i, TouchUse.DRAW)
             }
+            return true
+        }
+        // The undecided finger lifted while a palm stays down: still a tap. A selection move is dropped.
+        if (masked == MotionEvent.ACTION_POINTER_UP && id == activePointer && (fingerTap.pending || fingerMovesSelection)) {
+            if (palm.kindOf(id) != PointerKind.PALM && fingerTap.up(e.eventTime)) tapSelect(e.getX(i), e.getY(i))
+            dropFinger()
+            ignoreRest = true
             return true
         }
         // The pointer that was writing or erasing lifted while others (palms) stay down.
@@ -937,6 +954,8 @@ class InkView(context: Context) : View(context) {
         val fingerNavOnly = use == TouchUse.NAVIGATE
         // Two or more real fingers (no palm, no stylus) navigate.
         val fingers = palm.fingerCount >= 2 && !palm.palmDown && !palm.stylusDown
+        // A second finger: the first one was the start of a pinch or a two-finger tap, not a tap or an erase.
+        if (fingers && (fingerTap.pending || fingerMovesSelection)) dropFinger()
 
         // A finger on an instrument moves, turns or opens it (E2.10); a second finger navigates.
         if (instruments.spec != null && !drawing && !erasing && toolType == MotionEvent.TOOL_TYPE_FINGER) {
@@ -986,22 +1005,83 @@ class InkView(context: Context) : View(context) {
             }
             return true
         }
+        if (fingerMovesSelection) {
+            if (e.findPointerIndex(activePointer) == 0) handleSelect(e)
+            if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) fingerMovesSelection = false
+            return true
+        }
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> beginInk(e, 0, use)
+            // A finger that erases waits: dragged it erases, tapped it selects ([TapOrDrag]).
+            MotionEvent.ACTION_DOWN -> if (use == TouchUse.ERASE) fingerDown(e) else beginInk(e, 0, use)
             MotionEvent.ACTION_MOVE -> {
                 val idx = e.findPointerIndex(activePointer)
                 if (idx < 0) return true
-                if (erasing) moveErase(e, idx) else if (drawing) moveInk(e, idx)
+                if (fingerTap.pending) {
+                    if (fingerTap.move(e.getX(idx), e.getY(idx))) {
+                        if (selection.isNotEmpty()) clearSelection()
+                        startErase(fingerTap.downX, fingerTap.downY, partialEraser)
+                        moveErase(e, idx)
+                    }
+                } else if (erasing) moveErase(e, idx) else if (drawing) moveInk(e, idx)
             }
-            MotionEvent.ACTION_UP -> { if (erasing) endErase() else if (drawing) endInk(e) }
-            MotionEvent.ACTION_CANCEL -> cancelInk(e)
+            MotionEvent.ACTION_UP -> {
+                if (fingerTap.pending) { if (fingerTap.up(e.eventTime)) tapSelect(e.x, e.y) }
+                else if (erasing) endErase() else if (drawing) endInk(e)
+            }
+            MotionEvent.ACTION_CANCEL -> { fingerTap.cancel(); cancelInk(e) }
         }
         return true
+    }
+
+    /** One finger that erases went down: on the selection it moves it, elsewhere it waits to be a tap or a drag. */
+    private fun fingerDown(e: MotionEvent) {
+        requestUnbufferedDispatch(e)
+        activePointer = e.getPointerId(0)
+        inkByStylus = false
+        if (selection.isNotEmpty() && !readOnly && selectionPart(toPageX(e.x), toPageY(e.y)) >= 0) {
+            fingerMovesSelection = true
+            handleSelect(e)
+            return
+        }
+        fingerTap.down(e.x, e.y, e.eventTime)
+    }
+
+    /** A finger tap (screen point): select the topmost item under it with its group, or clear the selection. */
+    private fun tapSelect(sx: Float, sy: Float) {
+        val d = doc ?: return
+        val ids = d.selectAt(toPageX(sx).toDouble(), toPageY(sy).toDouble(), (12f * density / s).toDouble())
+        if (ids.isEmpty()) clearSelection() else select(ids)
+    }
+
+    /** Forget the finger that had not decided yet, and drop a selection move it was making. */
+    private fun dropFinger() {
+        fingerTap.cancel()
+        if (fingerMovesSelection) {
+            fingerMovesSelection = false
+            endDrag()
+            invalidate()
+        }
+    }
+
+    /** Which part of the selection is at page point (x, y): 1 scale handle, 2 rotate handle, 0 the box, -1 none. */
+    private fun selectionPart(x: Float, y: Float): Int {
+        val b = selBounds ?: return -1
+        val pad = 12f / s * density
+        val grab = 16f / s * density
+        val rh = rotateHandle(b)
+        return when {
+            !readOnly && hypot(x - b.right - pad / 2, y - b.bottom - pad / 2) <= grab -> 1
+            !readOnly && hypot(x - rh.first, y - rh.second) <= grab -> 2
+            x >= b.left - pad && x <= b.right + pad && y >= b.top - pad && y <= b.bottom + pad -> 0
+            else -> -1
+        }
     }
 
     /** Start a stroke or an erase with pointer [i] (ACTION_DOWN, or a stylus landing beside a palm). */
     private fun beginInk(e: MotionEvent, i: Int, use: TouchUse) {
         requestUnbufferedDispatch(e)
+        // Writing or erasing ends a selection made with a finger tap.
+        if (selection.isNotEmpty()) clearSelection()
         activePointer = e.getPointerId(i)
         val toolType = e.getToolType(i)
         inkByStylus = isStylusTool(toolType)
@@ -1025,21 +1105,15 @@ class InkView(context: Context) : View(context) {
         val y = toPageY(e.y)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                val b = selBounds
-                val pad = 12f / s * density
-                val grab = 16f / s * density
                 handle = 0
                 tfScale = 1f
                 tfAngle = 0f
                 selMatrix.reset()
-                val rh = b?.let { rotateHandle(it) }
-                if (b != null && !readOnly && hypot(x - b.right - pad / 2, y - b.bottom - pad / 2) <= grab) {
-                    handle = 1
+                val part = selectionPart(x, y)
+                if (part == 1 || part == 2) {
+                    handle = part
                     dragFrom = floatArrayOf(x, y)
-                } else if (b != null && rh != null && !readOnly && hypot(x - rh.first, y - rh.second) <= grab) {
-                    handle = 2
-                    dragFrom = floatArrayOf(x, y)
-                } else if (b != null && x >= b.left - pad && x <= b.right + pad && y >= b.top - pad && y <= b.bottom + pad) {
+                } else if (part == 0) {
                     dragFrom = floatArrayOf(x, y)
                     dragDx = 0f
                     dragDy = 0f

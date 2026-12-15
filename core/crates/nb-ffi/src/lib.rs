@@ -931,6 +931,34 @@ impl PageDoc {
         editable_only(page, page.with_groups(&hit))
     }
 
+    /// The topmost item under page point (x, y), with the rest of its group, or nothing.
+    /// For a finger tap: a stroke counts when its line passes within `radius` (plus half its
+    /// width), any other item when the point is inside its bounds grown by `radius`. Only
+    /// shown, unlocked layers are hit; topmost means last in drawing order.
+    pub fn select_at(&self, x: f64, y: f64, radius: f64) -> Vec<String> {
+        let st = self.state.lock().unwrap();
+        let page = st.doc.page();
+        let p = Point::xy(x, y);
+        let r = radius.max(0.0);
+        let hit = page.drawing_order().into_iter().rev().find(|it| {
+            page.is_editable(&it.id)
+                && match &it.content {
+                    Content::Stroke(s) => {
+                        let pts = stroke_shape_points(s).unwrap_or_else(|| s.points.clone());
+                        nb_ink::hit_polyline(&pts, p, r + s.width / 2.0)
+                    }
+                    _ => {
+                        let b = it.bounds();
+                        x >= b.x - r && x <= b.x + b.w + r && y >= b.y - r && y <= b.y + b.h + r
+                    }
+                }
+        });
+        match hit {
+            Some(it) => editable_only(page, page.with_groups(std::slice::from_ref(&it.id))),
+            None => vec![],
+        }
+    }
+
     /// Bounding box of the given items as [x, y, w, h], or empty if none exist.
     pub fn bounds_of(&self, ids: Vec<String>) -> Vec<f32> {
         let st = self.state.lock().unwrap();
@@ -1755,6 +1783,30 @@ mod tests {
         assert!(doc.delete_items(copies));
         assert_eq!(doc.item_count(), 3);
         assert!(doc.bounds_of(vec!["missing".into()]).is_empty());
+    }
+
+    #[test]
+    fn select_at_picks_the_topmost_item_under_a_tap() {
+        let doc = PageDoc::new_in_memory();
+        // A long diagonal stroke whose bounds cover the middle, and a short one there on top.
+        draw(&doc, &[(0.0, 0.0), (200.0, 200.0)], false);
+        draw(&doc, &[(150.0, 20.0), (180.0, 20.0)], false);
+        let all = doc.select_rect(0.0, 0.0, 200.0, 200.0);
+        assert_eq!(all.len(), 2);
+        assert_eq!(
+            doc.select_at(165.0, 22.0, 6.0),
+            vec![all[1].clone()],
+            "the short stroke"
+        );
+        assert_eq!(doc.select_at(101.0, 99.0, 6.0), vec![all[0].clone()], "on the diagonal");
+        // Inside the diagonal's bounds but away from its line: nothing, unlike select_rect.
+        assert!(doc.select_at(40.0, 160.0, 6.0).is_empty());
+        assert!(!doc.select_rect(40.0, 160.0, 40.0, 160.0).is_empty());
+        // Other items are hit by their bounds, grown by the radius.
+        let t = doc.add_text(300.0, 300.0, 100.0, 20.0, "Note".into(), 16.0, 0);
+        assert_eq!(doc.select_at(350.0, 310.0, 0.0), vec![t.clone()]);
+        assert_eq!(doc.select_at(296.0, 310.0, 6.0), vec![t]);
+        assert!(doc.select_at(280.0, 310.0, 6.0).is_empty());
     }
 
     #[test]

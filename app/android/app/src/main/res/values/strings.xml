@@ -247,7 +247,7 @@
     <string name="side_button_partial">Partial eraser</string>
     <string name="side_button_none">Nothing (keep drawing)</string>
     <string name="finger">One finger, once you use a stylus</string>
-    <string name="finger_erase">Erases (like the eraser tool)</string>
+    <string name="finger_erase">Drag to erase, tap to select</string>
     <string name="finger_draw">Draws with the current tool</string>
     <string name="finger_navigate">Scrolls the page</string>
     <string name="tool_options">Tools</string>

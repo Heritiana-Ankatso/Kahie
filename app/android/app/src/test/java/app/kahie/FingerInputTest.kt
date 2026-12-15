@@ -40,4 +40,36 @@ class FingerInputTest {
     @Test fun nonInkToolsKeepTheirFingerBehaviour() {
         assertEquals(TouchUse.DRAW, use(inkTool = false))
     }
+
+    @Test fun aTapSelects() {
+        val t = TapOrDrag(slop = 10f)
+        t.down(100f, 100f, 0)
+        assertEquals(false, t.move(104f, 103f))
+        assertEquals(true, t.up(180))
+        assertEquals(false, t.pending)
+    }
+
+    @Test fun aDragErasesFromWhereItStarted() {
+        val t = TapOrDrag(slop = 10f)
+        t.down(100f, 100f, 0)
+        assertEquals(false, t.move(106f, 100f))
+        assertEquals(true, t.move(112f, 100f))
+        assertEquals("decided only once", false, t.move(140f, 100f))
+        assertEquals("a drag is not a tap", false, t.up(200))
+        assertEquals(100f, t.downX, 0f)
+    }
+
+    @Test fun aLongStillPressIsNothing() {
+        val t = TapOrDrag(slop = 10f, maxTapMs = 500)
+        t.down(0f, 0f, 1000)
+        assertEquals(false, t.up(1700))
+    }
+
+    @Test fun cancelledFingerDoesNothing() {
+        val t = TapOrDrag(slop = 10f)
+        t.down(0f, 0f, 0)
+        t.cancel()
+        assertEquals(false, t.move(50f, 0f))
+        assertEquals(false, t.up(10))
+    }
 }
