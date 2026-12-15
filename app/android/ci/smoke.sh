@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Emulator smoke test: install, launch, draw two strokes and check that ink appears, then open
 # the text (with the CAS), maths, plot and pages tools, with a screenshot after each; nothing may crash.
-# Last, the stylus and finger defaults: a stylus stroke draws, then a finger over it erases it.
+# Last, the stylus and finger defaults: a stylus stroke draws, a finger dragged over it erases it,
+# and a finger tap selects a stroke.
 # Run from the repository root with an emulator attached (CI: android.yml, job "smoke").
 set -Eeuo pipefail
 APK=${APK:-app/android/app/build/outputs/apk/debug/app-debug.apk}
@@ -188,6 +189,23 @@ if grep -E "FATAL EXCEPTION|AndroidRuntime: .*Exception" "$OUT/logcat.txt"; then
   echo "app crashed with stylus and finger input"; crashlog; exit 1
 fi
 echo "smoke: stylus draws, finger erases OK"
+
+# ---- a finger tap selects (default once a stylus is used) ----
+# A tap (no drag) must not erase: it selects the stroke under the finger and the selection bar
+# shows; a tap on an empty part of the page clears the selection again.
+step "finger tap selects"
+adb shell input stylus swipe "$sx0" "$sy0" "$sx1" "$sy0" 700
+sleep 2
+adb shell input tap "$(((sx0 + sx1) / 2))" "$sy0"
+sleep 2
+dump
+python3 app/android/ci/ui.py "$OUT/ui.xml" "Selection actions" >/dev/null || { echo "a finger tap on a stroke did not select it"; false; }
+adb exec-out screencap -p > "$OUT/finger-selected.png"
+adb shell input tap "$((W * 3 / 4))" "$((H * 72 / 100))"
+sleep 2
+dump
+if python3 app/android/ci/ui.py "$OUT/ui.xml" "Selection actions" >/dev/null; then echo "a finger tap on an empty spot did not clear the selection"; false; fi
+echo "smoke: finger tap selects OK"
 
 # ---- page panel (wide screens) ----
 # Pretend to be a tablet (800 dp wide) so the page panel docks at the left; hide it with its ‹
