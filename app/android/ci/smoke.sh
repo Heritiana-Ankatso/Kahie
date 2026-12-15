@@ -88,7 +88,7 @@ press() {
   fi
 }
 shot() { sleep "${2:-2}"; adb exec-out screencap -p > "$OUT/$1.png"; }
-# Simple mode (the default, P1-38) keeps Text, Maths, Plot and Pages under More (7-item bar);
+# Simple mode shows Text, Maths and Plot on the tool row (under More too when the row scrolls) and Pages under More;
 # Advanced mode has them on the bar. Use the bar when the label is there, else More.
 tool() {
   dump
@@ -127,6 +127,11 @@ step pages; tool "Pages"; shot pages; adb shell input keyevent 4; sleep 1
 step "more menu"; tap "More"; shot more-menu 2
 step "paper picker"; press "Paper"; shot paper-picker 2
 press "Seyès (French school)"; sleep 1; shot paper-seyes 2
+
+# Quick colours and the colour picker: pick the pen, tap a quick colour, open the wheel, close it.
+step "colour picker"; tap "Pen"; sleep 1; tap "Blue"; sleep 1; tap "Colour picker"; sleep 2; dump
+python3 app/android/ci/ui.py "$OUT/ui.xml" "Colour wheel" >/dev/null || { echo "colour picker did not open (Colour wheel)"; false; }
+shot colour-picker 0; adb shell input keyevent 4; sleep 2
 
 adb logcat -d > "$OUT/logcat.txt"
 if grep -E "FATAL EXCEPTION|AndroidRuntime: .*Exception" "$OUT/logcat.txt"; then
