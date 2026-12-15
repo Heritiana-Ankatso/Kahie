@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Used for sync with the user's own relay (decision D9) and for the opt-in new-version
-         check (Updates.kt, decision D8): both only when the user asks. -->
+         check and update download (Updates.kt): both only when the user asks. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Lets Kahie hand a downloaded, checked update to Android's package installer (Updates.kt);
+         Android asks the user once before it allows this. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"

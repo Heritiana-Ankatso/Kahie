@@ -1,4 +1,4 @@
-# Publishes an Android pre-release from the signed APK of a finished `android` run on main (nothing is rebuilt, so the
+# Publishes an Android release (APK, update.json, update patches) from the signed APK of a finished `android` run on main (nothing is rebuilt, so the
 # published file is the one the smoke test ran). Actions > android-release > Run workflow.
 # Before running: docs/releases/android-v<versionName>.md must exist on main.
 name: android-release
@@ -55,9 +55,37 @@ jobs:
             gh release download "$old" -R "$GITHUB_REPOSITORY" -p update.json -D old 2>/dev/null || continue
             [ "$code" -gt "$(jq -r .versionCode old/update.json)" ] || fail "versionCode $code is not above that of $old"
           done
+          # Update patches (app/android/ci/delta.py, read by Delta.kt): from the APKs of the three
+          # newest Android releases, so a phone on one of them downloads only what changed.
+          python3 -m pip install --quiet bsdiff4==1.4.4
+          patches='[]'
+          made=0
+          for old in $(grep '^android-v' <<< "$tags"); do
+            [ "$made" -lt 3 ] || break
+            rm -rf old && mkdir old
+            gh release download "$old" -R "$GITHUB_REPOSITORY" -p update.json -p '*.apk' -D old 2>/dev/null || continue
+            from=$(jq -r .versionCode old/update.json)
+            digest=$(jq -r '.sha256 // empty' old/update.json)
+            base=$(find old -name '*.apk' | head -1)
+            [ -n "$digest" ] && [ -n "$base" ] || continue
+            if [ "$(sha256sum "$base" | cut -d' ' -f1)" != "$digest" ]; then
+              echo "::warning::$old: its APK does not match its update.json, no patch from it"; continue
+            fi
+            patch="kahie-android-$name-from-$from.patch"
+            if ! python3 app/android/ci/delta.py make "$base" release/app-release.apk "release/$patch" | tee -a "$GITHUB_STEP_SUMMARY"; then
+              echo "::warning::$old: could not make a patch from it (phones on it download the full APK)"; rm -f "release/$patch"; continue
+            fi
+            patches=$(jq -c --arg n "$patch" --argjson f "$from" --arg s "$(sha256sum "release/$patch" | cut -d' ' -f1)" \
+              '. + [{from: $f, name: $n, sha256: $s}]' <<< "$patches")
+            made=$((made + 1))
+          done
+          rm -rf old
+          jq -c --argjson p "$patches" '. + {patches: $p}' release/update.json > update.tmp && mv update.tmp release/update.json
+          cat release/update.json
           cp "$notes" notes.md
           printf '\nSigner certificate SHA-256: `%s`. versionCode %s.\n' "$want" "$code" >> notes.md
           mv release/app-release.apk "release/kahie-android-$name.apk"
-          (cd release && sha256sum "kahie-android-$name.apk" > SHA256SUMS.txt)
+          (cd release && sha256sum "kahie-android-$name.apk" $(find . -maxdepth 1 -name '*.patch' -printf '%f\n' | sort) > SHA256SUMS.txt)
           gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$SHA" --latest --title "Kahie Android $name" \
-            --notes-file notes.md "release/kahie-android-$name.apk" release/update.json release/SHA256SUMS.txt
+            --notes-file notes.md "release/kahie-android-$name.apk" release/update.json release/SHA256SUMS.txt \
+            $(find release -name '*.patch' | sort)
