@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Malagasy draft (no native-speaker review yet). -->
+<resources>
+    <string name="pen_color">Lokon\'ny penina</string>
+    <string name="highlighter_color">Lokon\'ny mpanasongadina</string>
+    <string name="color_picker">Hifidy loko</string>
+    <string name="color_wheel">Kodiaran\'ny loko</string>
+    <string name="color_brightness">Hazavana</string>
+    <string name="color_hex">Kaody hexadecimal</string>
+    <string name="quick_color_change">hanova ity loko ity</string>
+    <string name="menu_pen_touch">Penina, rantsantanana ary famafana</string>
+    <string name="menu_app">Kahie</string>
+</resources>

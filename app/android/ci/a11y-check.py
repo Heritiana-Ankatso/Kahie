@@ -3,7 +3,7 @@
 
 1. Contrast (WCAG 2.2 AA) of the design-token pairs in res/values/colors.xml and
    res/values-night/colors.xml: text >= 4.5:1, icons / state indicators >= 3:1.
-2. Every UI string exists in the French and Malagasy translations (a missing string falls
+2. Every UI string (all strings*.xml files) exists in the French and Malagasy translations (a missing string falls
    back to English, which a screen reader then reads in the wrong voice).
 3. Every icon drawable used by the toolbar is referenced with a label (contentDescription)
    in Kotlin: `iconButton(R.drawable.x, R.string.y)` or `tool(..., R.drawable.x, R.string.y)`.
@@ -88,9 +88,15 @@ def main():
             print(f"[{theme}] {'ok  ' if ok else 'FAIL'} {r:5.2f}:1 (>= {need}) {fg} on {bg} — {what}")
             bad += 0 if ok else 1
 
-    en = strings(RES / "values/strings.xml")
+    def all_strings(folder):
+        out = set()
+        for f in sorted((RES / folder).glob("strings*.xml")):
+            out |= strings(f)
+        return out
+
+    en = all_strings("values")
     for lang in ("fr", "mg"):
-        missing = sorted(en - strings(RES / f"values-{lang}/strings.xml"))
+        missing = sorted(en - all_strings(f"values-{lang}"))
         if missing:
             print(f"values-{lang}: {len(missing)} strings missing: {', '.join(missing)}")
             bad += 1

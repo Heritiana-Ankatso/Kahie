@@ -30,12 +30,12 @@ import android.widget.TextView
 /**
  * The page toolbar (P1-38, P1-41), built from the design tokens (P1-39).
  *
- * - **Simple mode** (default): 7 items — pen, highlighter, eraser, select (lasso), undo,
- *   redo, more — sized to fill the screen width (no hidden scrolling). The page indicator
- *   (previous / page n of m / next / add a page) is navigation rather than a tool: it floats
- *   in the bottom corner of the page ([pageNav]). The pen and highlighter show a dot in their
- *   current colour; tapping the selected one again opens its colours and thicknesses;
- *   everything else is in the *More* sheet.
+ * - **Simple mode** (default): the top bar ([buildTopBar]) shows every tool as an icon (pen,
+ *   highlighter, eraser, lasso, text, maths, plot, insert, instruments), the current tool's four
+ *   quick colours ([QuickColors]) with the colour wheel ([ColorPicker]), and three thicknesses.
+ *   The page indicator (previous / page n of m / next / add a page) is navigation rather than a
+ *   tool: it floats in the bottom corner of the page ([pageNav]). Tapping the selected pen,
+ *   highlighter or eraser opens its settings; the rest is in the main menu, *More* ([showMore]).
  * - **Advanced mode**: the frequent tools and actions on the bar as icons, in groups (draw |
  *   colours | widths | history | insert | drawing aids | page and notebook | view), and a full
  *   style editor (any colour, exact widths, eraser size). Rarer actions (lasso, selection,
@@ -108,7 +108,18 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         /** Spoken names of the palette colours (pen; highlighter) for TalkBack. */
         val PEN_COLOR_NAMES = intArrayOf(R.string.color_black, R.string.color_blue, R.string.color_red, R.string.color_green, R.string.color_orange)
         val HIGHLIGHTER_COLOR_NAMES = intArrayOf(R.string.color_yellow, R.string.color_green, R.string.color_blue, R.string.color_pink, R.string.color_orange)
+
+        /**
+         * Width (dp) a one-row top bar needs: back and at least 120 dp of name; nine tools and two
+         * dividers; four quick colours, the colour wheel, a divider and three thicknesses; six
+         * actions; padding. Narrower screens get two rows.
+         */
+        const val ONE_ROW_DP = 44 + 120 + 9 * 44 + 2 * 17 + 4 * 40 + 44 + 17 + 3 * 40 + 6 * 44 + 24
+        /** Width (dp) the tool row needs alone; below it the row scrolls and More lists the insert tools. */
+        const val TOOL_ROW_DP = 9 * 44 + 2 * 17 + 4 * 40 + 44 + 17 + 3 * 40 + 16
     }
+
+    private val quick = QuickColors(prefs)
 
     val advanced get() = prefs.getString(PREF_MODE, "simple") == "advanced"
     val side get() = prefs.getString(PREF_POSITION, "top") == "side"
@@ -119,8 +130,6 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
     private fun dimen(id: Int) = a.resources.getDimensionPixelSize(id)
 
     private val toolButtons = HashMap<InkView.Tool, View>()
-    private val swatches = ArrayList<Pair<Int, View>>()
-    private val widthViews = ArrayList<Pair<Int, View>>()
     private var shapesBtn: View? = null
     private lateinit var undoBtn: ImageButton
     private lateinit var redoBtn: ImageButton
@@ -140,11 +149,14 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
      */
     fun build(): View {
         toolButtons.clear()
-        swatches.clear()
-        widthViews.clear()
         shapesBtn = null
         panelBtn = null
         ink.pressure = prefs.getBoolean(PREF_PRESSURE, true)
+        // The colours in use are among the quick colours (they may come from an older version).
+        quick.ensure(false, ink.penColor)
+        quick.ensure(true, ink.highlighterColor)
+        paletteRow = null
+        paletteKey = ""
         if (!side && !advanced) return buildTopBar()
         val touch = dimen(R.dimen.kahie_touch)
         val m = dimen(R.dimen.kahie_space_m)
@@ -169,9 +181,8 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             tools += tool(InkView.Tool.ERASER, R.drawable.ic_eraser, R.string.eraser)
             tools += tool(InkView.Tool.SELECT, R.drawable.ic_select, R.string.select_tool) { act.selectTool() }
             tools += divider()
-            for (i in PEN_COLORS.indices) tools += swatch(i, swatches)
-            tools += divider()
-            for ((preset, dot, label) in BAR_WIDTHS) tools += widthButton(preset, dot, label, widthViews)
+            // Quick colours, the colour wheel and the thicknesses of the current tool.
+            tools += LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }.also { paletteRow = it }
             tools += textButton(R.string.style) { showStyleEditor() }
             tools += divider()
             tools += undoBtn
@@ -195,11 +206,13 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             tools += iconButton(R.drawable.ic_fit, R.string.fit) { act.fit() }
             tools += iconButton(R.drawable.ic_more, R.string.more) { showMore(it) }
         } else {
-            // Simple mode: exactly 7 items (WS8 principle 3): drawing tools | history | spacer | more.
+            // Simple mode on the side rail: drawing tools | insert tools | history | focus, more.
             tools += tool(InkView.Tool.PEN, R.drawable.ic_pen, R.string.pen)
             tools += tool(InkView.Tool.HIGHLIGHTER, R.drawable.ic_highlighter, R.string.highlighter)
             tools += tool(InkView.Tool.ERASER, R.drawable.ic_eraser, R.string.eraser)
             tools += tool(InkView.Tool.SELECT, R.drawable.ic_select, R.string.select_tool) { act.selectTool() }
+            tools += divider()
+            tools += insertTools()
             tools += divider()
             tools += undoBtn
             tools += redoBtn
@@ -374,13 +387,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         if (ink.tool in PEN_FAMILY) lastNib = ink.tool
         refreshPalette()
         val preset = act.currentWidthPreset()
-        for ((i, v) in widthViews) { styleSelected(v, i == preset); v.invalidate() }
         for ((i, v) in ctxWidths) { v.isSelected = i == preset; v.stateDescription = if (i == preset) a.getString(R.string.selected) else null; v.invalidate() }
-        val hl = ink.tool == InkView.Tool.HIGHLIGHTER
-        val palette = if (hl) HIGHLIGHTER_COLORS else PEN_COLORS
-        val names = if (hl) HIGHLIGHTER_COLOR_NAMES else PEN_COLOR_NAMES
-        val current = if (hl) ink.highlighterColor else ink.penColor
-        for ((i, v) in swatches) ringSwatch(v, palette[i], palette[i] == current, names[i])
         shapesBtn?.let { styleSelected(it, ink.autoShapes) }
         // The pen and highlighter buttons carry a dot in their current colour.
         if (!soft) {
@@ -415,20 +422,21 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
     }
 
     /**
-     * Simple mode's top bar. On a wide screen (900 dp and more, a tablet held sideways) it is one
+     * Simple mode's top bar. On a wide screen ([ONE_ROW_DP] and more, a tablet held sideways) it is one
      * slim row: back and the notebook's name on the left, the tools and the current tool's colours
      * and thicknesses in the middle, history and actions on the right. Narrower screens keep two
      * rows (app bar, then the tools centred under it).
      *
-     * Tools: text, pen, highlighter, eraser, lasso, then for the current tool its colours (with
-     * "more colours") and three thicknesses (the eraser shows its three sizes), so any change is
-     * one tap. Tapping the selected pen, highlighter or eraser opens its full settings.
+     * Tools: pen, highlighter, eraser, lasso, text, maths, plot, insert and instruments, then for
+     * the current tool its four quick colours, the colour wheel and three thicknesses (the eraser
+     * shows its three sizes), so any change is one tap. Tapping the selected pen, highlighter or
+     * eraser opens its full settings.
      */
     private fun buildTopBar(): View {
         itemW = (44 * dp).toInt()
         val s = dimen(R.dimen.kahie_space_s)
         val m = dimen(R.dimen.kahie_space_m)
-        val oneRow = a.resources.configuration.screenWidthDp >= 900
+        val oneRow = a.resources.configuration.screenWidthDp >= ONE_ROW_DP
         val col = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(color(R.color.kahie_surface))
@@ -479,11 +487,13 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             gravity = Gravity.CENTER
             setPadding(m, 0, m, 0)
         }
-        row.addView(tool(InkView.Tool.TEXT, R.drawable.ic_keyboard, R.string.text_tool) { act.textTool() })
+        // Every tool is an icon on the bar: drawing tools, then what goes on the page.
         row.addView(tool(InkView.Tool.PEN, R.drawable.ic_pen, R.string.pen))
         row.addView(tool(InkView.Tool.HIGHLIGHTER, R.drawable.ic_highlighter, R.string.highlighter))
         row.addView(tool(InkView.Tool.ERASER, R.drawable.ic_eraser, R.string.eraser))
         row.addView(tool(InkView.Tool.SELECT, R.drawable.ic_select, R.string.lasso_tool) { act.lasso() })
+        row.addView(divider())
+        for (v in insertTools()) row.addView(v)
         row.addView(divider())
         paletteRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         paletteKey = ""
@@ -532,6 +542,18 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         return col
     }
 
+    /** Text, maths, plot, image and the instruments, as icons (the first three show when they are in use). */
+    private fun insertTools(): List<View> = listOf(
+        tool(InkView.Tool.TEXT, R.drawable.ic_m_text, R.string.text_tool) { act.textTool() },
+        tool(InkView.Tool.MATH, R.drawable.ic_m_math, R.string.math_tool) { act.mathTool() },
+        tool(InkView.Tool.PLOT, R.drawable.ic_m_plot, R.string.plot_tool) { act.plotTool() },
+        iconButton(R.drawable.ic_m_image, R.string.insert) { act.image() },
+        iconButton(R.drawable.ic_m_ruler, R.string.instruments) { act.instruments() },
+    )
+
+    /** Whether every tool shows on the bar without scrolling (else More lists the insert tools too). */
+    private val toolsFit get() = side || advanced || a.resources.configuration.screenWidthDp >= TOOL_ROW_DP
+
     /** Page panel button (wide screens): shows or hides the page panel; highlighted while it shows. */
     private var panelBtn: View? = null
     private var panelShown = true
@@ -545,56 +567,136 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         panelBtn?.stateDescription = a.getString(if (shown) R.string.panel_shown else R.string.panel_hidden)
     }
 
-    private fun recentKey(hl: Boolean) = if (hl) "recentHighlighterColors" else "recentPenColors"
-
-    private fun recentColors(hl: Boolean): List<Int> =
-        prefs.getString(recentKey(hl), "")!!.split(",").mapNotNull { it.toIntOrNull() }
-
-    private fun addRecent(hl: Boolean, c: Int) {
-        val list = (listOf(c) + recentColors(hl).filter { it != c }).take(3)
-        prefs.edit().putString(recentKey(hl), list.joinToString(",")).apply()
+    /** Spoken name of a colour: its name if it is one of the defaults, else its hex code. */
+    private fun colorName(c: Int): String {
+        val rgb = c and 0xFFFFFF
+        PEN_COLORS.indexOfFirst { (it and 0xFFFFFF) == rgb }.takeIf { it >= 0 }?.let { return a.getString(PEN_COLOR_NAMES[it]) }
+        HIGHLIGHTER_COLORS.indexOfFirst { (it and 0xFFFFFF) == rgb }.takeIf { it >= 0 }?.let { return a.getString(HIGHLIGHTER_COLOR_NAMES[it]) }
+        return a.getString(R.string.color) + " #%06X".format(rgb)
     }
 
-    /** The swatches of the current tool (pen colours, or highlighter colours), rebuilt when they change. */
+    /** The colour wheel button of the bar; kept across rebuilds of the palette, as a popup may hang from it. */
+    private var wheelBtn: WheelButton? = null
+
+    /**
+     * The current tool's quick colours, the colour wheel, then its three thicknesses (the eraser
+     * has only its sizes); rebuilt when any of them changes.
+     */
     private fun refreshPalette() {
         val row = paletteRow ?: return
         val hl = ink.tool == InkView.Tool.HIGHLIGHTER
-        val base = if (hl) HIGHLIGHTER_COLORS else PEN_COLORS
-        val names = if (hl) HIGHLIGHTER_COLOR_NAMES else PEN_COLOR_NAMES
         val current = (if (hl) ink.highlighterColor else ink.penColor) or OPAQUE
-        val colors = LinkedHashSet<Int>().apply {
-            base.forEach { add(it or OPAQUE) }
-            recentColors(hl).forEach { add(it or OPAQUE) }
-            add(current)
-        }.toList()
+        val colors = quick.colors(hl)
         val eraser = ink.tool == InkView.Tool.ERASER
         val key = "$hl|$eraser|${colors.joinToString(",")}|$current"
         if (key == paletteKey) return
         paletteKey = key
         row.removeAllViews()
         ctxWidths.clear()
-        // The eraser has no colour: only its three sizes. Pen and highlighter: colours, then sizes.
-        if (eraser) {
-            for ((preset, dot, label) in BAR_WIDTHS) row.addView(widthButton(preset, dot, label, ctxWidths))
-            val presetNow = act.currentWidthPreset()
-            for ((i, v) in ctxWidths) v.isSelected = i == presetNow
-            return
+        if (!eraser) {
+            colors.forEachIndexed { slot, c -> row.addView(quickSwatch(c, slot, hl, c == current) { refreshPalette() }) }
+            val wheel = wheelBtn ?: WheelButton().also { wheelBtn = it }
+            (wheel.parent as? ViewGroup)?.removeView(wheel)
+            wheel.hl = hl
+            wheel.custom = colors.none { it == current }
+            wheel.invalidate()
+            row.addView(wheel)
+            row.addView(divider())
         }
-        for (c in colors) {
-            val i = base.indexOfFirst { (it or OPAQUE) == c }
-            val name = if (i >= 0) a.getString(names[i]) else a.getString(R.string.color) + " #%06X".format(c and 0xFFFFFF)
-            row.addView(SwatchView(c, c == current, name).apply { setOnClickListener { chooseColor(c, hl) } })
-        }
-        row.addView(iconButton(R.drawable.ic_plus, R.string.more_colors, (44 * dp).toInt()) {
-            val palette = if (hl) EditingUi.highlighterPalette else EditingUi.penPalette
-            EditingUi.pickColor(a, palette, R.string.more_colors, allowDefault = false) { c ->
-                if (c != null) { addRecent(hl, c or OPAQUE); chooseColor(c or OPAQUE, hl) }
-            }
-        })
-        row.addView(divider())
-        for ((preset, dot, label) in BAR_WIDTHS) row.addView(widthButton(preset, dot, label, ctxWidths))
+        for ((preset, dot, label) in BAR_WIDTHS) row.addView(widthButton(preset, dot, label, ctxWidths, w = (40 * dp).toInt()))
         val presetNow = act.currentWidthPreset()
-        for ((i, v) in ctxWidths) v.isSelected = i == presetNow
+        for ((i, v) in ctxWidths) { v.isSelected = i == presetNow; v.stateDescription = if (i == presetNow) a.getString(R.string.selected) else null }
+    }
+
+    /**
+     * Quick colour [slot]: a tap uses it, a long press opens the colour picker to change it.
+     * [after] runs once the choice is made (the caller refreshes what shows it).
+     */
+    private fun quickSwatch(c: Int, slot: Int, hl: Boolean, selected: Boolean, after: () -> Unit): SwatchView =
+        SwatchView(c, selected, colorName(c)).apply {
+            setOnClickListener { quick.use(hl, c); chooseColor(c, hl); after() }
+            setOnLongClickListener { v ->
+                openPicker(v, c, hl) { picked -> quick.set(hl, slot, picked); chooseColor(picked, hl); after() }
+                true
+            }
+            // TalkBack: "double-tap and hold to change".
+            accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(
+                        android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK, a.getString(R.string.quick_color_change)))
+                }
+            }
+        }
+
+    /**
+     * The colour picker from [anchor], starting at [start]. While it is open the ink takes the
+     * colour shown (the bar is not rebuilt, so the popup keeps its anchor); [done] gets the final one.
+     */
+    private fun openPicker(anchor: View, start: Int, hl: Boolean, live: () -> Unit = {}, done: (Int) -> Unit) {
+        ColorPicker.show(
+            a, anchor, start,
+            if (hl) EditingUi.highlighterPalette else EditingUi.penPalette,
+            a.getString(if (hl) R.string.highlighter_color else R.string.pen_color),
+            onChange = { c ->
+                if (hl) ink.highlighterColor = c else ink.penColor = c
+                wheelBtn?.invalidate()
+                live()
+                for ((t, b) in toolButtons) if (t == InkView.Tool.PEN || t == InkView.Tool.HIGHLIGHTER) b.invalidate()
+            },
+            onDone = { c -> done(c) },
+        )
+    }
+
+    /**
+     * The colour wheel: a small ring of hues, with the current colour in the middle when it is not
+     * one of the quick colours. Opens the colour picker; the colour chosen there becomes a quick colour.
+     */
+    private inner class WheelButton : View(a) {
+        var hl = false
+        var custom = false
+        /** Called after a colour was picked with this wheel, and while it changes. */
+        var onPicked: (() -> Unit)? = null
+        var onLive: (() -> Unit)? = null
+        private val ring = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var shaderFor = -1f
+        init {
+            contentDescription = a.getString(R.string.color_picker)
+            tooltipText = a.getString(R.string.color_picker)
+            isClickable = true
+            isFocusable = true
+            background = pressable(22 * dp, (2 * dp).toInt(), selected = false)
+            layoutParams = LinearLayout.LayoutParams((44 * dp).toInt(), dimen(R.dimen.kahie_touch))
+            setOnClickListener { v ->
+                val now = if (hl) ink.highlighterColor else ink.penColor
+                val wasHl = hl
+                openPicker(v, now, wasHl, live = { invalidate(); onLive?.invoke() }) { c -> quick.use(wasHl, c); chooseColor(c, wasHl); onPicked?.invoke() }
+            }
+        }
+        override fun onDraw(cv: Canvas) {
+            super.onDraw(cv)
+            val cx = width / 2f
+            val cy = height / 2f
+            val r = 12 * dp
+            if (shaderFor != cx) {
+                shaderFor = cx
+                val hues = IntArray(7) { Color.HSVToColor(floatArrayOf((it * 60f) % 360f, 0.85f, 0.95f)) }
+                ring.shader = android.graphics.SweepGradient(cx, cy, hues, null)
+            }
+            ring.style = Paint.Style.STROKE
+            ring.strokeWidth = 4.5f * dp
+            cv.drawCircle(cx, cy, r, ring)
+            if (custom) {
+                paint.style = Paint.Style.FILL
+                paint.color = (if (hl) ink.highlighterColor else ink.penColor) or OPAQUE
+                cv.drawCircle(cx, cy, 6.5f * dp, paint)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = dp
+                paint.color = color(R.color.kahie_divider)
+                cv.drawCircle(cx, cy, 6.5f * dp, paint)
+            }
+        }
     }
 
     /** The thickness buttons beside the palette (simple mode); rebuilt with it. */
@@ -698,6 +800,30 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             }
             paintChips()
             box.addView(nibs)
+        }
+
+        // The quick colours and the colour wheel, here too (side rail, focus mode, any bar).
+        if (!eraser) {
+            val hl = ink.tool == InkView.Tool.HIGHLIGHTER
+            val colorsRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val wheel = WheelButton()
+            fun fill() {
+                colorsRow.removeAllViews()
+                val cur = (if (hl) ink.highlighterColor else ink.penColor) or OPAQUE
+                val colors = quick.colors(hl)
+                colors.forEachIndexed { slot, c -> colorsRow.addView(quickSwatch(c, slot, hl, c == cur) { fill(); preview.invalidate() }) }
+                wheel.hl = hl
+                wheel.custom = colors.none { it == cur }
+                wheel.invalidate()
+                colorsRow.addView(wheel)
+            }
+            wheel.onPicked = { fill(); preview.invalidate() }
+            wheel.onLive = { preview.invalidate() }
+            fill()
+            box.addView(colorsRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = (4 * dp).toInt()
+                gravity = Gravity.CENTER_HORIZONTAL
+            })
         }
 
         if (!eraser) box.addView(preview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (72 * dp).toInt()).apply { topMargin = (8 * dp).toInt() })
@@ -816,174 +942,223 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         }
     }
 
-    // ---------- menus ----------
+    // ---------- the main menu (More) ----------
 
     private class MoreItem(val icon: Int, val label: Int, val danger: Boolean = false, val action: () -> Unit)
     private class MoreGroup(val title: Int?, val items: List<MoreItem>)
 
     /**
-     * *More*: a bottom sheet of actions in titled groups, each a tile with an icon above its
-     * name (four to a row), most used first: add, find, page, tools, then settings.
+     * *More*, the main menu. At the top, four large shortcuts to what is opened most (pages,
+     * paper, layers, notebooks); under them short lists, one row per action (icon and name), in
+     * titled groups, without repeating what is already on the bar. On a wide screen it opens as a
+     * panel under the More button, where the hand already is; on a phone, as a sheet from the bottom.
      */
     private fun showMore(anchor: View) {
+        val shortcuts = listOf(
+            MoreItem(R.drawable.ic_m_pages, R.string.pages, action = act.pages),
+            MoreItem(R.drawable.ic_m_paper, R.string.paper, action = act.paper),
+            MoreItem(R.drawable.ic_m_layers, R.string.layers, action = act.layers),
+            MoreItem(R.drawable.ic_m_notebooks, R.string.notebooks, action = act.notebooks),
+        )
+        val topBar = !side && !advanced
         val groups = ArrayList<MoreGroup>()
-        if (!advanced) {
-            groups += MoreGroup(R.string.more_add, listOf(
-                MoreItem(R.drawable.ic_m_text, R.string.text_tool, action = act.textTool),
-                MoreItem(R.drawable.ic_m_math, R.string.math_tool, action = act.mathTool),
-                MoreItem(R.drawable.ic_m_plot, R.string.plot_tool, action = act.plotTool),
-                MoreItem(R.drawable.ic_m_image, R.string.insert, action = act.image),
-            ))
-            groups += MoreGroup(R.string.more_select, listOf(
-                MoreItem(R.drawable.ic_select, R.string.lasso_tool, action = act.lasso),
-                MoreItem(R.drawable.ic_m_cursor, R.string.selection, action = act.selection),
-                MoreItem(R.drawable.ic_m_search, R.string.search, action = act.search),
-            ))
-            groups += MoreGroup(R.string.more_page, listOf(
-                MoreItem(R.drawable.ic_m_paper, R.string.paper, action = act.paper),
-                MoreItem(R.drawable.ic_m_pages, R.string.pages, action = act.pages),
-                MoreItem(R.drawable.ic_m_notebooks, R.string.notebooks, action = act.notebooks),
-                MoreItem(R.drawable.ic_fit, R.string.fit, action = act.fit),
-                MoreItem(R.drawable.ic_focus, R.string.focus_mode, action = act.focus),
-            ))
-        }
-        if (advanced) {
-            // The bar has everything else; these are the rarer actions.
-            groups += MoreGroup(R.string.more_select, listOf(
-                MoreItem(R.drawable.ic_select, R.string.lasso_tool, action = act.lasso),
-                MoreItem(R.drawable.ic_m_cursor, R.string.selection, action = act.selection),
-            ))
-        }
-        val tools = ArrayList<MoreItem>()
-        if (!advanced) tools += MoreItem(R.drawable.ic_m_shapes, R.string.shapes_title, action = act.toggleShapes)
-        if (!advanced) tools += MoreItem(R.drawable.ic_m_ruler, R.string.instruments, action = act.instruments)
-        tools += MoreItem(R.drawable.ic_pen, R.string.tool_options, action = act.toolOptions)
-        tools += MoreItem(R.drawable.ic_m_layers, R.string.layers, action = act.layers)
+        // On a narrow screen the tool row scrolls: the insert tools are listed here as well.
+        if (!toolsFit) groups += MoreGroup(R.string.more_add, listOf(
+            MoreItem(R.drawable.ic_m_text, R.string.text_tool, action = act.textTool),
+            MoreItem(R.drawable.ic_m_math, R.string.math_tool, action = act.mathTool),
+            MoreItem(R.drawable.ic_m_plot, R.string.plot_tool, action = act.plotTool),
+            MoreItem(R.drawable.ic_m_image, R.string.insert, action = act.image),
+            MoreItem(R.drawable.ic_m_ruler, R.string.instruments, action = act.instruments),
+        ))
+        val select = ArrayList<MoreItem>()
+        // The bar has one way to select (lasso on the top bar, rectangle elsewhere): the other one here.
+        if (topBar) select += MoreItem(R.drawable.ic_m_cursor, R.string.select_tool, action = act.selectTool)
+        else select += MoreItem(R.drawable.ic_select, R.string.lasso_tool, action = act.lasso)
+        select += MoreItem(R.drawable.ic_m_cursor, R.string.selection, action = act.selection)
+        if (!(topBar && wide) && !advanced) select += MoreItem(R.drawable.ic_m_search, R.string.search, action = act.search)
+        groups += MoreGroup(R.string.more_select, select)
+        val drawing = ArrayList<MoreItem>()
+        if (!advanced) drawing += MoreItem(R.drawable.ic_m_shapes, R.string.shapes_title, action = act.toggleShapes)
+        drawing += MoreItem(R.drawable.ic_pen, R.string.menu_pen_touch, action = act.toolOptions)
+        groups += MoreGroup(R.string.more_tools, drawing)
+        val page = ArrayList<MoreItem>()
+        page += MoreItem(R.drawable.ic_fit, R.string.fit, action = act.fit)
+        if (advanced) page += MoreItem(R.drawable.ic_focus, R.string.focus_mode, action = act.focus)
         if (ink.doc?.pdfSource() != null) {
-            tools += MoreItem(R.drawable.ic_m_cursor, R.string.pdf_select, action = act.pdfSelect)
-            tools += MoreItem(R.drawable.ic_m_paper, R.string.pdf_text, action = act.pdfText)
+            page += MoreItem(R.drawable.ic_m_cursor, R.string.pdf_select, action = act.pdfSelect)
+            page += MoreItem(R.drawable.ic_m_paper, R.string.pdf_text, action = act.pdfText)
         }
-        groups += MoreGroup(R.string.more_tools, tools)
-        val last = ArrayList<MoreItem>()
-        last += MoreItem(R.drawable.ic_m_settings, R.string.settings, action = act.settings)
-        last += MoreItem(R.drawable.ic_m_help, R.string.tutorials, action = act.tutorials)
-        last += MoreItem(R.drawable.ic_m_help, R.string.report_problem, action = act.report)
-        last += MoreItem(R.drawable.ic_trash, R.string.clear, danger = true, action = act.clear)
-        groups += MoreGroup(null, last)
+        page += MoreItem(R.drawable.ic_trash, R.string.clear, danger = true, action = act.clear)
+        groups += MoreGroup(R.string.more_page, page)
+        groups += MoreGroup(R.string.menu_app, listOf(
+            MoreItem(R.drawable.ic_m_settings, R.string.settings, action = act.settings),
+            MoreItem(R.drawable.ic_m_help, R.string.tutorials, action = act.tutorials),
+            MoreItem(R.drawable.ic_m_help, R.string.report_problem, action = act.report),
+        ))
 
-        val dialog = Dialog(a)
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        val sheet = LinearLayout(a).apply {
+        var close: () -> Unit = {}
+        val content = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             val p = (12 * dp).toInt()
-            setPadding(p, (8 * dp).toInt(), p, p)
-            background = GradientDrawable().apply {
-                val r = 28 * dp
-                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-                setColor(color(R.color.kahie_surface_raised))
-            }
+            setPadding(p, (12 * dp).toInt(), p, p)
         }
-        // Grab handle.
-        sheet.addView(View(a).apply {
-            background = GradientDrawable().apply { cornerRadius = 2 * dp; setColor(color(R.color.kahie_divider)) }
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LinearLayout.LayoutParams((36 * dp).toInt(), (4 * dp).toInt()).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = (4 * dp).toInt() })
-        groups.forEachIndexed { gi, group ->
-            if (group.title != null) {
-                sheet.addView(TextView(a).apply {
-                    text = a.getString(group.title)
-                    setTextColor(color(R.color.kahie_on_surface_muted))
-                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, a.resources.getDimension(R.dimen.kahie_text_small))
-                    isAllCaps = true
-                    isAccessibilityHeading = true
-                    setPadding((8 * dp).toInt(), (10 * dp).toInt(), 0, (2 * dp).toInt())
-                })
-            } else if (gi > 0) {
-                sheet.addView(View(a).apply {
+        val tiles = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
+        for (item in shortcuts) tiles.addView(tile(item) { close(); item.action() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            val m = (3 * dp).toInt()
+            setMargins(m, 0, m, 0)
+        })
+        content.addView(tiles)
+        for (group in groups) {
+            if (group.items.isEmpty()) continue
+            content.addView(TextView(a).apply {
+                text = a.getString(group.title ?: R.string.more)
+                setTextColor(color(R.color.kahie_on_surface_muted))
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, a.resources.getDimension(R.dimen.kahie_text_small))
+                typeface = Ui.MEDIUM
+                letterSpacing = 0.04f
+                isAccessibilityHeading = true
+                setPadding((12 * dp).toInt(), (14 * dp).toInt(), 0, (4 * dp).toInt())
+            })
+            val card = LinearLayout(a).apply {
+                orientation = LinearLayout.VERTICAL
+                background = GradientDrawable().apply {
+                    cornerRadius = 14 * dp
+                    setColor(color(R.color.kahie_surface))
+                }
+                clipToOutline = true
+                outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            }
+            group.items.forEachIndexed { i, item ->
+                if (i > 0) card.addView(View(a).apply {
                     setBackgroundColor(color(R.color.kahie_divider))
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp.toInt()).apply { setMargins(0, (10 * dp).toInt(), 0, (4 * dp).toInt()) })
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp.toInt().coerceAtLeast(1)).apply { marginStart = (52 * dp).toInt() })
+                card.addView(menuRow(item) { close(); item.action() })
             }
-            for (row4 in group.items.chunked(4)) {
-                val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
-                for (item in row4) row.addView(tile(item) { dialog.dismiss(); item.action() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                for (k in row4.size until 4) row.addView(View(a), LinearLayout.LayoutParams(0, 1, 1f))
-                sheet.addView(row)
+            content.addView(card)
+        }
+
+        val scroll = ScrollView(a).apply {
+            isVerticalScrollBarEnabled = false
+            addView(content)
+        }
+        if (wide) {
+            // A panel under the More button.
+            val panel = android.widget.FrameLayout(a).apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = 22 * dp
+                    setColor(color(R.color.kahie_surface_raised))
+                    setStroke(dp.toInt().coerceAtLeast(1), color(R.color.kahie_divider))
+                }
+                clipToOutline = true
+                outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+                addView(scroll)
             }
+            val w = (360 * dp).toInt()
+            val loc = IntArray(2).also { anchor.getLocationOnScreen(it) }
+            val avail = a.resources.displayMetrics.heightPixels - loc[1] - anchor.height - (24 * dp).toInt()
+            panel.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            val h = if (panel.measuredHeight > avail) avail.coerceAtLeast((240 * dp).toInt()) else ViewGroup.LayoutParams.WRAP_CONTENT
+            val popup = PopupWindow(panel, w, h, true)
+            popup.animationStyle = R.style.Kahie_Animation_Popup
+            popup.elevation = 16 * dp
+            close = { popup.dismiss() }
+            // The panel's edge lines up with the button's edge on the hand's side.
+            if (leftHanded) popup.showAsDropDown(anchor, 0, (4 * dp).toInt(), Gravity.START)
+            else popup.showAsDropDown(anchor, anchor.width - w, (4 * dp).toInt(), Gravity.START)
+        } else {
+            val dialog = Dialog(a)
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+            val sheet = LinearLayout(a).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, (8 * dp).toInt(), 0, 0)
+                background = GradientDrawable().apply {
+                    val r = 28 * dp
+                    cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+                    setColor(color(R.color.kahie_surface_raised))
+                }
+            }
+            // Grab handle.
+            sheet.addView(View(a).apply {
+                background = GradientDrawable().apply { cornerRadius = 2 * dp; setColor(color(R.color.kahie_divider)) }
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams((36 * dp).toInt(), (4 * dp).toInt()).apply { gravity = Gravity.CENTER_HORIZONTAL })
+            sheet.addView(scroll)
+            close = { dialog.dismiss() }
+            dialog.setContentView(sheet)
+            dialog.window?.apply {
+                setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                setLayout(minOf(a.resources.displayMetrics.widthPixels, (520 * dp).toInt()), ViewGroup.LayoutParams.WRAP_CONTENT)
+                setGravity(Gravity.BOTTOM)
+                attributes = attributes.apply { windowAnimations = R.style.Kahie_Animation_Sheet }
+            }
+            dialog.show()
         }
-        dialog.setContentView(ScrollView(a).apply { addView(sheet) })
-        dialog.window?.apply {
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setLayout(minOf(a.resources.displayMetrics.widthPixels, (520 * dp).toInt()), ViewGroup.LayoutParams.WRAP_CONTENT)
-            setGravity(Gravity.BOTTOM)
-            attributes = attributes.apply { windowAnimations = R.style.Kahie_Animation_Sheet }
-        }
-        dialog.show()
     }
 
-    /** An icon above its name, at least a touch target high. */
+    /** A shortcut at the top of the menu: an icon in a soft rounded square, its name under it. */
     private fun tile(item: MoreItem, onClick: () -> Unit) = LinearLayout(a).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
-        setPadding((2 * dp).toInt(), (8 * dp).toInt(), (2 * dp).toInt(), (6 * dp).toInt())
-        minimumHeight = (72 * dp).toInt()
+        setPadding((2 * dp).toInt(), (10 * dp).toInt(), (2 * dp).toInt(), (8 * dp).toInt())
+        minimumHeight = (76 * dp).toInt()
         isClickable = true
         isFocusable = true
         contentDescription = a.getString(item.label)
-        background = pressable(16 * dp, 0, selected = false)
-        val tint = color(if (item.danger) R.color.kahie_error else R.color.kahie_on_surface)
-        // The icon sits in a soft rounded square, as on a phone's home screen.
+        background = android.graphics.drawable.RippleDrawable(
+            ColorStateList.valueOf((color(R.color.kahie_on_surface) and 0xFFFFFF) or 0x22000000),
+            GradientDrawable().apply { cornerRadius = 16 * dp; setColor(color(R.color.kahie_accent_soft)) },
+            null,
+        )
         addView(ImageView(a).apply {
             setImageResource(item.icon)
-            imageTintList = ColorStateList.valueOf(if (item.danger) tint else color(R.color.kahie_accent))
+            imageTintList = ColorStateList.valueOf(color(R.color.kahie_accent))
             scaleType = android.widget.ImageView.ScaleType.CENTER
-            background = GradientDrawable().apply {
-                cornerRadius = 14 * dp
-                setColor(if (item.danger) (tint and 0xFFFFFF) or 0x1F000000 else color(R.color.kahie_accent_soft))
-            }
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LinearLayout.LayoutParams((48 * dp).toInt(), (44 * dp).toInt()))
+        }, LinearLayout.LayoutParams((32 * dp).toInt(), (32 * dp).toInt()))
         addView(TextView(a).apply {
             text = a.getString(item.label)
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, a.resources.getDimension(R.dimen.kahie_text_small))
-            setTextColor(tint)
+            typeface = Ui.MEDIUM
+            setTextColor(color(R.color.kahie_on_surface))
             gravity = Gravity.CENTER
-            maxLines = 2
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             setPadding(0, (4 * dp).toInt(), 0, 0)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         setOnClickListener { onClick() }
     }
 
-    /** Colours and thicknesses of the pen or highlighter (simple mode: tap the tool again). */
-    private fun showQuickStyle(anchor: View) {
-        val box = LinearLayout(a).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            val p = dimen(R.dimen.kahie_space_m)
-            setPadding(p, p, p, p)
-            background = GradientDrawable().apply {
-                cornerRadius = a.resources.getDimension(R.dimen.kahie_radius)
-                setColor(color(R.color.kahie_surface))
-                setStroke(dp.toInt(), color(R.color.kahie_divider))
-            }
-            elevation = 8 * dp
-        }
-        val popup = PopupWindow(box, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true)
-        popup.animationStyle = R.style.Kahie_Animation_Popup
-        val local = ArrayList<Pair<Int, View>>()
-        for (i in PEN_COLORS.indices) box.addView(swatch(i, local) { popup.dismiss() })
-        box.addView(divider())
-        val localWidths = ArrayList<Pair<Int, View>>()
-        for ((preset, dot, label) in BAR_WIDTHS) box.addView(widthButton(preset, dot, label, localWidths) { popup.dismiss() })
-        val preset = act.currentWidthPreset()
-        for ((i, v) in localWidths) styleSelected(v, i == preset)
-        val hl = ink.tool == InkView.Tool.HIGHLIGHTER
-        val palette = if (hl) HIGHLIGHTER_COLORS else PEN_COLORS
-        val names = if (hl) HIGHLIGHTER_COLOR_NAMES else PEN_COLOR_NAMES
-        val current = if (hl) ink.highlighterColor else ink.penColor
-        for ((i, v) in local) ringSwatch(v, palette[i], palette[i] == current, names[i])
-        popup.showAsDropDown(anchor)
+    /** A row of the menu: icon, then the action's name; red for the one that deletes. */
+    private fun menuRow(item: MoreItem, onClick: () -> Unit) = LinearLayout(a).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dimen(R.dimen.kahie_touch)
+        setPadding((14 * dp).toInt(), 0, (14 * dp).toInt(), 0)
+        isClickable = true
+        isFocusable = true
+        contentDescription = a.getString(item.label)
+        background = android.graphics.drawable.RippleDrawable(
+            ColorStateList.valueOf((color(R.color.kahie_on_surface) and 0xFFFFFF) or 0x22000000), null,
+            ColorDrawable(Color.BLACK),
+        )
+        val tint = color(if (item.danger) R.color.kahie_error else R.color.kahie_on_surface)
+        addView(ImageView(a).apply {
+            setImageResource(item.icon)
+            imageTintList = ColorStateList.valueOf(if (item.danger) tint else color(R.color.kahie_accent))
+            scaleType = android.widget.ImageView.ScaleType.CENTER
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams((24 * dp).toInt(), (24 * dp).toInt()).apply { marginEnd = (14 * dp).toInt() })
+        addView(TextView(a).apply {
+            text = a.getString(item.label)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, a.resources.getDimension(R.dimen.kahie_text_body))
+            setTextColor(tint)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        setOnClickListener { onClick() }
     }
 
     /** Advanced mode: full style editor (any colour, exact widths, eraser size, shapes). */
@@ -1098,9 +1273,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             } else {
                 ink.clearSelection()
                 if (!again) ink.tool = if (t == InkView.Tool.PEN) lastNib else t
-                if (again && !advanced && (t == InkView.Tool.PEN || t == InkView.Tool.HIGHLIGHTER || t == InkView.Tool.ERASER)) {
-                    if (soft) showToolSettings(v) else if (t != InkView.Tool.ERASER) showQuickStyle(v)
-                }
+                if (again && (t == InkView.Tool.PEN || t == InkView.Tool.HIGHLIGHTER || t == InkView.Tool.ERASER)) showToolSettings(v)
             }
             Ui.pop(v)
             update()
@@ -1110,46 +1283,15 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         return b
     }
 
-    private fun ringSwatch(v: View, c: Int, selected: Boolean, name: Int) {
-        (v.background as GradientDrawable).apply {
-            setColor(c)
-            setStroke(((if (selected) 3 else 1) * dp).toInt(), color(if (selected) R.color.kahie_accent else R.color.kahie_divider))
-        }
-        v.contentDescription = a.getString(name)
-        v.isSelected = selected
-        v.stateDescription = if (selected) a.getString(R.string.selected) else null
-    }
-
-    private fun swatch(i: Int, into: MutableList<Pair<Int, View>>, after: () -> Unit = {}): View {
-        val v = View(a).apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL }
-            val size = dimen(R.dimen.kahie_swatch)
-            // 30dp dot inside a 48dp touch target.
-            val m = (dimen(R.dimen.kahie_touch) - size) / 2
-            layoutParams = LinearLayout.LayoutParams(size, size).apply { setMargins(m / 2, m, m / 2, m) }
-            isClickable = true
-            isFocusable = true
-            setOnClickListener {
-                if (ink.tool == InkView.Tool.HIGHLIGHTER) ink.highlighterColor = HIGHLIGHTER_COLORS[i]
-                else { ink.penColor = PEN_COLORS[i]; if (ink.tool != InkView.Tool.PEN) ink.tool = InkView.Tool.PEN }
-                update()
-                act.toolChosen(ink.tool)
-                after()
-            }
-        }
-        into.add(i to v)
-        return v
-    }
-
     /**
      * A thickness preset ([EditingUi.widths] index): a dot of its size, ringed in the accent colour
      * when it is the preset in use. Picking it saves the preset (pen, highlighter and eraser together).
      */
-    private fun widthButton(preset: Int, dotPx: Int, label: Int, into: MutableList<Pair<Int, View>>, after: () -> Unit = {}): View = View(a).apply {
+    private fun widthButton(preset: Int, dotPx: Int, label: Int, into: MutableList<Pair<Int, View>>, w: Int = dimen(R.dimen.kahie_touch), after: () -> Unit = {}): View = View(a).apply {
         contentDescription = a.getString(label)
         tooltipText = a.getString(label)
         val size = dimen(R.dimen.kahie_touch)
-        layoutParams = LinearLayout.LayoutParams(size, size)
+        layoutParams = LinearLayout.LayoutParams(w, size)
         val dot = dotPx * dp
         val fg = color(R.color.kahie_on_surface)
         val ring = color(R.color.kahie_accent)
@@ -1161,7 +1303,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
                 val cy = bounds.exactCenterY()
                 if (view.isSelected) {
                     paint.style = Paint.Style.STROKE; paint.strokeWidth = 2 * dp; paint.color = ring
-                    c.drawCircle(cx, cy, minOf(bounds.width(), bounds.height()) / 2f - 5 * dp, paint)
+                    c.drawCircle(cx, cy, minOf(bounds.width(), bounds.height()) / 2f - 3 * dp, paint)
                 }
                 paint.style = Paint.Style.FILL; paint.color = fg
                 c.drawCircle(cx, cy, dot / 2, paint)
