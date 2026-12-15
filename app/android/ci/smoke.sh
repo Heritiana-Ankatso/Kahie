@@ -87,6 +87,13 @@ press() {
     echo "dialog button not found: $1"; return 1
   fi
 }
+# Close the soft keyboard if it is up (Back closes only the keyboard then), so a dialog button
+# is not hidden under it: a tap there would type on the keyboard instead.
+hide_ime() {
+  if adb shell dumpsys input_method | grep -Eq "mInputShown=true|isInputViewShown=true"; then
+    adb shell input keyevent 4; sleep 1
+  fi
+}
 shot() { sleep "${2:-2}"; adb exec-out screencap -p > "$OUT/$1.png"; }
 # Simple mode (the default, P1-38) keeps Text, Maths, Plot and Pages under More (7-item bar);
 # Advanced mode has them on the bar. Use the bar when the label is there, else More.
@@ -124,7 +131,7 @@ step plot; tool "Plot"; px0=$((W / 4)); py0=$((H * 4 / 5))
 adb exec-out screencap -p > "$OUT/plot-before.png"
 adb shell input tap "$px0" "$py0"; sleep 2
 adb shell "input text 'x'"; sleep 1
-press "OK"; shot plot 3
+hide_ime; press "OK"; shot plot 3
 python3 app/android/ci/ink_check.py "$OUT/plot-before.png" "$OUT/plot.png" "$px0" "$py0" $((px0 + W / 3)) $((py0 + W / 4)) \
   || { echo "the plot did not appear"; false; }
 step "write on the plot"; tool "Pen"

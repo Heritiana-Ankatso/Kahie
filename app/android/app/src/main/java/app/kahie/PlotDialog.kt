@@ -195,6 +195,9 @@ class PlotDialog(
             activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
                 ?.hideSoftInputFromWindow(exprs.windowToken, 0)
         }
+        // The dialog shrinks above the keyboard (its content scrolls), so OK and Cancel stay
+        // visible and tappable while typing, also on a phone.
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         dialog.show()
         exprs.requestFocus()
         exprs.setSelection(exprs.text.length)
