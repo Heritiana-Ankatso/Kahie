@@ -139,6 +139,17 @@ class Coach(private val a: Activity, private val prefs: SharedPreferences, priva
         if (autoHideMs > 0) main.postDelayed(hide, autoHideMs)
     }
 
+    /**
+     * A question in the banner (never while a tutorial runs): each button hides it, then acts.
+     * Hides itself after [autoHideMs] when unanswered. Returns false if it was not shown.
+     */
+    fun ask(text: Int, autoHideMs: Long, vararg buttons: Pair<Int, () -> Unit>): Boolean {
+        if (running != null || banner == null) return false
+        val wrapped = buttons.map { (label, f) -> label to { main.removeCallbacks(hide); banner?.visibility = View.GONE; f() } }
+        show(a.getString(text), autoHideMs, *wrapped.toTypedArray())
+        return true
+    }
+
     // ---------- tips ----------
 
     /** Show tip `t` if it was never shown (and no tutorial is running). */
