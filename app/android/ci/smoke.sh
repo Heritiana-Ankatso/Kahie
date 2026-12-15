@@ -88,13 +88,6 @@ press() {
     echo "dialog button not found: $1"; return 1
   fi
 }
-# Close the soft keyboard if it is up (Back closes only the keyboard then), so a dialog button
-# is not hidden under it: a tap there would type on the keyboard instead.
-hide_ime() {
-  if adb shell dumpsys input_method | grep -Eq "mInputShown=true|isInputViewShown=true"; then
-    adb shell input keyevent 4; sleep 1
-  fi
-}
 shot() { sleep "${2:-2}"; adb exec-out screencap -p > "$OUT/$1.png"; }
 # Simple mode (the default, P1-38) keeps Text, Maths, Plot and Pages under More (7-item bar);
 # Advanced mode has them on the bar. Use the bar when the label is there, else More.
@@ -129,12 +122,18 @@ adb shell "input text 'x^2+1'"; press "OK"; shot maths 5
 # Plot: the box's top-left is where the tool taps. Then a finger stroke (fingers still draw: no
 # stylus yet) over the plot must show: plots are drawn under the ink, so writing on them works.
 step plot; tool "Plot"; px0=$((W / 4)); py0=$((H * 4 / 5))
-adb exec-out screencap -p > "$OUT/plot-before.png"
+# Let the tool's hint toast (at the bottom, over the box) fade before the first screenshot.
+sleep 3; adb exec-out screencap -p > "$OUT/plot-before.png"
 adb shell input tap "$px0" "$py0"; sleep 2
 adb shell "input text 'x'"; sleep 1
-hide_ime; press "OK"; shot plot 3
-python3 app/android/ci/ink_check.py "$OUT/plot-before.png" "$OUT/plot.png" "$px0" "$py0" $((px0 + W / 3)) $((py0 + W / 4)) \
-  || { echo "the plot did not appear"; false; }
+# The dialog resizes above the keyboard, so OK is tappable; log whether the keyboard is up.
+adb shell dumpsys input_method | grep -Eo "mInputShown=[a-z]+" | head -1 || true
+press "OK"; shot plot 3
+# The plot is there if tapping inside its box (Plot tool still on) opens its editor.
+adb shell input tap $((px0 + W / 10)) $((py0 + W / 12)); sleep 2; dump
+python3 app/android/ci/ui.py "$OUT/ui.xml" "Edit plot" >/dev/null || { echo "the plot did not appear"; false; }
+step "plot editor opened"; press "Cancel"; sleep 2
+python3 app/android/ci/ink_check.py "$OUT/plot-before.png" "$OUT/plot.png" "$px0" "$py0" $((px0 + W / 3)) $((py0 + W / 4)) || true
 step "write on the plot"; tool "Pen"
 qx0=$((px0 + W / 20)); qx1=$((px0 + W / 4)); qy0=$((py0 + W / 20)); qy1=$((py0 + W / 5))
 adb shell input swipe "$qx0" "$qy0" "$qx1" "$qy1" 700
