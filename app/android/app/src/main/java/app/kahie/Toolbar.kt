@@ -543,7 +543,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         BarTool.PEN -> R.drawable.ic_pen to R.string.pen
         BarTool.HIGHLIGHTER -> R.drawable.ic_highlighter to R.string.highlighter
         BarTool.ERASER -> R.drawable.ic_eraser to R.string.eraser
-        BarTool.LASSO -> R.drawable.ic_select to (if (lasso) R.string.lasso_tool else R.string.select_tool)
+        BarTool.LASSO -> if (lasso) R.drawable.ic_select to R.string.lasso_tool else R.drawable.ic_select to R.string.select_tool
         BarTool.TEXT -> R.drawable.ic_m_text to R.string.text_tool
         BarTool.MATH -> R.drawable.ic_m_math to R.string.math_tool
         BarTool.PLOT -> R.drawable.ic_m_plot to R.string.plot_tool
@@ -1098,8 +1098,9 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             r.addView(ImageButton(a).apply {
-                setImageResource(if (e.shown) R.drawable.ic_eye else R.drawable.ic_eye_off)
-                val what = a.getString(if (e.shown) R.string.tool_hide else R.string.tool_show, name)
+                val (eye, hint) = if (e.shown) R.drawable.ic_eye to R.string.tool_hide else R.drawable.ic_eye_off to R.string.tool_show
+                setImageResource(eye)
+                val what = a.getString(hint, name)
                 contentDescription = what
                 tooltipText = what
                 scaleType = ImageView.ScaleType.CENTER
@@ -1112,10 +1113,11 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
                 }
             }, LinearLayout.LayoutParams(dimen(R.dimen.kahie_touch), dimen(R.dimen.kahie_touch)))
             r.addView(ImageView(a).apply {
-                setImageResource(R.drawable.ic_drag_handle)
+                val (grip, gripLabel) = R.drawable.ic_drag_handle to R.string.tool_drag
+                setImageResource(grip)
                 imageTintList = ColorStateList.valueOf(color(R.color.kahie_on_surface_muted))
                 scaleType = ImageView.ScaleType.CENTER
-                contentDescription = a.getString(R.string.tool_drag, name)
+                contentDescription = a.getString(gripLabel, name)
                 // Touch the handle to pick the row up (no long press needed).
                 setOnTouchListener { v, ev ->
                     if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
