@@ -10,4 +10,21 @@
     <string name="quick_color_change">change this colour</string>
     <string name="menu_pen_touch">Pen, touch and eraser</string>
     <string name="menu_app">Kahie</string>
+    <string name="eraser_mode_stroke">Stroke</string>
+    <string name="eraser_mode_area">Area</string>
+    <string name="eraser_mode_stroke_hint">Erase whole strokes</string>
+    <string name="eraser_mode_area_hint">Erase only the area under the eraser</string>
+    <string name="instrument_turn_hint">Two fingers on an instrument move and turn it</string>
+    <string name="customize_toolbar">Customize toolbar</string>
+    <string name="customize_toolbar_hint">Tap the eye to show or hide a tool, drag the handle to change the order. Hidden tools stay in More.</string>
+    <string name="customize_keep_one">At least one tool stays on the bar</string>
+    <string name="customize_reset">Reset</string>
+    <string name="customize_done">Done</string>
+    <string name="tool_show">Show %1$s on the bar</string>
+    <string name="tool_hide">Hide %1$s from the bar</string>
+    <string name="tool_drag">Drag to move %1$s</string>
+    <string name="tool_on_bar">%1$s, on the bar</string>
+    <string name="tool_off_bar">%1$s, hidden</string>
+    <string name="tool_move_up">Move up</string>
+    <string name="tool_move_down">Move down</string>
 </resources>

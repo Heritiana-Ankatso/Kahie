@@ -3,7 +3,8 @@
 # the text (with the CAS), maths, plot and pages tools, with a screenshot after each; nothing may crash.
 # Ink written over a plot must show (plots lie under the ink).
 # Last, the stylus and finger defaults: a stylus stroke draws, a finger dragged over it erases it,
-# and a finger tap selects a stroke.
+# and a finger tap selects a stroke. On a tablet size: the page panel, the area eraser, dragging a page,
+# and focus mode. The customize-toolbar dialog opens from More.
 # Run from the repository root with an emulator attached (CI: android.yml, job "smoke").
 set -Eeuo pipefail
 APK=${APK:-app/android/app/build/outputs/apk/debug/app-debug.apk}
@@ -253,6 +254,58 @@ has "Show pages" || { echo "page panel came back after a restart (choice not rem
 press "Show pages"; sleep 2; dump
 has "Hide pages" || { echo "page panel did not come back from the edge tab"; false; }
 if has "Show pages"; then echo "edge tab still shown with the panel open"; false; fi
+
+# A blank page (added from the panel) for the eraser and page-order checks. W and H still hold the
+# phone size, so these use the tablet's own.
+TW=1600; TH=2560
+header() { dump; python3 app/android/ci/ui.py "$OUT/ui.xml" --labels | grep -oE "Page [0-9]+ of [0-9]+" | head -1; }
+press "Add a page"; sleep 3
+hd=$(header) || { echo "no page header in the panel"; false; }
+step "added a page: $hd"
+
+# Area eraser: a finger dragged along the right half of a stylus stroke erases only that half;
+# the left half stays (the stroke mode would remove the whole stroke).
+step "area eraser"
+press "Eraser"; sleep 1
+press "Stroke" || { echo "eraser mode chips (Stroke) missing"; false; }
+press "Area"; sleep 1; press "Pen"; sleep 1
+ex0=$((TW * 30 / 100)); exm=$((TW * 60 / 100)); ex1=$((TW * 90 / 100)); ey=$((TH * 45 / 100))
+adb exec-out screencap -p > "$OUT/area-before.png"
+adb shell input stylus swipe "$ex0" "$ey" "$ex1" "$ey" 900
+sleep 3
+adb exec-out screencap -p > "$OUT/area-ink.png"
+python3 app/android/ci/ink_check.py "$OUT/area-before.png" "$OUT/area-ink.png" "$ex0" $((ey - 20)) "$ex1" $((ey + 20))
+adb shell input swipe $((exm - TW / 40)) "$ey" $((ex1 + TW / 40)) "$ey" 900
+sleep 2
+adb exec-out screencap -p > "$OUT/area-erased.png"
+python3 app/android/ci/ink_check.py "$OUT/area-ink.png" "$OUT/area-erased.png" $((exm + TW / 20)) $((ey - 20)) "$ex1" $((ey + 20)) --gone \
+  || { echo "the area eraser did not erase under the finger"; false; }
+python3 app/android/ci/ink_check.py "$OUT/area-before.png" "$OUT/area-erased.png" "$ex0" $((ey - 20)) $((exm - TW / 10)) $((ey + 20)) \
+  || { echo "the area eraser removed the whole stroke"; false; }
+# Back to whole strokes, which the focus-mode check below expects.
+press "Eraser"; sleep 1; press "Stroke"; sleep 1; press "Pen"; sleep 1
+echo "smoke: area eraser OK"
+
+# Drag the first page's thumbnail below the last one: the page shown keeps its place in the
+# header ("Page k of n" moves down by one, or to the end when it was the first).
+step "drag a page"
+read -r k n < <(echo "$hd" | sed -E 's/Page ([0-9]+) of ([0-9]+)/\1 \2/')
+dump
+read -r fx fy < <(python3 app/android/ci/ui.py "$OUT/ui.xml" "Page 1") || { echo "no thumbnail for page 1"; false; }
+read -r lx ly < <(python3 app/android/ci/ui.py "$OUT/ui.xml" "Page $n") || { echo "no thumbnail for page $n"; false; }
+adb shell input draganddrop "$fx" "$fy" "$lx" $((ly + 80)) 1500
+sleep 3
+if [[ $k == 1 ]]; then want=$n; else want=$((k - 1)); fi
+got=$(header) || true
+step "after drag: $got (want Page $want of $n)"
+[[ $got == "Page $want of $n" ]] || { shot page-drag 0; echo "dragging a page did not move it ($got, want Page $want of $n)"; false; }
+shot page-drag 0
+echo "smoke: page drag OK"
+
+# The customize-toolbar dialog opens from More (its last groups fit on a tall screen) and closes.
+step "customize toolbar"; press "More"; sleep 2; press "Customize toolbar"; sleep 2; dump
+has "Hide Pen from the bar" || { echo "customize toolbar dialog did not open"; false; }
+shot customize 0; press "Cancel"; sleep 2
 adb logcat -d > "$OUT/logcat.txt"
 if grep -E "FATAL EXCEPTION|AndroidRuntime: .*Exception" "$OUT/logcat.txt"; then
   echo "app crashed with the page panel"; crashlog; exit 1

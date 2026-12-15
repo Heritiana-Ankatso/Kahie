@@ -89,6 +89,8 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         val togglePanel: () -> Unit = {},
         /** Focus mode: hide the bars and keep only a small floating pill of tools. */
         val focus: () -> Unit = {},
+        /** Build the bars again (after *Customize toolbar*). */
+        val relayout: () -> Unit = {},
     )
 
     companion object {
@@ -206,13 +208,8 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             tools += iconButton(R.drawable.ic_fit, R.string.fit) { act.fit() }
             tools += iconButton(R.drawable.ic_more, R.string.more) { showMore(it) }
         } else {
-            // Simple mode on the side rail: drawing tools | insert tools | history | focus, more.
-            tools += tool(InkView.Tool.PEN, R.drawable.ic_pen, R.string.pen)
-            tools += tool(InkView.Tool.HIGHLIGHTER, R.drawable.ic_highlighter, R.string.highlighter)
-            tools += tool(InkView.Tool.ERASER, R.drawable.ic_eraser, R.string.eraser)
-            tools += tool(InkView.Tool.SELECT, R.drawable.ic_select, R.string.select_tool) { act.selectTool() }
-            tools += divider()
-            tools += insertTools()
+            // Simple mode on the side rail: drawing tools | insert tools (as customized) | history | focus, more.
+            tools += customTools(lasso = false)
             tools += divider()
             tools += undoBtn
             tools += redoBtn
@@ -487,13 +484,9 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             gravity = Gravity.CENTER
             setPadding(m, 0, m, 0)
         }
-        // Every tool is an icon on the bar: drawing tools, then what goes on the page.
-        row.addView(tool(InkView.Tool.PEN, R.drawable.ic_pen, R.string.pen))
-        row.addView(tool(InkView.Tool.HIGHLIGHTER, R.drawable.ic_highlighter, R.string.highlighter))
-        row.addView(tool(InkView.Tool.ERASER, R.drawable.ic_eraser, R.string.eraser))
-        row.addView(tool(InkView.Tool.SELECT, R.drawable.ic_select, R.string.lasso_tool) { act.lasso() })
-        row.addView(divider())
-        for (v in insertTools()) row.addView(v)
+        // Every tool is an icon on the bar, in the order and choice of *Customize toolbar*:
+        // drawing tools, then what goes on the page (a divider where one kind ends).
+        for (v in customTools(lasso = true)) row.addView(v)
         row.addView(divider())
         paletteRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         paletteKey = ""
@@ -542,14 +535,62 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         return col
     }
 
-    /** Text, maths, plot, image and the instruments, as icons (the first three show when they are in use). */
-    private fun insertTools(): List<View> = listOf(
-        tool(InkView.Tool.TEXT, R.drawable.ic_m_text, R.string.text_tool) { act.textTool() },
-        tool(InkView.Tool.MATH, R.drawable.ic_m_math, R.string.math_tool) { act.mathTool() },
-        tool(InkView.Tool.PLOT, R.drawable.ic_m_plot, R.string.plot_tool) { act.plotTool() },
-        iconButton(R.drawable.ic_m_image, R.string.insert) { act.image() },
-        iconButton(R.drawable.ic_m_ruler, R.string.instruments) { act.instruments() },
-    )
+    /** The simple bar's tools as saved by *Customize toolbar* ([ToolbarLayout]). */
+    private val barLayout get() = ToolbarLayout.parse(prefs.getString(ToolbarLayout.PREF, null))
+
+    /** Icon and spoken name of a bar tool ([lasso]: the top bar's lasso, else the rectangle select). */
+    private fun barToolLook(t: BarTool, lasso: Boolean = true): Pair<Int, Int> = when (t) {
+        BarTool.PEN -> R.drawable.ic_pen to R.string.pen
+        BarTool.HIGHLIGHTER -> R.drawable.ic_highlighter to R.string.highlighter
+        BarTool.ERASER -> R.drawable.ic_eraser to R.string.eraser
+        BarTool.LASSO -> R.drawable.ic_select to (if (lasso) R.string.lasso_tool else R.string.select_tool)
+        BarTool.TEXT -> R.drawable.ic_m_text to R.string.text_tool
+        BarTool.MATH -> R.drawable.ic_m_math to R.string.math_tool
+        BarTool.PLOT -> R.drawable.ic_m_plot to R.string.plot_tool
+        BarTool.IMAGE -> R.drawable.ic_m_image to R.string.insert
+        BarTool.INSTRUMENTS -> R.drawable.ic_m_ruler to R.string.instruments
+    }
+
+    /** The button of a bar tool. */
+    private fun barToolView(t: BarTool, lasso: Boolean): View {
+        val (icon, label) = barToolLook(t, lasso)
+        return when (t) {
+            BarTool.PEN -> tool(InkView.Tool.PEN, icon, label)
+            BarTool.HIGHLIGHTER -> tool(InkView.Tool.HIGHLIGHTER, icon, label)
+            BarTool.ERASER -> tool(InkView.Tool.ERASER, icon, label)
+            BarTool.LASSO -> tool(InkView.Tool.SELECT, icon, label) { if (lasso) act.lasso() else act.selectTool() }
+            BarTool.TEXT -> tool(InkView.Tool.TEXT, icon, label) { act.textTool() }
+            BarTool.MATH -> tool(InkView.Tool.MATH, icon, label) { act.mathTool() }
+            BarTool.PLOT -> tool(InkView.Tool.PLOT, icon, label) { act.plotTool() }
+            BarTool.IMAGE -> iconButton(icon, label) { act.image() }
+            BarTool.INSTRUMENTS -> iconButton(icon, label) { act.instruments() }
+        }
+    }
+
+    /** The tools that show, in their order, with a divider between drawing tools and inserts where the kind changes. */
+    private fun customTools(lasso: Boolean): List<View> {
+        val out = ArrayList<View>()
+        var last: Boolean? = null
+        for (t in ToolbarLayout.shown(barLayout)) {
+            if (last != null && last != t.inserts) out += divider()
+            out += barToolView(t, lasso)
+            last = t.inserts
+        }
+        return out
+    }
+
+    /** What a hidden bar tool does, for *More*. */
+    private fun barToolAction(t: BarTool): () -> Unit = when (t) {
+        BarTool.PEN -> { -> ink.clearSelection(); ink.tool = lastNib; update(); act.toolChosen(ink.tool) }
+        BarTool.HIGHLIGHTER -> { -> ink.clearSelection(); ink.tool = InkView.Tool.HIGHLIGHTER; update(); act.toolChosen(ink.tool) }
+        BarTool.ERASER -> { -> ink.clearSelection(); ink.tool = InkView.Tool.ERASER; update(); act.toolChosen(ink.tool) }
+        BarTool.LASSO -> act.lasso
+        BarTool.TEXT -> act.textTool
+        BarTool.MATH -> act.mathTool
+        BarTool.PLOT -> act.plotTool
+        BarTool.IMAGE -> act.image
+        BarTool.INSTRUMENTS -> act.instruments
+    }
 
     /** Whether every tool shows on the bar without scrolling (else More lists the insert tools too). */
     private val toolsFit get() = side || advanced || a.resources.configuration.screenWidthDp >= TOOL_ROW_DP
@@ -588,7 +629,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         val current = (if (hl) ink.highlighterColor else ink.penColor) or OPAQUE
         val colors = quick.colors(hl)
         val eraser = ink.tool == InkView.Tool.ERASER
-        val key = "$hl|$eraser|${colors.joinToString(",")}|$current"
+        val key = "$hl|$eraser|${ink.partialEraser}|${colors.joinToString(",")}|$current"
         if (key == paletteKey) return
         paletteKey = key
         row.removeAllViews()
@@ -602,10 +643,68 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             wheel.invalidate()
             row.addView(wheel)
             row.addView(divider())
+        } else {
+            // The eraser's two modes, then its sizes.
+            for (v in eraserModeChips { refreshPalette() }) row.addView(v)
+            row.addView(divider())
         }
         for ((preset, dot, label) in BAR_WIDTHS) row.addView(widthButton(preset, dot, label, ctxWidths, w = (40 * dp).toInt()))
         val presetNow = act.currentWidthPreset()
         for ((i, v) in ctxWidths) { v.isSelected = i == presetNow; v.stateDescription = if (i == presetNow) a.getString(R.string.selected) else null }
+    }
+
+    /**
+     * The eraser's modes as two chips: *Stroke* erases whole strokes (and other objects) it
+     * touches, *Area* erases only the part of the ink under it. A finger that erases (the default
+     * once a stylus is used) erases the same way. Saved as the pref `partialEraser`, the same
+     * switch as in *Tool options*. [after] runs once a mode was picked.
+     */
+    private fun eraserModeChips(after: () -> Unit): List<View> {
+        val chips = ArrayList<TextView>()
+        fun paint() = chips.forEachIndexed { i, v ->
+            val on = (i == 1) == ink.partialEraser
+            v.isSelected = on
+            v.setTextColor(color(if (on) R.color.kahie_accent else R.color.kahie_on_surface))
+            v.typeface = if (on) Ui.MEDIUM else android.graphics.Typeface.DEFAULT
+            v.stateDescription = if (on) a.getString(R.string.selected) else null
+        }
+        for ((partial, label, hint) in listOf(
+            Triple(false, R.string.eraser_mode_stroke, R.string.eraser_mode_stroke_hint),
+            Triple(true, R.string.eraser_mode_area, R.string.eraser_mode_area_hint),
+        )) {
+            chips += TextView(a).apply {
+                text = a.getString(label)
+                contentDescription = a.getString(hint)
+                tooltipText = a.getString(hint)
+                gravity = Gravity.CENTER
+                textSize = 14f
+                minWidth = (56 * dp).toInt()
+                setPadding((10 * dp).toInt(), 0, (10 * dp).toInt(), 0)
+                isClickable = true
+                isFocusable = true
+                // A soft accent pill behind the mode in use, a ripple for the press.
+                val pill = GradientDrawable().apply { cornerRadius = 20 * dp; setColor((color(R.color.kahie_accent) and 0xFFFFFF) or 0x2E000000) }
+                val fill = StateListDrawable().apply {
+                    addState(intArrayOf(android.R.attr.state_selected), InsetDrawable(pill, (4 * dp).toInt()))
+                    addState(intArrayOf(), ColorDrawable(Color.TRANSPARENT))
+                }
+                background = android.graphics.drawable.LayerDrawable(arrayOf(fill, pressable(20 * dp, (4 * dp).toInt(), selected = false)))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dimen(R.dimen.kahie_touch))
+                setOnClickListener {
+                    setPartialEraser(partial)
+                    paint()
+                    after()
+                }
+            }
+        }
+        paint()
+        return chips
+    }
+
+    /** Erase whole strokes (false) or only the area under the eraser (true), and remember it. */
+    private fun setPartialEraser(partial: Boolean) {
+        ink.partialEraser = partial
+        prefs.edit().putBoolean("partialEraser", partial).apply()
     }
 
     /**
@@ -802,6 +901,19 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             box.addView(nibs)
         }
 
+        if (eraser) {
+            box.addView(TextView(a).apply {
+                text = a.getString(R.string.eraser)
+                textSize = 15f
+                typeface = Ui.MEDIUM
+                setTextColor(color(R.color.kahie_on_surface))
+                setPadding(0, 0, 0, (4 * dp).toInt())
+            })
+            val modes = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            for (v in eraserModeChips { paletteKey = ""; refreshPalette() }) modes.addView(v, LinearLayout.LayoutParams(0, dimen(R.dimen.kahie_touch), 1f))
+            box.addView(modes)
+        }
+
         // The quick colours and the colour wheel, here too (side rail, focus mode, any bar).
         if (!eraser) {
             val hl = ink.tool == InkView.Tool.HIGHLIGHTER
@@ -942,6 +1054,150 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         }
     }
 
+    // ---------- customize toolbar ----------
+
+    /**
+     * *Customize toolbar* (*More*, simple mode): every bar tool in a row with its icon and name,
+     * an eye to show or hide it, and a handle to drag it to another place (TalkBack: *Move up* and
+     * *Move down* actions on each row). Done saves the choice ([ToolbarLayout]) and builds the bars
+     * again; Reset brings back every tool in the default order. Hidden tools stay in *More*.
+     */
+    private fun showCustomize() {
+        val px = { v: Int -> (v * dp).toInt() }
+        var list = barLayout
+        val rows = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(16), px(4), px(16), px(8)) }
+        val scroll = ScrollView(a).apply { isVerticalScrollBarEnabled = false; addView(rows) }
+        val marker = GradientDrawable().apply { cornerRadius = 2 * dp; setColor(color(R.color.kahie_accent)) }
+        lateinit var render: () -> Unit
+
+        fun row(i: Int, e: BarEntry): View {
+            val (icon, label) = barToolLook(e.tool)
+            val name = a.getString(label)
+            val faded = if (e.shown) 1f else 0.45f
+            val r = LinearLayout(a).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = px(52)
+                setPadding(px(12), 0, px(4), 0)
+                background = GradientDrawable().apply { cornerRadius = 12 * dp; setColor(color(R.color.kahie_surface)) }
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(6) }
+                contentDescription = a.getString(if (e.shown) R.string.tool_on_bar else R.string.tool_off_bar, name)
+            }
+            r.addView(ImageView(a).apply {
+                setImageResource(icon)
+                imageTintList = ColorStateList.valueOf(color(R.color.kahie_on_surface))
+                alpha = faded
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(px(24), px(24)))
+            r.addView(TextView(a).apply {
+                text = name
+                textSize = 15f
+                setTextColor(color(R.color.kahie_on_surface))
+                alpha = faded
+                setPadding(px(14), 0, px(8), 0)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            r.addView(ImageButton(a).apply {
+                setImageResource(if (e.shown) R.drawable.ic_eye else R.drawable.ic_eye_off)
+                val what = a.getString(if (e.shown) R.string.tool_hide else R.string.tool_show, name)
+                contentDescription = what
+                tooltipText = what
+                scaleType = ImageView.ScaleType.CENTER
+                imageTintList = ColorStateList.valueOf(color(if (e.shown) R.color.kahie_on_surface else R.color.kahie_on_surface_muted))
+                background = pressable(12 * dp, px(2), selected = false)
+                setOnClickListener {
+                    val next = ToolbarLayout.toggle(list, e.tool)
+                    if (next == list) android.widget.Toast.makeText(a, R.string.customize_keep_one, android.widget.Toast.LENGTH_SHORT).show()
+                    else { list = next; render() }
+                }
+            }, LinearLayout.LayoutParams(dimen(R.dimen.kahie_touch), dimen(R.dimen.kahie_touch)))
+            r.addView(ImageView(a).apply {
+                setImageResource(R.drawable.ic_drag_handle)
+                imageTintList = ColorStateList.valueOf(color(R.color.kahie_on_surface_muted))
+                scaleType = ImageView.ScaleType.CENTER
+                contentDescription = a.getString(R.string.tool_drag, name)
+                // Touch the handle to pick the row up (no long press needed).
+                setOnTouchListener { v, ev ->
+                    if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+                        if (r.startDragAndDrop(android.content.ClipData.newPlainText("kahie-tool", e.tool.key), View.DragShadowBuilder(r), i, View.DRAG_FLAG_OPAQUE)) {
+                            r.alpha = 0.35f
+                            v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                        }
+                        true
+                    } else false
+                }
+            }, LinearLayout.LayoutParams(dimen(R.dimen.kahie_touch), dimen(R.dimen.kahie_touch)))
+            if (i > 0) A11yActions.add(r, A11yActions.MOVE_UP, a.getString(R.string.tool_move_up)) { list = ToolbarLayout.move(list, i, i - 1); render() }
+            if (i < list.size - 1) A11yActions.add(r, A11yActions.MOVE_DOWN, a.getString(R.string.tool_move_down)) { list = ToolbarLayout.move(list, i, i + 2); render() }
+            return r
+        }
+        render = {
+            rows.removeAllViews()
+            list.forEachIndexed { i, e -> rows.addView(row(i, e)) }
+        }
+        fun mids() = (0 until rows.childCount).map { rows.getChildAt(it).let { c -> (c.top + c.bottom) / 2f } }
+        fun showMarker(gap: Int?) {
+            rows.overlay.remove(marker)
+            if (gap == null || rows.childCount == 0) return
+            val y = when {
+                gap == 0 -> rows.getChildAt(0).top - px(3)
+                gap >= rows.childCount -> rows.getChildAt(rows.childCount - 1).bottom + px(3)
+                else -> (rows.getChildAt(gap - 1).bottom + rows.getChildAt(gap).top) / 2
+            }
+            marker.setBounds(px(12), y - px(2), rows.width - px(12), y + px(2))
+            rows.overlay.add(marker)
+        }
+        rows.setOnDragListener { _, ev ->
+            val from = ev.localState as? Int ?: return@setOnDragListener false
+            when (ev.action) {
+                android.view.DragEvent.ACTION_DRAG_LOCATION -> {
+                    val gap = PageDrop.gap(mids(), ev.y)
+                    showMarker(if (PageDrop.moves(from, gap)) gap else null)
+                    val inView = ev.y - scroll.scrollY
+                    if (inView < px(48)) scroll.smoothScrollBy(0, -px(24))
+                    if (inView > scroll.height - px(48)) scroll.smoothScrollBy(0, px(24))
+                }
+                android.view.DragEvent.ACTION_DRAG_EXITED -> showMarker(null)
+                android.view.DragEvent.ACTION_DROP -> {
+                    showMarker(null)
+                    val next = ToolbarLayout.move(list, from, PageDrop.gap(mids(), ev.y))
+                    if (next == list) return@setOnDragListener false
+                    list = next
+                    rows.post { render() }
+                }
+                android.view.DragEvent.ACTION_DRAG_ENDED -> {
+                    showMarker(null)
+                    rows.getChildAt(from)?.alpha = 1f
+                }
+            }
+            true
+        }
+        render()
+
+        val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(TextView(a).apply {
+            text = a.getString(R.string.customize_toolbar_hint)
+            textSize = 14f
+            setTextColor(color(R.color.kahie_on_surface_muted))
+            setPadding(px(20), px(4), px(20), px(4))
+        })
+        box.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val before = ToolbarLayout.encode(barLayout)
+        fun save(l: List<BarEntry>) {
+            val text = ToolbarLayout.encode(l)
+            if (text == before) return
+            prefs.edit().putString(ToolbarLayout.PREF, text).apply()
+            act.relayout()
+        }
+        AlertDialog.Builder(a)
+            .setTitle(R.string.customize_toolbar)
+            .setView(box)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setNeutralButton(R.string.customize_reset) { _, _ -> save(ToolbarLayout.DEFAULT) }
+            .setPositiveButton(R.string.customize_done) { _, _ -> save(list) }
+            .show()
+    }
+
     // ---------- the main menu (More) ----------
 
     private class MoreItem(val icon: Int, val label: Int, val danger: Boolean = false, val action: () -> Unit)
@@ -963,23 +1219,33 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         val topBar = !side && !advanced
         val groups = ArrayList<MoreGroup>()
         // On a narrow screen the tool row scrolls: the insert tools are listed here as well.
-        if (!toolsFit) groups += MoreGroup(R.string.more_add, listOf(
-            MoreItem(R.drawable.ic_m_text, R.string.text_tool, action = act.textTool),
-            MoreItem(R.drawable.ic_m_math, R.string.math_tool, action = act.mathTool),
-            MoreItem(R.drawable.ic_m_plot, R.string.plot_tool, action = act.plotTool),
-            MoreItem(R.drawable.ic_m_image, R.string.insert, action = act.image),
-            MoreItem(R.drawable.ic_m_ruler, R.string.instruments, action = act.instruments),
-        ))
+        // Tools hidden with *Customize toolbar* are listed here too, so nothing is out of reach.
+        val hidden = if (advanced) emptyList() else barLayout.filter { !it.shown }.map { it.tool }
+        val addList = BarTool.entries.filter { it.inserts && (!toolsFit || it in hidden) }
+        if (addList.isNotEmpty()) groups += MoreGroup(R.string.more_add, addList.map { t ->
+            val (icon, label) = barToolLook(t)
+            MoreItem(icon, label, action = barToolAction(t))
+        })
         val select = ArrayList<MoreItem>()
         // The bar has one way to select (lasso on the top bar, rectangle elsewhere): the other one here.
         if (topBar) select += MoreItem(R.drawable.ic_m_cursor, R.string.select_tool, action = act.selectTool)
         else select += MoreItem(R.drawable.ic_select, R.string.lasso_tool, action = act.lasso)
+        // The bar's own way to select, when it was hidden from the bar.
+        if (BarTool.LASSO in hidden) {
+            if (topBar) select += MoreItem(R.drawable.ic_select, R.string.lasso_tool, action = act.lasso)
+            else select += MoreItem(R.drawable.ic_m_cursor, R.string.select_tool, action = act.selectTool)
+        }
         select += MoreItem(R.drawable.ic_m_cursor, R.string.selection, action = act.selection)
         if (!(topBar && wide) && !advanced) select += MoreItem(R.drawable.ic_m_search, R.string.search, action = act.search)
         groups += MoreGroup(R.string.more_select, select)
         val drawing = ArrayList<MoreItem>()
+        for (t in hidden.filter { !it.inserts && it != BarTool.LASSO }) {
+            val (icon, label) = barToolLook(t)
+            drawing += MoreItem(icon, label, action = barToolAction(t))
+        }
         if (!advanced) drawing += MoreItem(R.drawable.ic_m_shapes, R.string.shapes_title, action = act.toggleShapes)
         drawing += MoreItem(R.drawable.ic_pen, R.string.menu_pen_touch, action = act.toolOptions)
+        if (!advanced) drawing += MoreItem(R.drawable.ic_m_customize, R.string.customize_toolbar, action = { showCustomize() })
         groups += MoreGroup(R.string.more_tools, drawing)
         val page = ArrayList<MoreItem>()
         page += MoreItem(R.drawable.ic_fit, R.string.fit, action = act.fit)
