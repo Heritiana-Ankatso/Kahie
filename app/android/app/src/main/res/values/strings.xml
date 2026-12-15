@@ -75,7 +75,6 @@
     <string name="plot_tool">Plot</string>
     <string name="plot_tool_hint">Tap the page to plot functions of x, or a plot to edit it</string>
     <string name="add_plot">Plot functions of x</string>
-    <string name="edit_plot">Edit plot (no expression to delete)</string>
     <string name="plot_bad_window">Check the window: x min &lt; x max and y min &lt; y max</string>
     <string name="image_tool">Image</string>
     <string name="import_pdf">Import a PDF (annotate it)</string>
@@ -188,6 +187,16 @@
     <string name="nbtpl_sec_assessments">Assessments</string>
     <string name="nbtpl_week_n">Week %1$d</string>
     <string name="plot_syntax_help">One per line: y = x^2 − 2 · (cos t, sin t) · r = 1 + cos θ · (2, 1) · roots 1 · extrema 1 · tangent 1 at 2 · area 1 from 0 to 2 · intersections 1 2</string>
+    <string name="plot_edit_title">Edit plot</string>
+    <string name="plot_lines">Functions, points and constructions (one per line)</string>
+    <string name="plot_syntax">Syntax</string>
+    <string name="plot_window">Window</string>
+    <string name="plot_same_scale">Same scale</string>
+    <string name="plot_grid_axes">Grid and axes</string>
+    <string name="plot_white_background">White background (hides the paper lines)</string>
+    <string name="plot_empty_hint">Type a function, for example y = x^2 - 2</string>
+    <string name="plot_line_error">Line %1$d: %2$s</string>
+    <string name="plot_preview">Preview of the plot</string>
     <string name="plot_analyse">Analyse…</string>
     <string name="plot_an_roots">Roots</string>
     <string name="plot_an_extrema">Maximum and minimum</string>

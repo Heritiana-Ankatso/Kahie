@@ -1268,84 +1268,14 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Create a plot at (x, y) or edit the one tapped: one expression per line + window. */
+    /** Create a plot at (x, y) or edit the one tapped ([PlotDialog]). */
     private fun editPlot(x: Float, y: Float, blockId: String?) {
         val d = doc ?: return
         val existing = blockId?.let { id -> d.plotBlocks().firstOrNull { it.id == id } }
-        val pad = (16 * resources.displayMetrics.density).toInt()
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
-        val exprs = android.widget.EditText(this).apply {
-            hint = "y = x^2 - 2\n2sin(x)"
-            minLines = 2
-            gravity = Gravity.TOP
-            setText(existing?.exprs?.joinToString("\n") ?: "")
-        }
-        fun num(label: String, v: Double) = android.widget.EditText(this).apply {
-            hint = label
-            setText(if (v == Math.rint(v)) v.toLong().toString() else v.toString())
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val x0 = num("x min", existing?.x0 ?: -5.0)
-        val x1 = num("x max", existing?.x1 ?: 5.0)
-        // Same scale on both axes by default (the box is 4:3), so circles look round.
-        val y0 = num("y min", existing?.y0 ?: -3.75)
-        val y1 = num("y max", existing?.y1 ?: 3.75)
-        box.addView(exprs)
-        box.addView(TextView(this).apply {
-            text = getString(R.string.plot_syntax_help) + "\n" + getString(R.string.plot_geo_help)
-            textSize = 12f
-            setTextIsSelectable(true)
-        })
-        box.addView(android.widget.Button(this).apply {
-            text = getString(R.string.plot_analyse)
-            setOnClickListener { addPlotAnalysis(exprs) }
-        })
-        box.addView(LinearLayout(this).apply { addView(x0); addView(x1) })
-        box.addView(LinearLayout(this).apply { addView(y0); addView(y1) })
-        AlertDialog.Builder(this)
-            .setTitle(if (existing == null) R.string.add_plot else R.string.edit_plot)
-            .setView(box)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                val list = exprs.text.toString().lines().map { it.trim() }.filter { it.isNotEmpty() }
-                val w = listOf(x0, x1, y0, y1).map { it.text.toString().replace(',', '.').toDoubleOrNull() }
-                if (w.any { it == null }) { toast(getString(R.string.plot_bad_window)); return@setPositiveButton }
-                val result: Result<String?> = runCatching {
-                    when {
-                        existing != null -> { d.setPlot(existing.id, list, w[0]!!, w[1]!!, w[2]!!, w[3]!!); existing.id }
-                        list.isNotEmpty() -> d.addPlot(x.toDouble(), y.toDouble(), 360.0, 270.0, list, w[0]!!, w[1]!!, w[2]!!, w[3]!!)
-                        else -> null
-                    }
-                }
-                result.onFailure { toast(getString(R.string.plot_bad_window)) }
-                val plotId = result.getOrNull()
-                d.plotBlocks().firstOrNull { it.id == plotId }?.errors?.firstOrNull { it.isNotEmpty() }?.let { toast(it) }
-                ink.refresh()
-                ink.onChanged()
-            }
-            .show()
-    }
-
-    /** Append an analysis line (E2.5) for function 1 to the plot's text; the teacher can edit it. */
-    private fun addPlotAnalysis(field: android.widget.EditText) {
-        val items = arrayOf(
-            getString(R.string.plot_an_roots), getString(R.string.plot_an_extrema), getString(R.string.plot_an_inflections),
-            getString(R.string.plot_an_asymptotes), getString(R.string.plot_an_intersections), getString(R.string.plot_an_tangent),
-            getString(R.string.plot_an_area),
-        )
-        val lines = arrayOf(
-            R.string.plot_line_roots, R.string.plot_line_extrema, R.string.plot_line_inflections, R.string.plot_line_asymptotes,
-            R.string.plot_line_intersections, R.string.plot_line_tangent, R.string.plot_line_area,
-        )
-        AlertDialog.Builder(this)
-            .setTitle(R.string.plot_analyse)
-            .setItems(items) { _, which ->
-                val cur = field.text.toString().trimEnd()
-                field.setText(if (cur.isEmpty()) getString(lines[which]) else cur + "\n" + getString(lines[which]))
-                field.setSelection(field.text.length)
-            }
-            .show()
+        PlotDialog(this, d) {
+            ink.refresh()
+            ink.onChanged()
+        }.show(x, y, existing)
     }
 
     /** Page the clipboard was copied from: pasting there offsets the copy so it is visible. */

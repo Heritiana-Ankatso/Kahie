@@ -66,6 +66,44 @@ object SvgExport {
         out.append("\"/>\n")
     }
 
+    /** Plot `p` as SVG elements in page units: transparent unless it asks for a white background. */
+    private fun plot(out: StringBuilder, p: uniffi.nb_ffi.PlotBlock) {
+        val rec = Recorder(out)
+        if (p.opaque) out.append("<rect x=\"${n(p.x)}\" y=\"${n(p.y)}\" width=\"${n(p.width)}\" height=\"${n(p.height)}\" fill=\"#ffffff\"/>\n")
+        // Shaded areas (drawPath is not recorded), clipped to the plot box.
+        out.append("<g><clipPath id=\"clip-${esc(p.id)}\"><rect x=\"${n(p.x)}\" y=\"${n(p.y)}\" width=\"${n(p.width)}\" height=\"${n(p.height)}\"/></clipPath></g>\n")
+        for (sh in p.shades) {
+            val c = sh.points
+            if (c.size < 6) continue
+            out.append("<polygon fill=\"#2f5bd3\" fill-opacity=\"0.2\" clip-path=\"url(#clip-${esc(p.id)})\" points=\"")
+            var i = 0
+            while (i + 1 < c.size) { out.append(n(c[i])).append(',').append(n(c[i + 1])).append(' '); i += 2 }
+            out.append("\"/>\n")
+        }
+        PageRenderer.drawPlot(rec, p, 0.75f)
+        p.curves.forEachIndexed { i, segments ->
+            val dashed = p.dashed.getOrElse(i) { false }
+            val custom = p.colors.getOrElse(i) { 0u }.toInt()
+            val color = if (custom != 0) hex(custom) else if (dashed) "#6b6f78" else hex(PageRenderer.curveColors[i % PageRenderer.curveColors.size])
+            val width = p.widths.getOrElse(i) { 0f }.let { if (it > 0f) it else if (dashed) 1.3f else 2f }
+            val extra = if (dashed) " stroke-dasharray=\"6 4\" clip-path=\"url(#clip-${esc(p.id)})\"" else " clip-path=\"url(#clip-${esc(p.id)})\""
+            for (seg in segments) polyline(out, seg.toFloatArray(), color, width, extra)
+        }
+    }
+
+    /**
+     * One plot as a standalone SVG file the size of its box (Markdown export), so it stays
+     * vector and transparent like on the page.
+     */
+    fun plotSvg(p: uniffi.nb_ffi.PlotBlock): String {
+        val out = StringBuilder()
+        out.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
+        out.append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"${n(p.width / 96f * 25.4f)}mm\" height=\"${n(p.height / 96f * 25.4f)}mm\" viewBox=\"${n(p.x)} ${n(p.y)} ${n(p.width)} ${n(p.height)}\">\n")
+        plot(out, p)
+        out.append("</svg>\n")
+        return out.toString()
+    }
+
     fun page(d: PageDoc, math: MathRenderer?): String {
         // The paper, or an infinite canvas's content (P1-06): the viewBox starts at its corner.
         val area = PageRenderer.exportArea(d)
@@ -97,6 +135,8 @@ object SvgExport {
             val bytes = d.imageBytes(img.hash) ?: continue
             out.append("<image x=\"${n(img.x)}\" y=\"${n(img.y)}\" width=\"${n(img.width)}\" height=\"${n(img.height)}\" preserveAspectRatio=\"none\" href=\"data:${mime(bytes)};base64,${b64(bytes)}\"/>\n")
         }
+        // Plots under the ink (as on screen), so writing over a plot stays on top.
+        for (p in d.plotBlocks()) plot(out, p)
         for (key in d.layout()) {
             val g = d.geometry(key) ?: continue
             val c = g.coords.toFloatArray()
@@ -110,28 +150,6 @@ object SvgExport {
                 out.append("\"/>\n")
             } else {
                 polyline(out, c, color, g.width, alpha)
-            }
-        }
-        for (p in d.plotBlocks()) {
-            out.append("<rect x=\"${n(p.x)}\" y=\"${n(p.y)}\" width=\"${n(p.width)}\" height=\"${n(p.height)}\" fill=\"#ffffff\"/>\n")
-            // Shaded areas (drawPath is not recorded), clipped to the plot box.
-            out.append("<g><clipPath id=\"clip-${esc(p.id)}\"><rect x=\"${n(p.x)}\" y=\"${n(p.y)}\" width=\"${n(p.width)}\" height=\"${n(p.height)}\"/></clipPath></g>\n")
-            for (sh in p.shades) {
-                val c = sh.points
-                if (c.size < 6) continue
-                out.append("<polygon fill=\"#2f5bd3\" fill-opacity=\"0.2\" clip-path=\"url(#clip-${esc(p.id)})\" points=\"")
-                var i = 0
-                while (i + 1 < c.size) { out.append(n(c[i])).append(',').append(n(c[i + 1])).append(' '); i += 2 }
-                out.append("\"/>\n")
-            }
-            PageRenderer.drawPlot(rec, p, 0.75f)
-            p.curves.forEachIndexed { i, segments ->
-                val dashed = p.dashed.getOrElse(i) { false }
-                val custom = p.colors.getOrElse(i) { 0u }.toInt()
-                val color = if (custom != 0) hex(custom) else if (dashed) "#6b6f78" else hex(PageRenderer.curveColors[i % PageRenderer.curveColors.size])
-                val width = p.widths.getOrElse(i) { 0f }.let { if (it > 0f) it else if (dashed) 1.3f else 2f }
-                val extra = if (dashed) " stroke-dasharray=\"6 4\" clip-path=\"url(#clip-${esc(p.id)})\"" else " clip-path=\"url(#clip-${esc(p.id)})\""
-                for (seg in segments) polyline(out, seg.toFloatArray(), color, width, extra)
             }
         }
         for (a in d.attachmentBlocks()) {

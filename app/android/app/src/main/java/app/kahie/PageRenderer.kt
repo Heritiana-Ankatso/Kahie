@@ -69,7 +69,8 @@ object PageRenderer {
         fun py(y: Double) = (t + (p.y1 - y) / (p.y1 - p.y0) * p.height).toFloat()
         canvas.save()
         canvas.clipRect(l, t, r, b)
-        canvas.drawColor(Color.WHITE)
+        // Transparent by default: the paper and any ink under the plot show through.
+        if (p.opaque) canvas.drawColor(Color.WHITE)
         var gx = kotlin.math.ceil(p.x0 / p.xStep) * p.xStep
         if (!p.axes) gx = Double.MAX_VALUE // "axes off": no grid, axes or tick labels
         while (gx <= p.x1) { canvas.drawLine(px(gx), t, px(gx), b, grid); gx += p.xStep }
@@ -231,7 +232,7 @@ object PageRenderer {
         return android.graphics.RectF(0f, 0f, dims[0], dims[1])
     }
 
-    /** Draw page `d` (white paper, background, items in order) in page units. */
+    /** Draw page `d` (white paper, background, images and plots, ink, then the rest) in page units. */
     fun drawPage(canvas: Canvas, d: PageDoc, math: MathRenderer?, paper: Boolean = true) {
         canvas.drawColor(Color.WHITE)
         if (paper) {
@@ -244,11 +245,11 @@ object PageRenderer {
         }
         drawBackground(canvas, d)
         for (img in d.imageBlocks()) drawImage(canvas, d, img) // under the ink
+        for (p in d.plotBlocks()) drawPlot(canvas, p, 0.75f) // under the ink too, so it can be written on
         for (key in d.layout()) {
             val g = d.geometry(key) ?: continue
             canvas.drawPath(inkPath(g), inkPaint(g))
         }
-        for (p in d.plotBlocks()) drawPlot(canvas, p, 0.75f)
         for (a in d.attachmentBlocks()) Attachments.draw(canvas, a, 0.75f)
         for (b in d.textBlocks()) {
             val layout = RichText.layout(b.text, b.spans, b.width, b.size, b.color)

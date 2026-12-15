@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Emulator smoke test: install, launch, draw two strokes and check that ink appears, then open
 # the text (with the CAS), maths, plot and pages tools, with a screenshot after each; nothing may crash.
+# Ink written over a plot must show (plots lie under the ink).
 # Last, the stylus and finger defaults: a stylus stroke draws, then a finger over it erases it.
 # Run from the repository root with an emulator attached (CI: android.yml, job "smoke").
 set -Eeuo pipefail
@@ -117,8 +118,22 @@ shot text-dialog 0; step "text dialog OK"; press "OK"; shot text
 step maths; tool "Maths"; adb shell input tap $((W / 2)) $((H * 7 / 10)); sleep 2
 adb shell "input text 'x^2+1'"; press "OK"; shot maths 5
 
-step plot; tool "Plot"; adb shell input tap $((W / 4)) $((H * 4 / 5)); sleep 2
+# Plot: the box's top-left is where the tool taps. Then a finger stroke (fingers still draw: no
+# stylus yet) over the plot must show: plots are drawn under the ink, so writing on them works.
+step plot; tool "Plot"; px0=$((W / 4)); py0=$((H * 4 / 5))
+adb exec-out screencap -p > "$OUT/plot-before.png"
+adb shell input tap "$px0" "$py0"; sleep 2
+adb shell "input text 'x'"; sleep 1
 press "OK"; shot plot 3
+python3 app/android/ci/ink_check.py "$OUT/plot-before.png" "$OUT/plot.png" "$px0" "$py0" $((px0 + W / 3)) $((py0 + W / 4)) \
+  || { echo "the plot did not appear"; false; }
+step "write on the plot"; tool "Pen"
+qx0=$((px0 + W / 20)); qx1=$((px0 + W / 4)); qy0=$((py0 + W / 20)); qy1=$((py0 + W / 5))
+adb shell input swipe "$qx0" "$qy0" "$qx1" "$qy1" 700
+adb shell input swipe "$qx0" "$qy1" "$qx1" "$qy0" 700
+shot plot-ink 2
+python3 app/android/ci/ink_check.py "$OUT/plot.png" "$OUT/plot-ink.png" "$qx0" "$qy0" "$qx1" "$qy1" \
+  || { echo "ink written over the plot does not show"; false; }
 
 step pages; tool "Pages"; shot pages; adb shell input keyevent 4; sleep 1
 

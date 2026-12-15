@@ -74,7 +74,6 @@
     <string name="plot_tool">Sary fiasa</string>
     <string name="plot_tool_hint">Tsindrio ny pejy hanaovana sarin’ny fiasan’i x, na sary iray hanovana azy</string>
     <string name="add_plot">Sarin’ny fiasan’i x</string>
-    <string name="edit_plot">Hanova ny sary (tsy misy fomba fanehoana raha hamafa)</string>
     <string name="plot_bad_window">Jereo ny varavarankely: x min &lt; x max ary y min &lt; y max</string>
     <string name="image_tool">Sary</string>
     <string name="import_pdf">Hampiditra PDF (hanamarihana azy)</string>
@@ -187,6 +186,16 @@
     <string name="nbtpl_sec_assessments">Fanombanana</string>
     <string name="nbtpl_week_n">Herinandro %1$d</string>
     <string name="plot_syntax_help">Andalana iray isaky ny singa: y = x^2 − 2 · (cos t, sin t) · r = 1 + cos θ · (2, 1) · roots 1 · extrema 1 · tangent 1 at 2 · area 1 from 0 to 2 · intersections 1 2</string>
+    <string name="plot_edit_title">Hanova ny sary</string>
+    <string name="plot_lines">Fiasa, teboka ary sary (iray isaky ny andalana)</string>
+    <string name="plot_syntax">Fomba fanoratana</string>
+    <string name="plot_window">Varavarankely</string>
+    <string name="plot_same_scale">Refy mitovy</string>
+    <string name="plot_grid_axes">Takelaka sy famaky</string>
+    <string name="plot_white_background">Ambadika fotsy (manafina ny tsipiky ny taratasy)</string>
+    <string name="plot_empty_hint">Soraty ny fiasa iray, ohatra y = x^2 - 2</string>
+    <string name="plot_line_error">Andalana %1$d: %2$s</string>
+    <string name="plot_preview">Topimason’ny sary</string>
     <string name="plot_analyse">Hamakafaka…</string>
     <string name="plot_an_roots">Fototra (roots)</string>
     <string name="plot_an_extrema">Ambony indrindra sy ambany indrindra</string>

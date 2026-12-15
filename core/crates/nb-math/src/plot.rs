@@ -76,6 +76,9 @@ pub struct Rendered {
     pub shades: Vec<Shade>,
     /// Draw axes and grid (`axes off` / `sans axes` hides them, e.g. for geometry).
     pub axes: bool,
+    /// Fill the box with white (`background white` / `fond blanc`). Off by default: a plot
+    /// is transparent, so the paper (and any ink under it) shows through.
+    pub opaque: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -114,6 +117,8 @@ enum Line {
     /// A constraint on free points (E2.7), solved before the construction is evaluated.
     Constraint(crate::solve::Constraint),
     AxesOff,
+    /// `background white` (true) or `background none` (false).
+    Background(bool),
 }
 
 fn perr<T>(m: impl Into<String>) -> Result<T, ParseError> {
@@ -185,6 +190,20 @@ fn keyword(first: &str) -> Option<&'static str> {
     })
 }
 
+/// `background white` / `fond blanc` / `opaque` → Some(true); `background none` /
+/// `transparent` / `sans fond` → Some(false). Spaces and case do not matter.
+pub fn background_line(s: &str) -> Option<bool> {
+    let w: Vec<String> = s.split_whitespace().map(|w| w.to_lowercase()).collect();
+    let w: Vec<&str> = w.iter().map(String::as_str).collect();
+    match w.as_slice() {
+        ["background", "white"] | ["white", "background"] | ["fond", "blanc"] | ["opaque"] => Some(true),
+        ["background", "none" | "transparent"] | ["transparent"] | ["sans", "fond"] | ["fond", "transparent"] => {
+            Some(false)
+        }
+        _ => None,
+    }
+}
+
 fn parse_line(src: &str, index: usize) -> Result<Line, ParseError> {
     let s = src.trim();
     if matches!(
@@ -192,6 +211,9 @@ fn parse_line(src: &str, index: usize) -> Result<Line, ParseError> {
         "axes off" | "no axes" | "sans axes" | "hide axes"
     ) {
         return Ok(Line::AxesOff);
+    }
+    if let Some(white) = background_line(s) {
+        return Ok(Line::Background(white));
     }
     if let Some(c) = crate::geo::parse_constraint(s)? {
         return Ok(Line::Constraint(c));
@@ -470,6 +492,7 @@ pub fn render(lines: &[String], w: &Window) -> Rendered {
                 let r: Result<(), String> = (|| {
                     match line {
                         Line::AxesOff => out.axes = false,
+                        Line::Background(white) => out.opaque = *white,
                         Line::Constraint(c) => {
                             let k = constraint_no;
                             constraint_no += 1;
@@ -1034,6 +1057,23 @@ mod tests {
             6.0,
         );
         assert!(tex.contains("axis lines=none") && tex.contains("black, thick"));
+    }
+
+    #[test]
+    fn background_lines() {
+        assert!(!r(&["y = x"]).opaque, "transparent by default");
+        for on in ["background white", "Fond blanc", "  white   background ", "opaque"] {
+            let out = r(&["y = x", on]);
+            assert!(out.opaque, "{on}");
+            assert!(out.errors.iter().all(String::is_empty), "{on}: {:?}", out.errors);
+            assert!(out.curves[1].is_empty());
+        }
+        assert!(!r(&["background white", "background none"]).opaque, "last line wins");
+        assert!(!r(&["fond blanc", "sans fond"]).opaque);
+        assert_eq!(background_line("background"), None);
+        // Not a function either: the line is not plotted, and LaTeX export skips it.
+        let tex = to_pgfplots(&["y = x".into(), "background white".into()], &W, 6.0);
+        assert_eq!(tex.matches("\\addplot").count(), 1);
     }
 
     #[test]
