@@ -117,6 +117,28 @@ else
 fi
 shot text-dialog 0; step "text dialog OK"; press "OK"; shot text
 
+# Text with maths: every CAS operation on a polynomial, then keep it and edit it again. Each
+# press must leave the app running (a crash with maths in a text box was reported on 2026-12-16).
+alive() { adb shell pidof app.kahie >/dev/null || { echo "app died: $1"; crashlog; exit 1; }; }
+if [[ $(cat "$OUT/cas.txt") != *"not in this build"* ]]; then
+  step "text with maths"; adb shell input tap $((W / 2)) $((H * 3 / 8)); sleep 2
+  adb shell "input text 'x^2-5x+6'"; sleep 1
+  for op in Solve Factor Expand Simplify "d/dx" "∫ dx" "≈"; do
+    if press "$op"; then
+      sleep 4; alive "after $op"; dump; step "op $op: $(python3 app/android/ci/ui.py "$OUT/ui.xml" --edit | tr '\n' ' ')"
+    else
+      step "op $op not visible"
+    fi
+  done
+  press "Compute"; sleep 4; alive "after Compute"
+  shot text-maths-dialog 0; press "OK"; sleep 3; alive "after OK on text with maths"
+  # Edit it again (the Text tool is still on) and keep it.
+  adb shell input tap $((W / 2)) $((H * 3 / 8 + 10)); sleep 3; alive "reopening text with maths"
+  dump; step "reopened: $(python3 app/android/ci/ui.py "$OUT/ui.xml" --labels | cut -c1-200)"
+  press "OK" || adb shell input keyevent 4
+  sleep 3; alive "after keeping text with maths"; shot text-maths
+fi
+
 step maths; tool "Maths"; adb shell input tap $((W / 2)) $((H * 7 / 10)); sleep 2
 adb shell "input text 'x^2+1'"; press "OK"; shot maths 5
 
