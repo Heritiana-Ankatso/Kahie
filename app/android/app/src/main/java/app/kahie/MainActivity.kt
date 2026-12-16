@@ -1683,10 +1683,12 @@ class MainActivity : Activity() {
     private fun newNotebookFromTemplate() {
         val saved = Templates.savedNotebooks(this)
         val labels = Templates.builtInNotebooks.map { Templates.notebookTitle(this, it) } + saved.map { it.first }
-        val icons = Templates.builtInNotebooks.map { R.drawable.ic_m_template } + saved.map { R.drawable.ic_m_template_saved }
+        val entries = labels.mapIndexed { i, l ->
+            MenuEntry(if (i < Templates.builtInNotebooks.size) R.drawable.ic_m_template else R.drawable.ic_m_template_saved, l)
+        }
         AlertDialog.Builder(this)
             .setTitle(R.string.new_notebook_from_template)
-            .setAdapter(IconMenu.adapter(this, labels.mapIndexed { i, l -> MenuEntry(icons[i], l) })) { _, which ->
+            .setAdapter(IconMenu.adapter(this, entries)) { _, which ->
                 askText(R.string.new_notebook, labels[which]) { title ->
                     saveNow()
                     val template = if (which < Templates.builtInNotebooks.size) {

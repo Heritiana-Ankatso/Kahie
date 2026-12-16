@@ -911,10 +911,10 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
                 v.typeface = if (on) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
                 v.stateDescription = if (on) a.getString(R.string.selected) else null
             }
-            for ((t, label, icon) in listOf(
-                Triple(InkView.Tool.PEN, R.string.pen, R.drawable.ic_pen),
-                Triple(InkView.Tool.PENCIL, R.string.pencil, R.drawable.ic_m_pencil),
-                Triple(InkView.Tool.BRUSH, R.string.brush, R.drawable.ic_m_brush),
+            for ((t, icon, label) in listOf(
+                Triple(InkView.Tool.PEN, R.drawable.ic_pen, R.string.pen),
+                Triple(InkView.Tool.PENCIL, R.drawable.ic_m_pencil, R.string.pencil),
+                Triple(InkView.Tool.BRUSH, R.drawable.ic_m_brush, R.string.brush),
             )) {
                 val v = TextView(a).apply {
                     text = a.getString(label)

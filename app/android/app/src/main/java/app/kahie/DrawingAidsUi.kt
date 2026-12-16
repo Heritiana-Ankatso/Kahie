@@ -127,13 +127,13 @@ class DrawingAidsUi(
     /** Ruler, compass, protractor, or put the instrument away. */
     fun showInstruments() {
         val kinds = listOf(
-            Triple(InstrumentKind.RULER, R.string.instrument_ruler, R.drawable.ic_m_ruler),
-            Triple(InstrumentKind.COMPASS, R.string.instrument_compass, R.drawable.ic_m_compass),
-            Triple(InstrumentKind.PROTRACTOR, R.string.instrument_protractor, R.drawable.ic_m_protractor),
-            Triple(InstrumentKind.SQUARE_ISOSCELES, R.string.instrument_square_45, R.drawable.ic_m_square_45),
-            Triple(InstrumentKind.SQUARE_THIRTY_SIXTY, R.string.instrument_square_30_60, R.drawable.ic_m_square_30_60),
+            Triple(InstrumentKind.RULER, R.drawable.ic_m_ruler, R.string.instrument_ruler),
+            Triple(InstrumentKind.COMPASS, R.drawable.ic_m_compass, R.string.instrument_compass),
+            Triple(InstrumentKind.PROTRACTOR, R.drawable.ic_m_protractor, R.string.instrument_protractor),
+            Triple(InstrumentKind.SQUARE_ISOSCELES, R.drawable.ic_m_square_45, R.string.instrument_square_45),
+            Triple(InstrumentKind.SQUARE_THIRTY_SIXTY, R.drawable.ic_m_square_30_60, R.string.instrument_square_30_60),
         )
-        val entries = kinds.map { MenuEntry(it.third, activity.getString(it.second)) } +
+        val entries = kinds.map { MenuEntry(it.second, activity.getString(it.third)) } +
             (if (ink.instruments.spec != null) listOf(MenuEntry(R.drawable.ic_m_close, activity.getString(R.string.instrument_none))) else emptyList())
         AlertDialog.Builder(activity)
             .setTitle(R.string.instruments)

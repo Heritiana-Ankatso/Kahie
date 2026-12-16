@@ -74,7 +74,7 @@ object IconMenu {
         addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         if (isChecked) {
             addView(ImageView(ctx).apply {
-                setImageResource(R.drawable.ic_m_check)
+                setImageResource(R.drawable.ic_m_check) // decorative: the row's stateDescription says it is selected
                 imageTintList = ColorStateList.valueOf(ctx.getColor(R.color.kahie_accent))
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, LinearLayout.LayoutParams((20 * dp).toInt(), (20 * dp).toInt()).apply { marginStart = (12 * dp).toInt() })
