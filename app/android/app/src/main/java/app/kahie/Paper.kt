@@ -73,16 +73,27 @@ object Paper {
                 vline(24 * MM)
             }
             "seyes" -> {
-                // Seyès: 8 mm squares, each divided into 2 mm lines; red margin four squares in.
-                val top = 16 * MM
-                val bottom = h - 8 * MM
+                // Seyès, as on a real cahier: 8 mm squares divided into 2 mm lines. The ruling
+                // opens with the three thin lines of a square above the first heavy line and closes
+                // with a heavy line and two thin lines, about one square above the bottom edge. The
+                // vertical lines run the full height, edge to edge, and start at the red margin
+                // line four squares in: the margin itself has only the horizontal ruling. Heavy
+                // lines stay at 16 mm + 8 mm × k, where they have always been, so ink already
+                // written on Seyès pages still sits on its lines.
+                val firstHeavy = 16 * MM
+                val margin = 32 * MM
+                val square = 8 * MM
+                val top = firstHeavy - 6 * MM
+                // Last line: two thin lines below a heavy line, as close as can be to 8 mm from the edge.
+                val squares = Math.round((h - 8 * MM - (firstHeavy + 4 * MM)) / square).coerceAtLeast(0)
+                val bottom = firstHeavy + 4 * MM + squares * square
                 colour(0xFFD3DBF0)
-                repeat(top, bottom, 2 * MM) { i, y -> if (i % 4 != 0) hline(y) }
+                repeat(top, bottom, 2 * MM) { i, y -> if (i % 4 != 3) hline(y) }
                 colour(0xFF9FAFD9, 1.2f)
-                repeat(top, bottom, 8 * MM) { _, y -> hline(y) }
-                repeat(0f, w, 8 * MM) { _, x -> vline(x, top, bottom) }
+                repeat(firstHeavy, bottom, square) { _, y -> hline(y) }
+                repeat(margin + square, w, square) { _, x -> vline(x) }
                 colour(0xFFE0707A, 1.4f)
-                vline(32 * MM)
+                vline(margin)
             }
             "squares5" -> {
                 colour(0xFFB4C6E6)
