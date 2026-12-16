@@ -81,6 +81,7 @@ ICONS = {
     "ic_m_ungroup": "ungroup",
     "ic_m_crop": "crop",
     "ic_m_type": "type",
+    "ic_m_text_size": "a-large-small",
     "ic_m_compass": "drafting-compass",
     "ic_m_tutorial": "graduation-cap",
     "ic_m_report": "message-circle-warning",

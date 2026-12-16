@@ -1,4 +1,5 @@
 {
+ "a-large-small": "<path d=\"m15 16 2.536-7.328a1.02 1.02 1 0 1 1.928 0L22 16\" /><path d=\"M15.697 14h5.606\" /><path d=\"m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16\" /><path d=\"M3.304 13h6.392\" />",
  "archive": "<rect width=\"20\" height=\"5\" x=\"2\" y=\"3\" rx=\"1\" /><path d=\"M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8\" /><path d=\"M10 12h4\" />",
  "archive-restore": "<path d=\"M12 13v8\" /><path d=\"M20 8v11a2 2 0 01-2 2h-2\" /><path d=\"M4 8v11a2 2 0 002 2h2\" /><path d=\"m9 16 3-3 3 3\" /><rect x=\"2\" y=\"3\" width=\"20\" height=\"5\" rx=\"1\" />",
  "arrow-down": "<path d=\"M12 5v14\" /><path d=\"m19 12-7 7-7-7\" />",
