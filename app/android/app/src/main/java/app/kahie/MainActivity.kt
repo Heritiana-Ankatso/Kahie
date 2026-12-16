@@ -185,10 +185,12 @@ class MainActivity : Activity() {
         val barParams = if (toolbar.side) LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
         else LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         if (!(toolbar.side && toolbar.leftHanded)) root.addView(bar, barParams)
-        // Jetpack Ink draws the stroke in progress on top of the page (prototype, on by default).
+        // The page draws the stroke in progress itself, exactly as it will be kept. Jetpack Ink
+        // (front-buffered, but with its own brush, so the ink changed when the pen lifted) is
+        // only used when the preference `jetpackInk` is set.
         val page = android.widget.FrameLayout(this)
         page.addView(ink, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        if (prefs.getBoolean("jetpackInk", true)) {
+        if (prefs.getBoolean("jetpackInk", false)) {
             val wet = JetpackWetInk(this)
             ink.wetInk = wet
             page.addView(wet.view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))

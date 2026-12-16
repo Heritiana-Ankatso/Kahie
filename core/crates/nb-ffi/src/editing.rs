@@ -3,7 +3,7 @@
 //! and the infinite canvas. Kept apart from `lib.rs` so the core page API stays readable.
 
 use crate::{item_key, new_id, render_stroke, Current, InkTool, PageDoc, RenderItem, State};
-use nb_ink::{erase_pieces, nib_radius, Point};
+use nb_ink::{dist, erase_pieces, finish_points, nib_radius, Point};
 use nb_model::{normalize_spans, Content, Interp, Item, Op, Similarity, Stroke, TextSpan, Tool, IDENTITY};
 use std::collections::{BTreeMap, HashSet};
 
@@ -207,6 +207,41 @@ impl PageDoc {
             accepted.extend([p.x as f32, p.y as f32, p.p as f32, p.t as f32]);
         }
         accepted
+    }
+
+    /// The stroke in progress, drawn exactly as `end_stroke_tidy` with the same `view_scale`
+    /// will store it (same smoothing, simplification, quantisation and outline), so the ink does not change
+    /// when the pen lifts. `predicted` (x0, y0, x1, …) are where the pen is expected next: they
+    /// extend the drawn line to hide display latency and are never stored. They are ignored on
+    /// an instrument. `None` when no stroke is in progress.
+    pub fn current_geometry(&self, view_scale: f64, predicted: Vec<f64>) -> Option<RenderItem> {
+        let st = self.state.lock().unwrap();
+        let cur = st.current.as_ref()?;
+        let points = if cur.guide.is_some() {
+            cur.points.clone()
+        } else {
+            let mut raw = cur.points.clone();
+            let last = *raw.last()?;
+            for c in predicted.chunks_exact(2) {
+                let p = Point::with_tilt(c[0], c[1], last.p, last.t);
+                let prev = *raw.last()?;
+                if p.x.is_finite() && p.y.is_finite() && dist(p, prev) >= 0.2 {
+                    raw.push(p);
+                }
+            }
+            finish_points(&raw, view_scale.max(0.05))
+        };
+        // The page stores ink quantised (1/16 unit): draw the values that will be read back.
+        let points = nb_model::inkcodec::quantize(&points);
+        let stroke = Stroke {
+            tool: cur.tool.model(),
+            color: cur.color,
+            width: cur.width,
+            points,
+            interp: None,
+            frame: IDENTITY,
+        };
+        Some(render_stroke("~wet".into(), &stroke))
     }
 
     // ----- partial eraser (P1-11) -----
@@ -658,6 +693,72 @@ mod tests {
 
     fn line_pts(y: f64) -> Vec<(f64, f64)> {
         (0..=50).map(|i| (i as f64 * 4.0, y)).collect()
+    }
+
+    /// A fast, jumpy stroke: a few samples far apart, with sharp turns.
+    fn jumpy() -> Vec<(f64, f64, f64)> {
+        (0..40)
+            .map(|i| {
+                let t = i as f64 * 0.37;
+                (
+                    t * 22.0,
+                    (t * 1.7).sin() * 40.0 + if i % 7 == 3 { 25.0 } else { 0.0 },
+                    0.3 + 0.015 * i as f64,
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_stroke_in_progress_is_drawn_as_it_will_be_kept() {
+        for (tool, scale) in [
+            (InkTool::Pen, 1.0),
+            (InkTool::Brush, 2.6),
+            (InkTool::Pencil, 0.4),
+            (InkTool::Highlighter, 1.0),
+        ] {
+            let doc = PageDoc::new_in_memory();
+            let pts = jumpy();
+            doc.begin_stroke_tilt(tool, 0x1d1d1f, 3.0, pts[0].0, pts[0].1, pts[0].2, 0.3);
+            for chunk in pts[1..].chunks(3) {
+                doc.add_points_tilt(chunk.iter().flat_map(|&(x, y, p)| [x, y, p, 0.3]).collect());
+                assert!(doc.current_geometry(scale, vec![]).is_some());
+            }
+            let live = doc.current_geometry(scale, vec![]).unwrap();
+            assert_eq!(
+                doc.end_stroke_tidy(scale, crate::tools::TidyMode::Free, false, 0.0),
+                None
+            );
+            assert!(doc.current_geometry(scale, vec![]).is_none());
+            let kept = doc.geometry(doc.layout()[0].clone()).unwrap();
+            assert_eq!(
+                live.coords, kept.coords,
+                "{tool:?}: the ink changed when the pen lifted"
+            );
+            assert_eq!(
+                (live.kind, live.color, live.alpha, live.width),
+                (kept.kind, kept.color, kept.alpha, kept.width)
+            );
+        }
+    }
+
+    #[test]
+    fn predicted_points_extend_the_live_stroke_and_are_not_kept() {
+        let doc = PageDoc::new_in_memory();
+        doc.begin_stroke_tilt(InkTool::Pen, 0, 3.0, 0.0, 0.0, 0.5, 0.0);
+        doc.add_points_tilt((1..20).flat_map(|i| [i as f64 * 3.0, 0.0, 0.5, 0.0]).collect());
+        let max_x = |g: &RenderItem| g.coords.chunks(2).map(|c| c[0]).fold(f32::MIN, f32::max);
+        let plain = doc.current_geometry(1.0, vec![]).unwrap();
+        let ahead = doc.current_geometry(1.0, vec![60.0, 0.0, 63.0, 0.0]).unwrap();
+        assert!(max_x(&ahead) > max_x(&plain) + 5.0);
+        // Bad input is ignored.
+        assert_eq!(
+            doc.current_geometry(1.0, vec![f64::NAN, 0.0, 1.0]).unwrap().coords,
+            plain.coords
+        );
+        doc.end_stroke(1.0, false);
+        let kept = doc.geometry(doc.layout()[0].clone()).unwrap();
+        assert_eq!(kept.coords, plain.coords);
     }
 
     #[test]

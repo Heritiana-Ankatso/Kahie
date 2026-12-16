@@ -125,6 +125,8 @@ pub fn simplify(pts: &[Point], eps: f64) -> Vec<Point> {
 }
 
 /// Light exponential smoothing of raw input (reduces digitiser jitter).
+///
+/// Kept for callers that want it; strokes are prepared with [`steady`], which has no lag.
 pub fn smooth(pts: &[Point], k: f64) -> Vec<Point> {
     if pts.len() < 3 {
         return pts.to_vec();
@@ -144,16 +146,56 @@ pub fn smooth(pts: &[Point], k: f64) -> Vec<Point> {
     out
 }
 
-fn round2(v: f64) -> f64 {
-    (v * 100.0).round() / 100.0
+/// Digitiser jitter, in screen dp: samples this close together are mostly noise.
+const JITTER_DP: f64 = 0.6;
+
+/// Jitter smoothing that does not lag behind the pen and leaves fast strokes alone.
+///
+/// Each inner point moves part of the way towards the midpoint of its neighbours. The weight
+/// is 0.5 when the samples are dense (slow writing, where jitter shows) and falls towards 0 as
+/// they spread out (fast strokes, where the samples are the shape and must be kept). Real
+/// corners ([`CORNER`]) and the end points stay where they are. Each output point depends only
+/// on its two neighbours, so a growing stroke changes only at its tip: the stroke in progress
+/// and the stored stroke are the same line.
+pub fn steady(pts: &[Point], scale: f64) -> Vec<Point> {
+    let n = pts.len();
+    if n < 3 {
+        return pts.to_vec();
+    }
+    let j = JITTER_DP / scale.max(0.05);
+    let mut out = Vec::with_capacity(n);
+    out.push(pts[0]);
+    for i in 1..n - 1 {
+        let (a, p, b) = (pts[i - 1], pts[i], pts[i + 1]);
+        if turn(a, p, b) > CORNER {
+            out.push(p);
+            continue;
+        }
+        let d = dist(a, p).max(dist(p, b)) / j;
+        let w = 0.5 / (1.0 + d * d);
+        out.push(Point::with_tilt(
+            p.x + ((a.x + b.x) / 2.0 - p.x) * w,
+            p.y + ((a.y + b.y) / 2.0 - p.y) * w,
+            p.p,
+            p.t,
+        ));
+    }
+    out.push(pts[n - 1]);
+    out
 }
 
-/// Prepare a finished stroke for storage: smooth, simplify, round to 0.01 px.
+/// Prepare a stroke for storage: steady, simplify, round to 0.01 px. `scale` is screen dp
+/// per page unit. The stroke in progress is drawn from the same points
+/// (`PageDoc::current_geometry`), so what is drawn while writing is what is kept.
 pub fn finish_points(raw: &[Point], scale: f64) -> Vec<Point> {
-    simplify(&smooth(raw, 0.6), 0.35 / scale)
+    simplify(&steady(raw, scale), 0.35 / scale)
         .into_iter()
         .map(|p| Point::with_tilt(round2(p.x), round2(p.y), round2(p.p), round2(p.t)))
         .collect()
+}
+
+fn round2(v: f64) -> f64 {
+    (v * 100.0).round() / 100.0
 }
 
 /// Stroke radius at a point given base width and pressure.
@@ -175,6 +217,17 @@ pub fn outline_nib(pts: &[Point], width: f64, nib: Nib) -> Vec<Point> {
     outline_with(pts, |p| nib_radius(nib, width, p.p, p.t))
 }
 
+/// [`outline`] for a coarser drawing: the curve may stray up to `tol` page units (at
+/// least [`SPLINE_TOL`]), so fewer points are made. For levels of detail zoomed out.
+pub fn outline_coarse(pts: &[Point], width: f64, pressure_sensitive: bool, tol: f64) -> Vec<Point> {
+    outline_within(pts, |p| radius_at(width, p.p, pressure_sensitive), tol.max(SPLINE_TOL))
+}
+
+/// [`outline_nib`] for a coarser drawing, as [`outline_coarse`].
+pub fn outline_nib_coarse(pts: &[Point], width: f64, nib: Nib, tol: f64) -> Vec<Point> {
+    outline_within(pts, |p| nib_radius(nib, width, p.p, p.t), tol.max(SPLINE_TOL))
+}
+
 /// Turn angle (radians, 0 = straight on) above which a vertex is a real corner: it is kept
 /// sharp when smoothing, and joined with a round arc instead of a miter.
 const CORNER: f64 = 1.2;
@@ -193,35 +246,127 @@ fn turn(u: Point, v: Point, w: Point) -> f64 {
     }
 }
 
-/// Corner cutting (Chaikin) that leaves the end points and real corners in place, so stored
-/// strokes (already thinned to long straight pieces) draw as smooth curves while tidied
-/// shapes keep their corners.
-fn round_corners(pts: &[Point]) -> Vec<Point> {
+/// Shortest piece of curve between two output points of [`spline`], in page units.
+const SPLINE_STEP: f64 = 1.0;
+/// How far (page units) the drawn pieces of [`spline`] may stray from the true curve, at
+/// full size. Coarser drawings (zoomed far out) pass a larger tolerance.
+pub const SPLINE_TOL: f64 = 0.06;
+
+/// The centre line as a smooth curve through every point (centripetal Catmull–Rom).
+///
+/// Unlike corner cutting, the curve passes through the samples, so a fast stroke (few samples
+/// far apart) keeps its size and shape instead of being shrunk inside its chords. Real corners
+/// ([`CORNER`]) get a one-sided tangent, so tidied shapes and sharp turns stay sharp; at the
+/// two ends the curve carries on as it bends next to them. Pressure and tilt are interpolated along each piece. The curve between two points
+/// depends only on them and their neighbours, so a growing stroke changes only near its tip.
+fn spline(pts: &[Point], tol: f64) -> Vec<Point> {
     let n = pts.len();
     if n < 3 {
         return pts.to_vec();
     }
-    let mut out = Vec::with_capacity(n * 2);
-    out.push(pts[0]);
-    for i in 1..n - 1 {
-        if turn(pts[i - 1], pts[i], pts[i + 1]) > CORNER {
-            out.push(pts[i]);
+    let corner: Vec<bool> = (0..n)
+        .map(|i| i > 0 && i < n - 1 && turn(pts[i - 1], pts[i], pts[i + 1]) > CORNER)
+        .collect();
+    // How much the line bends at each point (0 at a corner: the curve does not go round it).
+    let mut bends: Vec<f64> = (0..n)
+        .map(|i| {
+            if i == 0 || i == n - 1 || corner[i] {
+                0.0
+            } else {
+                turn(pts[i - 1], pts[i], pts[i + 1])
+            }
+        })
+        .collect();
+    bends[0] = bends[1];
+    bends[n - 1] = bends[n - 2];
+    // A point before `a`, opposite `b`: the tangent at `a` runs along a–b (a corner).
+    let mirror = |a: Point, b: Point| Point::with_tilt(2.0 * a.x - b.x, 2.0 * a.y - b.y, a.p, a.t);
+    // A point before the end `a`, on the parabola through a, b, c: the curve keeps bending.
+    let extend = |a: Point, b: Point, c: Point| {
+        Point::with_tilt(3.0 * a.x - 3.0 * b.x + c.x, 3.0 * a.y - 3.0 * b.y + c.y, a.p, a.t)
+    };
+    let before = |i: usize| -> Point {
+        if i == 0 {
+            if corner[1] {
+                mirror(pts[0], pts[1])
+            } else {
+                extend(pts[0], pts[1], pts[2])
+            }
+        } else if corner[i] {
+            mirror(pts[i], pts[i + 1])
         } else {
-            out.push(pts[i - 1].lerp(pts[i], 0.75));
-            out.push(pts[i].lerp(pts[i + 1], 0.25));
+            pts[i - 1]
         }
+    };
+    let after = |i: usize| -> Point {
+        if i == n - 1 {
+            if corner[n - 2] {
+                mirror(pts[n - 1], pts[n - 2])
+            } else {
+                extend(pts[n - 1], pts[n - 2], pts[n - 3])
+            }
+        } else if corner[i] {
+            mirror(pts[i], pts[i - 1])
+        } else {
+            pts[i + 1]
+        }
+    };
+    let mut out = Vec::with_capacity(n * 3);
+    out.push(pts[0]);
+    for i in 0..n - 1 {
+        let (p1, p2) = (pts[i], pts[i + 1]);
+        // As many pieces as the bend needs to stay within `tol` of the curve: none on
+        // straight runs, more where the line curves, none shorter than SPLINE_STEP. An arc
+        // of length L turning by B, cut in k chords, strays by about L·B / (8k²).
+        let len = dist(p1, p2);
+        let bend = (bends[i] + bends[i + 1]) / 2.0;
+        let need = (len * bend / (8.0 * tol.max(1e-3))).sqrt().ceil();
+        let steps = (need.min((len / SPLINE_STEP).ceil()) as usize).clamp(1, 32);
+        if steps > 1 {
+            let (p0, p3) = (before(i), after(i + 1));
+            // Knot intervals: square root of the distances (centripetal, no cusps or loops).
+            let k = |a: Point, b: Point| dist(a, b).sqrt().max(1e-6);
+            let (t1, t2, t3) = (k(p0, p1), k(p1, p2), k(p2, p3));
+            let (t0, t1, t2, t3) = (0.0, t1, t1 + t2, t1 + t2 + t3);
+            let mix = |a: (f64, f64), b: (f64, f64), ta: f64, tb: f64, t: f64| {
+                let w = (t - ta) / (tb - ta);
+                (a.0 + (b.0 - a.0) * w, a.1 + (b.1 - a.1) * w)
+            };
+            let (q0, q1, q2, q3) = ((p0.x, p0.y), (p1.x, p1.y), (p2.x, p2.y), (p3.x, p3.y));
+            for s in 1..steps {
+                let f = s as f64 / steps as f64;
+                let t = t1 + (t2 - t1) * f;
+                let a1 = mix(q0, q1, t0, t1, t);
+                let a2 = mix(q1, q2, t1, t2, t);
+                let a3 = mix(q2, q3, t2, t3, t);
+                let b1 = mix(a1, a2, t0, t2, t);
+                let b2 = mix(a2, a3, t1, t3, t);
+                let c = mix(b1, b2, t1, t2, t);
+                out.push(Point::with_tilt(
+                    c.0,
+                    c.1,
+                    p1.p + (p2.p - p1.p) * f,
+                    p1.t + (p2.t - p1.t) * f,
+                ));
+            }
+        }
+        out.push(p2);
     }
-    out.push(pts[n - 1]);
     out
 }
 
 /// Outline with the radius at each point given by `radius`.
 ///
-/// The centre line is first smoothed ([`round_corners`], twice for short strokes). Each vertex
+/// The centre line is first turned into a smooth curve through its points ([`spline`]). Each vertex
 /// then contributes offset points on both sides: one averaged point for a gentle bend, and for
 /// a sharp turn the two offsets of its segments, with a round arc on the outside, so reversals
 /// (the tip of an `f`, `y` or `t`) end in a rounded join and not in a needle.
 pub fn outline_with(pts: &[Point], radius: impl Fn(&Point) -> f64) -> Vec<Point> {
+    outline_within(pts, radius, SPLINE_TOL)
+}
+
+/// [`outline_with`], the centre line drawn within `tol` page units of its curve.
+pub fn outline_within(pts: &[Point], radius: impl Fn(&Point) -> f64, tol: f64) -> Vec<Point> {
     // Drop repeated samples: they have no direction and pinch the outline.
     let mut c: Vec<Point> = Vec::with_capacity(pts.len());
     for p in pts {
@@ -237,10 +382,7 @@ pub fn outline_with(pts: &[Point], radius: impl Fn(&Point) -> f64) -> Vec<Point>
         return circle_poly(c[0], r, 12);
     }
     if c.len() >= 3 {
-        c = round_corners(&c);
-        if c.len() <= 160 {
-            c = round_corners(&c);
-        }
+        c = spline(&c, tol);
     }
     let n = c.len();
     let mut left: Vec<Point> = Vec::with_capacity(n + 8);
@@ -589,5 +731,108 @@ mod outline_smooth_tests {
         let o = outline(&line, 2.0, false);
         assert!(o.len() > 30);
         assert!(max_reach(&o, &line) < 2.0);
+    }
+}
+
+#[cfg(test)]
+mod steady_tests {
+    use super::*;
+
+    /// Distance of every outline point from (0, 0), as (nearest, farthest).
+    fn reach(poly: &[Point]) -> (f64, f64) {
+        poly.iter()
+            .map(|p| p.x.hypot(p.y))
+            .fold((f64::MAX, 0.0), |(lo, hi), d| (lo.min(d), hi.max(d)))
+    }
+
+    #[test]
+    fn a_fast_curve_keeps_its_size() {
+        // A circle of radius 30 written fast: only 8 samples on it (one every 45°). The
+        // outline follows the circle, not the octagon's chords (corner cutting shrank it).
+        let line: Vec<Point> = (0..=7)
+            .map(|i| {
+                let t = i as f64 / 8.0 * std::f64::consts::TAU;
+                Point::xy(30.0 * t.cos(), 30.0 * t.sin())
+            })
+            .collect();
+        let o = outline(&line, 2.0, false);
+        let (lo, hi) = reach(&o);
+        assert!(hi < 31.0 + 0.4, "bulges out to {hi}");
+        assert!(lo > 29.0 - 0.6, "cut inside to {lo}");
+        // Between two samples the line stays near the circle; the chords are 2.3 inside it.
+        let mid = spline(&line, SPLINE_TOL);
+        let worst = mid.iter().map(|p| (p.x.hypot(p.y) - 30.0).abs()).fold(0.0, f64::max);
+        assert!(worst < 0.7, "off the circle by {worst}");
+    }
+
+    #[test]
+    fn spline_passes_through_every_sample_and_keeps_corners() {
+        let line = vec![
+            Point::xy(0.0, 0.0),
+            Point::xy(10.0, 3.0),
+            Point::xy(20.0, 0.0), // a sharp turn: a real corner
+            Point::xy(20.0, 20.0),
+            Point::xy(30.0, 25.0),
+        ];
+        let s = spline(&line, SPLINE_TOL);
+        for p in &line {
+            assert!(s.contains(p), "{p:?} missing");
+        }
+        // At the corner the curve arrives and leaves along the straight segments.
+        let i = s.iter().position(|p| *p == line[2]).unwrap();
+        let dir = |a: Point, b: Point| (b.y - a.y).atan2(b.x - a.x);
+        assert!((dir(line[2], s[i + 1]) - std::f64::consts::FRAC_PI_2).abs() < 0.12);
+        assert!((dir(s[i - 1], line[2]) - dir(line[1], line[2])).abs() < 0.12);
+        // Curved pieces are cut finely, straight ones are left whole.
+        assert!(s.len() > line.len() + 6);
+        let straight = spline(
+            &[
+                Point::xy(0.0, 0.0),
+                Point::xy(10.0, 0.0),
+                Point::xy(20.0, 0.0),
+                Point::xy(30.0, 0.0),
+            ],
+            SPLINE_TOL,
+        );
+        assert_eq!(straight.len(), 4);
+    }
+
+    #[test]
+    fn steady_does_not_lag_or_move_fast_samples() {
+        // Evenly spaced samples on a straight line (any speed): nothing moves.
+        let line: Vec<Point> = (0..30).map(|i| Point::xy(i as f64 * 3.0, i as f64 * 1.5)).collect();
+        for (a, b) in steady(&line, 1.0).iter().zip(&line) {
+            assert!(dist(*a, *b) < 1e-9);
+        }
+        // A fast zigzag (samples 20 dp apart): the samples are the shape and stay put.
+        let zig: Vec<Point> = (0..10)
+            .map(|i| Point::xy(i as f64 * 20.0, if i % 2 == 0 { 0.0 } else { 15.0 }))
+            .collect();
+        for (a, b) in steady(&zig, 1.0).iter().zip(&zig) {
+            assert!(dist(*a, *b) < 0.05, "moved {}", dist(*a, *b));
+        }
+        // Slow writing with jitter (samples 0.4 dp apart, ±0.08 dp noise): the noise is reduced.
+        let noisy: Vec<Point> = (0..60)
+            .map(|i| Point::xy(i as f64 * 0.4, if i % 2 == 0 { 0.08 } else { -0.08 }))
+            .collect();
+        let s = steady(&noisy, 1.0);
+        let dev = |pts: &[Point]| pts[1..pts.len() - 1].iter().map(|p| p.y.abs()).fold(0.0, f64::max);
+        assert!(dev(&s) < dev(&noisy) * 0.75, "{} vs {}", dev(&s), dev(&noisy));
+    }
+
+    #[test]
+    fn steady_changes_only_the_tip_of_a_growing_stroke() {
+        // The stroke drawn while writing and the stored one are the same line: adding a sample
+        // moves at most the last old point.
+        let all: Vec<Point> = (0..40)
+            .map(|i| {
+                let t = i as f64 * 0.21;
+                Point::new(t * 9.0, (t * 2.0).sin() * 8.0, 0.4 + 0.01 * i as f64)
+            })
+            .collect();
+        for k in 3..all.len() {
+            let (a, b) = (steady(&all[..k], 1.5), steady(&all[..=k], 1.5));
+            assert_eq!(a[..k - 1], b[..k - 1]);
+        }
     }
 }

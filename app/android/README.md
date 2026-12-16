@@ -7,7 +7,7 @@ The native Android app is built on the Rust core in [`core/`](../../core). Gradl
 
 The app loads the core through JNA (`net.java.dev.jna:jna` AAR). It requires **Android 12 (API 31)** or newer (decision D4).
 
-Wet ink (the stroke being drawn) is rendered by **Jetpack Ink** (`androidx.ink`, front-buffered, low latency) in `JetpackWetInk.kt`, stacked over `InkView`. This is a prototype: the Rust core remains the source of truth and draws every committed stroke. Set the shared preference `jetpackInk` to `false` to fall back to `InkView`'s own wet-ink drawing.
+Wet ink (the stroke being drawn) is drawn by `InkView` from `PageDoc.currentGeometry`: the core applies the same smoothing, simplification, quantisation and outline as when it stores the stroke, so the ink does not change when the pen lifts. All samples of each event (historical ones and the lift) go to the core. `InkPredictor` extends the drawn line about one display frame ahead of the pen (never stored; shared preference `inkPrediction`, on by default). **Jetpack Ink** (`androidx.ink`, front-buffered) in `JetpackWetInk.kt` is kept as an option (shared preference `jetpackInk`, off by default): it has lower latency but its own brush, so the stroke visibly changed when the core's rendering replaced it.
 
 ## Prerequisites
 
