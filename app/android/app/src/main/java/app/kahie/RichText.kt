@@ -226,15 +226,21 @@ object RichText {
         compute: ((String, (String) -> Unit) -> Unit)?,
         /** Extra controls shown under the field (e.g. CAS operations), given the field. */
         extra: ((EditText) -> android.view.View?)? = null,
-        onOk: (String, List<RichSpan>) -> Unit,
+        /** Gets the text, its spans and the body size chosen with the − / + buttons. */
+        onOk: (String, List<RichSpan>, Float) -> Unit,
     ) {
         val dp = activity.resources.displayMetrics.density
+        var chosen = TextSizes.nearest(size)
         val input = EditText(activity).apply {
             setText(spannable(text, spans, textSize / dp))
             minLines = 4
             gravity = Gravity.TOP
             setSelection(this.text.length)
         }
+        // The field previews the size: 20 units (the default) shows at 18 sp, kept between 13 and 30 sp.
+        fun preview() { input.textSize = (chosen * 0.9f).coerceIn(13f, 30f) }
+        preview()
+        setSpans(input.text, spansOf(input.text), input.textSize / dp)
         fun current(): List<RichSpan> = spansOf(input.text)
         fun range(): Pair<Int, Int> {
             val a = minOf(input.selectionStart, input.selectionEnd).coerceAtLeast(0)
@@ -290,11 +296,43 @@ object RichText {
             setSpans(input.text, restyle(current(), input.text.length, a, b) { RichSpan(0u, 0u, false, false, false, null, 0u, 0u) }, input.textSize / dp)
             input.setSelection(a, b)
         }
+        // Text size: one step of [TextSizes.STEPS] per tap, shown in points.
+        val sizeRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val sizeLabel = TextView(activity).apply {
+            textSize = 14f
+            gravity = Gravity.CENTER
+            minWidth = (64 * dp).toInt()
+            accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        fun showSize() {
+            sizeLabel.text = TextSizes.label(chosen)
+            sizeLabel.contentDescription = activity.getString(R.string.text_size_now, TextSizes.label(chosen))
+        }
+        sizeRow.addView(TextView(activity).apply { this.text = activity.getString(R.string.text_size); textSize = 14f; setPadding(0, 0, (8 * dp).toInt(), 0) })
+        fun sizeButton(label: String, desc: Int, dir: Int) = TextView(activity).apply {
+            this.text = label
+            contentDescription = activity.getString(desc)
+            tooltipText = activity.getString(desc)
+            textSize = 18f
+            gravity = Gravity.CENTER
+            minWidth = (44 * dp).toInt()
+            minHeight = (44 * dp).toInt()
+            setOnClickListener {
+                chosen = TextSizes.step(chosen, dir)
+                showSize(); preview()
+                setSpans(input.text, current(), input.textSize / dp)
+            }
+        }
+        sizeRow.addView(sizeButton("A−", R.string.text_smaller, -1))
+        sizeRow.addView(sizeLabel)
+        sizeRow.addView(sizeButton("A+", R.string.text_larger, 1))
+        showSize()
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             val pad = (12 * dp).toInt()
             setPadding(pad, pad / 2, pad, 0)
             addView(HorizontalScrollView(activity).apply { addView(bar); isHorizontalScrollBarEnabled = false })
+            addView(sizeRow)
             addView(input)
             extra?.invoke(input)?.let { addView(it) }
         }
@@ -302,7 +340,7 @@ object RichText {
             .setTitle(title)
             .setView(box)
             .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(android.R.string.ok) { _, _ -> onOk(input.text.toString(), current()) }
+            .setPositiveButton(android.R.string.ok) { _, _ -> onOk(input.text.toString(), current(), chosen) }
         if (compute != null) builder.setNeutralButton(R.string.compute) { _, _ -> }
         val dialog = builder.create()
         dialog.setOnShowListener {

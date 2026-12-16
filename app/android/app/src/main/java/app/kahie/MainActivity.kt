@@ -82,6 +82,8 @@ class MainActivity : Activity() {
     private val dp get() = resources.displayMetrics.density
 
     private companion object {
+        /** Body size of the last new text block, used for the next one ([TextSizes]). */
+        const val PREF_TEXT_SIZE = "textSize"
         const val REQ_EXPORT = 41
         const val REQ_IMPORT = 42
         const val REQ_EXPORT_PDF = 43
@@ -1360,19 +1362,22 @@ class MainActivity : Activity() {
         }
         RichText.edit(
             this, if (existing == null) R.string.add_text else R.string.edit_text,
-            existing?.text ?: "", existing?.spans ?: emptyList(), existing?.size ?: 20f,
+            existing?.text ?: "", existing?.spans ?: emptyList(), existing?.size ?: prefs.getFloat(PREF_TEXT_SIZE, 20f),
             EditingUi.penPalette, compute, extra = { casOpsRow(it) },
-        ) { text, spans ->
+        ) { text, spans, chosenSize ->
             // Auto-width boxes (P1-17) fit their longest line up to the page edge; a box whose
             // width was changed by hand keeps it and wraps.
             val maxWidth = if (d.isInfinite()) 1600f else (d.pageDims()[0] - (existing?.x ?: x) - 24f).coerceAtLeast(120f)
             fun fit(t: String, sp: List<uniffi.nb_ffi.RichSpan>, size: Float) = minOf(RichText.naturalWidth(t, sp, size), maxWidth)
             if (existing != null) {
                 val auto = RichText.isAutoWidth(existing.text, existing.spans, existing.size, existing.width)
-                val width = if (auto) fit(text, spans, existing.size) else existing.width
-                d.setRichText(existing.id, text, spans, if (auto) width.toDouble() else 0.0, ink.measureRich(text, spans, width, existing.size).toDouble())
+                // The size changes only when − / + was used (an old block may sit between two steps).
+                val size = if (chosenSize == TextSizes.nearest(existing.size)) existing.size else chosenSize
+                val width = if (auto) fit(text, spans, size) else existing.width
+                d.setRichTextSized(existing.id, text, spans, size.toDouble(), if (auto) width.toDouble() else 0.0, ink.measureRich(text, spans, width, size).toDouble())
             } else if (text.isNotBlank()) {
-                val size = 20f
+                val size = chosenSize
+                prefs.edit().putFloat(PREF_TEXT_SIZE, size).apply()
                 val width = fit(text, spans, size)
                 d.addRichText(x.toDouble(), y.toDouble(), width.toDouble(), ink.measureRich(text, spans, width, size).toDouble(), text, spans, size.toDouble(), (penColor() and 0xFFFFFF).toUInt())
             }
@@ -1953,6 +1958,7 @@ class MainActivity : Activity() {
         currentWidthPreset = { editing.activeWidthPreset() },
         togglePanel = { if (pagePanel == null) showPages() else setPagePanelShown(!panelShown) },
         focus = { setFocus(!focusOn) },
+        rename = { setNotebookTitle(it) },
     )
 
     /**
@@ -1980,8 +1986,21 @@ class MainActivity : Activity() {
         if (announce) (focusView ?: barView)?.announceForAccessibility(getString(if (on) R.string.focus_mode else R.string.focus_exit))
     }
 
+    /** A tap outside the name being renamed at the top keeps the new name ([Toolbar.startRename]). */
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN && ::toolbar.isInitialized) {
+            toolbar.renameField?.let { f ->
+                val r = android.graphics.Rect()
+                f.getGlobalVisibleRect(r)
+                if (!r.contains(ev.rawX.toInt(), ev.rawY.toInt())) toolbar.finishRename()
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (::toolbar.isInitialized && toolbar.renaming) { toolbar.finishRename(keep = false); return }
         if (focusOn) { setFocus(false); return }
         @Suppress("DEPRECATION")
         super.onBackPressed()

@@ -87,8 +87,14 @@ class EditingUi(
         const val REQ_PICK_IMAGE = 63
         /** Label of clips Kahie puts on the system clipboard (so Paste prefers its own copy). */
         const val CLIP_LABEL = "Kahie"
-        /** Setting: convert new handwriting to typeset text after a pause (default on). */
-        const val PREF_AUTO_CONVERT = "autoConvertText"
+        /**
+         * Setting: convert new handwriting to typeset text after a pause (default off). The key
+         * changed when the default went from on to off (alpha.11), so every install starts off
+         * once; [OLD_PREF_AUTO_CONVERT] is removed.
+         */
+        const val PREF_AUTO_CONVERT = "autoConvertTextOn"
+        const val AUTO_CONVERT_DEFAULT = false
+        private const val OLD_PREF_AUTO_CONVERT = "autoConvertText"
         /** Pause after the last stroke before automatic conversion. */
         const val AUTO_PAUSE_MS = 2500L
         /** The pen as it was left ([restore], [rememberPen]). */
@@ -175,6 +181,7 @@ class EditingUi(
      * layout (all of which recreate the activity) does not reset it to a black medium pen.
      */
     fun restore() {
+        if (prefs.contains(OLD_PREF_AUTO_CONVERT)) prefs.edit().remove(OLD_PREF_AUTO_CONVERT).apply()
         ink.partialEraser = prefs.getBoolean("partialEraser", false)
         ink.eraserEndPartial = prefs.getBoolean("eraserEndPartial", false)
         ink.sideButton = prefs.getInt("sideButton", 0)
@@ -659,11 +666,43 @@ class EditingUi(
         if (ids.size == 1 && img.size == 1) out.add(activity.getString(R.string.crop_rotate) to { cropRotate(img[0]) })
         val att = d.attachmentBlocks().filter { it.id in ids }
         if (ids.size == 1 && att.size == 1) out.add(activity.getString(R.string.open_attachment) to { openAttachment(att[0].id) })
+        val texts = d.textBlocks().filter { it.id in ids }
+        if (texts.isNotEmpty()) out.add(activity.getString(R.string.text_size) to { chooseTextSize(texts.map { it.id }) })
         if (d.selectionStrokes(ids).isNotEmpty()) {
             out.add(activity.getString(R.string.convert_to_text) to { convertToText(ids) })
             out.add(activity.getString(R.string.recognise_math) to { recogniseMath(ids) })
         }
         return out
+    }
+
+    /**
+     * *Text size* for the selected text blocks: a size from [TextSizes.STEPS], shown in points,
+     * with the current one marked. Each box is measured again at the new size; an auto-width box
+     * keeps fitting its text.
+     */
+    private fun chooseTextSize(ids: List<String>) {
+        val d = doc() ?: return
+        val blocks = d.textBlocks().filter { it.id in ids }
+        if (blocks.isEmpty()) return
+        val now = TextSizes.nearest(blocks.first().size)
+        val same = blocks.all { TextSizes.nearest(it.size) == now }
+        val labels = TextSizes.STEPS.map { TextSizes.label(it) }.toTypedArray()
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.text_size)
+            .setSingleChoiceItems(labels, if (same) TextSizes.STEPS.indexOfFirst { it == now } else -1) { dialog, which ->
+                val size = TextSizes.STEPS[which]
+                for (b in d.textBlocks().filter { it.id in ids }) {
+                    if (b.size == size) continue
+                    val auto = RichText.isAutoWidth(b.text, b.spans, b.size, b.width)
+                    val maxWidth = if (d.isInfinite()) 1600f else (d.pageDims()[0] - b.x - 24f).coerceAtLeast(120f)
+                    val width = if (auto) minOf(RichText.naturalWidth(b.text, b.spans, size), maxWidth) else b.width
+                    d.setTextSize(b.id, size.toDouble(), if (auto) width.toDouble() else 0.0, ink.measureRich(b.text, b.spans, width, size).toDouble())
+                }
+                changed()
+                dialog.dismiss()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     /**
@@ -723,7 +762,7 @@ class EditingUi(
     /** A pen stroke was committed: convert the new handwriting once the writer pauses. */
     fun strokeEnded() {
         autoHandler.removeCallbacks(autoRun)
-        if (prefs.getBoolean(PREF_AUTO_CONVERT, true)) autoHandler.postDelayed(autoRun, AUTO_PAUSE_MS)
+        if (prefs.getBoolean(PREF_AUTO_CONVERT, AUTO_CONVERT_DEFAULT)) autoHandler.postDelayed(autoRun, AUTO_PAUSE_MS)
     }
 
     private fun runAuto() {
@@ -770,9 +809,9 @@ class EditingUi(
                 if (typeset.text.isBlank()) { toast(activity.getString(R.string.convert_none)); return@recogniseLines }
                 val b = d.boundsOf(ids)
                 if (b.size < 4) return@recogniseLines
-                // Body text is about 60 % of a line's box (ascenders and descenders included).
-                val med = lines.map { it.h }.sorted()[lines.size / 2].toFloat()
-                val size = (med * 0.6f).coerceIn(18f, 36f)
+                // One body size from a short scale, matched to the handwriting or fixed in
+                // Settings, and the page's own size when it is close ([TextSizes.forHandwriting]).
+                val size = TextSizes.forHandwriting(prefs, lines.map { it.h.toFloat() }, d.textBlocks().map { it.size })
                 val width = maxOf(b[2], 240f)
                 val h = ink.measureRich(typeset.text, typeset.spans, width, size)
                 d.deleteItems(ids)
