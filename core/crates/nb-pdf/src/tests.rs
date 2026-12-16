@@ -179,3 +179,290 @@ fn real_world_corpus_from_environment() {
     println!("{n} PDFs checked, {} failures", failures.len());
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+// ---------- annotated export: original pages under the app's drawing ----------
+
+mod underlays {
+    use super::super::testgen::{corpus, generate, Spec};
+    use super::super::underlay::{add_underlays, Underlay, FORM_PREFIX};
+    use super::super::*;
+    use super::texts;
+    use lopdf::{dictionary, Stream};
+
+    /// An overlay like the app's: `n` pages of `w` × `h` points, each with a small square.
+    fn overlay(n: usize, w: f64, h: f64) -> Vec<u8> {
+        let mut doc = Document::with_version("1.4");
+        let pages_id = doc.new_object_id();
+        let mut kids = vec![];
+        for _ in 0..n {
+            let content = doc.add_object(Stream::new(dictionary! {}, b"0 0 1 rg 10 10 20 20 re f\n".to_vec()));
+            let page = dictionary! {
+                "Type" => "Page", "Parent" => pages_id, "Contents" => content,
+                "MediaBox" => vec![0.into(), 0.into(), Object::Real(w as f32), Object::Real(h as f32)],
+                "Resources" => dictionary! {},
+            };
+            kids.push(Object::Reference(doc.add_object(page)));
+        }
+        doc.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! { "Type" => "Pages", "Count" => n as i64, "Kids" => kids }),
+        );
+        let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+        doc.trailer.set("Root", catalog);
+        let mut out = vec![];
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    fn close(a: f32, b: f32) -> bool {
+        (a - b).abs() < 2e-3
+    }
+
+    /// Every corpus document (sizes, rotations, crop boxes, inherited boxes, fonts, forms,
+    /// object streams…) put under a page 1.5 times its size keeps its words, at the same
+    /// places on the page, and the drawing's own content stays.
+    #[test]
+    fn corpus_pages_keep_their_text_and_layout() {
+        let mut failures = vec![];
+        for spec in corpus() {
+            let src = generate(&spec);
+            let pdf = PdfDoc::load(&src).unwrap();
+            let info = pdf.page_info(0).unwrap();
+            let (w, h) = (info.width_pt * 1.5, info.height_pt * 1.5);
+            let items: Vec<Underlay> = (0..spec.pages)
+                .map(|k| Underlay {
+                    out_page: k,
+                    source: 0,
+                    page: k,
+                    rect: [0.0, 0.0, w, h],
+                })
+                .collect();
+            let out = match add_underlays(&overlay(spec.pages, w, h), &[&src], &items) {
+                Ok(o) => o,
+                Err(e) => {
+                    failures.push(format!("{}: {e}", spec.name));
+                    continue;
+                }
+            };
+            let done = PdfDoc::load(&out).unwrap();
+            assert_eq!(done.page_count(), spec.pages, "{}", spec.name);
+            for k in 0..spec.pages {
+                let want = pdf.words(k);
+                let got = done.words(k);
+                if texts(&got) != spec.expected_words(k) {
+                    failures.push(format!("{} p{k}: {:?}", spec.name, texts(&got)));
+                    continue;
+                }
+                for (a, b) in want.iter().zip(&got) {
+                    if !(close(a.x0, b.x0) && close(a.y0, b.y0) && close(a.x1, b.x1) && close(a.y1, b.y1)) {
+                        failures.push(format!("{} p{k} {}: {a:?} → {b:?}", spec.name, a.text));
+                        break;
+                    }
+                }
+                let content = String::from_utf8_lossy(&done.doc.get_page_content(done.pages[k])).to_string();
+                if !content.contains(&format!("/{FORM_PREFIX}")) || !content.contains("10 10 20 20 re") {
+                    failures.push(format!("{} p{k}: content {content:?}", spec.name));
+                }
+                let under = content.find(FORM_PREFIX).unwrap_or(usize::MAX);
+                if under > content.find("re f").unwrap_or(0) {
+                    failures.push(format!("{} p{k}: the PDF is not under the drawing", spec.name));
+                }
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} failures:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
+
+    /// A PDF page smaller than the place it goes in is fitted and centred, like on screen.
+    #[test]
+    fn fitted_and_centred_in_its_rect() {
+        let spec = Spec::simple("a4", 1);
+        let src = generate(&spec);
+        let pdf = PdfDoc::load(&src).unwrap();
+        let (pw, ph) = (600.0, 800.0);
+        let rect = [100.0, 50.0, 300.0, 400.0];
+        let items = [Underlay {
+            out_page: 0,
+            source: 0,
+            page: 0,
+            rect,
+        }];
+        let done = PdfDoc::load(&add_underlays(&overlay(1, pw, ph), &[&src], &items).unwrap()).unwrap();
+        let s = (300.0 / 595.0f64).min(400.0 / 842.0);
+        let (left, top) = (
+            rect[0] + (rect[2] - 595.0 * s) / 2.0,
+            rect[1] + (rect[3] - 842.0 * s) / 2.0,
+        );
+        for (a, b) in pdf.words(0).iter().zip(done.words(0).iter()) {
+            let x = ((left + f64::from(a.x0) * 595.0 * s) / pw) as f32;
+            let y = ((top + f64::from(a.y0) * 842.0 * s) / ph) as f32;
+            assert!(
+                close(x, b.x0) && close(y, b.y0),
+                "{}: want ({x}, {y}), got {b:?}",
+                a.text
+            );
+        }
+    }
+
+    /// The same PDF page under several pages is copied once; fonts shared by pages too.
+    #[test]
+    fn shared_pages_and_fonts_are_copied_once() {
+        let spec = Spec::simple("three", 3);
+        let src = generate(&spec);
+        let one = add_underlays(
+            &overlay(1, 595.0, 842.0),
+            &[&src],
+            &[Underlay {
+                out_page: 0,
+                source: 0,
+                page: 0,
+                rect: [0.0, 0.0, 595.0, 842.0],
+            }],
+        )
+        .unwrap();
+        let items: Vec<Underlay> = (0..6)
+            .map(|k| Underlay {
+                out_page: k,
+                source: 0,
+                page: k % 3,
+                rect: [0.0, 0.0, 595.0, 842.0],
+            })
+            .collect();
+        let six = add_underlays(&overlay(6, 595.0, 842.0), &[&src], &items).unwrap();
+        let done = PdfDoc::load(&six).unwrap();
+        for k in 0..6 {
+            assert_eq!(texts(&done.words(k)), spec.expected_words(k % 3));
+        }
+        // 3 forms and one font, not 6 forms and 6 fonts.
+        let fonts = done
+            .doc
+            .objects
+            .values()
+            .filter(|o| {
+                o.as_dict()
+                    .ok()
+                    .and_then(|d| d.get(b"Type").ok())
+                    .and_then(|t| t.as_name().ok())
+                    == Some(b"Font")
+            })
+            .count();
+        let forms = done
+            .doc
+            .objects
+            .values()
+            .filter(|o| {
+                o.as_stream()
+                    .ok()
+                    .and_then(|s| s.dict.get(b"Subtype").ok())
+                    .and_then(|t| t.as_name().ok())
+                    == Some(b"Form")
+            })
+            .count();
+        assert_eq!(
+            (fonts, forms),
+            (1, 3),
+            "{} bytes for one page, {} for six",
+            one.len(),
+            six.len()
+        );
+    }
+
+    /// A source with a visible annotation (a stamp with its own text) and a hidden one: the
+    /// visible appearance is drawn at the annotation's rect, the hidden one is not.
+    #[test]
+    fn annotation_appearances_are_kept() {
+        let mut doc = Document::with_version("1.7");
+        let pages_id = doc.new_object_id();
+        let font = doc.add_object(dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica" });
+        let ap = |doc: &mut Document, word: &str| {
+            doc.add_object(Stream::new(
+                dictionary! {
+                    "Type" => "XObject", "Subtype" => "Form",
+                    "BBox" => vec![0.into(), 0.into(), 100.into(), 30.into()],
+                    "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
+                },
+                format!("BT /F1 12 Tf 5 10 Td ({word}) Tj ET").into_bytes(),
+            ))
+        };
+        let stamp = ap(&mut doc, "Stamp");
+        let secret = ap(&mut doc, "Secret");
+        let annot = |doc: &mut Document, n: ObjectId, flags: i64, y: i64| {
+            doc.add_object(dictionary! {
+                "Type" => "Annot", "Subtype" => "Stamp", "F" => flags, "P" => pages_id,
+                "Rect" => vec![100.into(), y.into(), 200.into(), (y + 30).into()],
+                "AP" => dictionary! { "N" => n },
+            })
+        };
+        let a1 = annot(&mut doc, stamp, 4, 700);
+        let a2 = annot(&mut doc, secret, 2, 600);
+        let content = doc.add_object(Stream::new(
+            dictionary! {},
+            b"BT /F1 12 Tf 72 72 Td (Body) Tj ET".to_vec(),
+        ));
+        let page = doc.add_object(dictionary! {
+            "Type" => "Page", "Parent" => pages_id, "Contents" => content,
+            "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
+            "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
+            "Annots" => vec![a1.into(), a2.into()],
+        });
+        doc.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! { "Type" => "Pages", "Count" => 1, "Kids" => vec![page.into()] }),
+        );
+        let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+        doc.trailer.set("Root", catalog);
+        let mut src = vec![];
+        doc.save_to(&mut src).unwrap();
+
+        let out = add_underlays(
+            &overlay(1, 595.0, 842.0),
+            &[&src],
+            &[Underlay {
+                out_page: 0,
+                source: 0,
+                page: 0,
+                rect: [0.0, 0.0, 595.0, 842.0],
+            }],
+        )
+        .unwrap();
+        let done = PdfDoc::load(&out).unwrap();
+        let words = done.words(0);
+        assert_eq!(texts(&words), vec!["Body", "Stamp"]);
+        let s = &words[1];
+        // Rect 100–200 × 700–730 on an A4 page, the text 5 pt in and 10 pt up.
+        assert!(close(s.x0, 105.0 / 595.0), "{s:?}");
+        assert!(
+            s.y1 <= (842.0 - 710.0) / 842.0 + 0.01 && s.y0 >= (842.0 - 730.0) / 842.0 - 0.01,
+            "{s:?}"
+        );
+        // The original page tree is not copied along (the annotation's /P became null).
+        assert_eq!(done.page_count(), 1);
+    }
+
+    #[test]
+    fn bad_input_is_an_error_not_a_panic() {
+        let src = generate(&Spec::simple("one", 1));
+        let ov = overlay(1, 595.0, 842.0);
+        let full = [0.0, 0.0, 595.0, 842.0];
+        let item = |out_page, page| Underlay {
+            out_page,
+            source: 0,
+            page,
+            rect: full,
+        };
+        assert!(add_underlays(&ov, &[b"not a pdf"], &[item(0, 0)]).is_err());
+        assert!(add_underlays(&ov, &[&src], &[item(1, 0)]).is_err());
+        assert!(add_underlays(&ov, &[&src], &[item(0, 5)]).is_err());
+        assert!(add_underlays(&ov, &[], &[item(0, 0)]).is_err());
+        assert!(add_underlays(b"%PDF-1.4 garbage", &[&src], &[item(0, 0)]).is_err());
+        let truncated = &src[..src.len() / 2];
+        let _ = add_underlays(&ov, &[truncated], &[item(0, 0)]); // error or best effort, never a panic
+                                                                 // No items: the drawing comes back unchanged in content.
+        let same = PdfDoc::load(&add_underlays(&ov, &[], &[]).unwrap()).unwrap();
+        assert_eq!(same.page_count(), 1);
+    }
+}

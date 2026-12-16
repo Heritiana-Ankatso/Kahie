@@ -4,7 +4,8 @@
 # Ink written over a plot must show (plots lie under the ink).
 # Last, the stylus and finger defaults: a stylus stroke draws, a finger dragged over it erases it,
 # and a finger tap selects a stroke. On a tablet size: the page panel, the area eraser, dragging a page,
-# and focus mode. The customize-toolbar dialog opens from More.
+# and focus mode. The customize-toolbar dialog opens from More. Last, writing on an imported PDF
+# survives a restart and the PDF export keeps the PDF page under the writing.
 # Run from the repository root with an emulator attached (CI: android.yml, job "smoke").
 set -Eeuo pipefail
 APK=${APK:-app/android/app/build/outputs/apk/debug/app-debug.apk}
@@ -342,3 +343,50 @@ if grep -E "FATAL EXCEPTION|AndroidRuntime: .*Exception" "$OUT/logcat.txt"; then
   echo "app crashed in focus mode"; crashlog; exit 1
 fi
 echo "smoke: focus mode OK"
+
+# ---- write on an imported PDF ----
+# A notebook made from a PDF (as the library's Import a PDF makes one): a stylus stroke shows on top
+# of the PDF page and is still there after a restart; the PDF export keeps the PDF page itself
+# (vector, KahieUnder form) under the writing. Debug builds only read the smoke extras.
+step "write on a PDF"
+adb shell am force-stop app.kahie
+adb logcat -c
+adb shell am start -W -n app.kahie/.MainActivity --ez smokePdf true
+sleep 8
+adb shell pidof app.kahie >/dev/null || { echo "app is not running after importing a PDF"; crashlog; exit 1; }
+px0=$((W * 2 / 10)); px1=$((W * 8 / 10)); py0=$((H * 40 / 100)); py1=$((H * 46 / 100))
+adb exec-out screencap -p > "$OUT/pdf-before.png"
+adb shell input stylus swipe "$px0" "$py0" "$px1" "$py1" 700
+adb shell input stylus swipe "$px0" "$py1" "$px1" "$py0" 700
+sleep 3
+adb exec-out screencap -p > "$OUT/pdf-ink.png"
+python3 app/android/ci/ink_check.py "$OUT/pdf-before.png" "$OUT/pdf-ink.png" "$px0" "$py0" "$px1" "$py1" \
+  || { echo "ink did not show on the PDF page"; false; }
+# Restart (the page is saved on pause) and export the notebook as PDF.
+adb shell input keyevent 3; sleep 2
+adb shell am force-stop app.kahie
+adb shell run-as app.kahie rm -f files/smoke-annotated.pdf files/smoke-annotated.done
+adb shell am start -W -n app.kahie/.MainActivity --es smokeExportPdf smoke-annotated
+sleep 8
+adb exec-out screencap -p > "$OUT/pdf-restarted.png"
+python3 app/android/ci/ink_check.py "$OUT/pdf-before.png" "$OUT/pdf-restarted.png" "$px0" "$py0" "$px1" "$py1" \
+  || { echo "the writing on the PDF page was gone after a restart"; false; }
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  adb shell run-as app.kahie ls files/smoke-annotated.done >/dev/null 2>&1 && break
+  sleep 2
+done
+adb exec-out run-as app.kahie cat files/smoke-annotated.pdf > "$OUT/annotated.pdf"
+python3 - "$OUT/annotated.pdf" <<'PY'
+import re, sys
+b = open(sys.argv[1], "rb").read()
+print(f"annotated PDF: {len(b)} bytes")
+assert b.startswith(b"%PDF-"), "not a PDF"
+assert b"/KahieUnder" in b, "the PDF page is not under the writing (exported as a picture?)"
+assert len(re.findall(rb"/Type\s*/Page\b", b)) == 1, "expected one page"
+print("annotated PDF OK")
+PY
+adb logcat -d > "$OUT/logcat.txt"
+if grep -E "FATAL EXCEPTION|AndroidRuntime: .*Exception" "$OUT/logcat.txt"; then
+  echo "app crashed with a PDF"; crashlog; exit 1
+fi
+echo "smoke: write on a PDF OK"

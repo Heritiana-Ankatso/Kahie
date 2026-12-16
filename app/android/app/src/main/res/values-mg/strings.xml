@@ -26,6 +26,7 @@
     <string name="last_page">Tsy maintsy manana pejy iray farafahakeliny ny kahie.</string>
     <string name="notebooks">Kahie</string>
     <string name="new_notebook">Kahie vaovao</string>
+    <string name="lib_import_pdf">Hampiditra PDF</string>
     <string name="rename">Hanova anarana</string>
     <string name="untitled">Kahie tsy misy anarana</string>
     <string name="more">Hafa</string>
@@ -255,6 +256,7 @@
     <string name="insert_camera">Sary avy amin\'ny fakan-tsary</string>
     <string name="insert_clipboard">Soratra na sary avy amin\'ny presse-papiers</string>
     <string name="insert_file">Rakitra (fanampiny)</string>
+    <string name="insert_pdf">Pejy PDF (hanoratana eo amboniny)</string>
     <string name="clipboard_empty">Foana ny presse-papiers</string>
     <string name="image_unsupported">Tsy azo ampiasaina io karazana sary io. Ampiasao JPEG, PNG, WebP, GIF, HEIC, AVIF, BMP, TIFF na SVG.</string>
     <string name="no_camera">Tsy misy rindrankajy fakan-tsary</string>

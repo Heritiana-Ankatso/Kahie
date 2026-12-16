@@ -232,8 +232,17 @@ object PageRenderer {
         return android.graphics.RectF(0f, 0f, dims[0], dims[1])
     }
 
-    /** Draw page `d` (white paper, background, images and plots, ink, then the rest) in page units. */
-    fun drawPage(canvas: Canvas, d: PageDoc, math: MathRenderer?, paper: Boolean = true) {
+    /**
+     * Draw page `d` (white paper, background, images and plots, ink, then the rest) in page units.
+     * With `pdfUnder`, the PDF page's area is left empty, for [MainActivity] to put the PDF page
+     * itself under it.
+     */
+    fun drawPage(canvas: Canvas, d: PageDoc, math: MathRenderer?, paper: Boolean = true, pdfUnder: Boolean = false) {
+        // pdfUnder: the PDF page goes under this drawing later, as vector (sharp, searchable), so
+        // leave its area empty here, with no white or paper over it.
+        val hole = if (pdfUnder) PdfPages.pageRect(d) else null
+        canvas.save()
+        if (hole != null) canvas.clipOutRect(hole)
         canvas.drawColor(Color.WHITE)
         if (paper) {
             // Paper over the exported area (an infinite canvas has no fixed sheet).
@@ -243,7 +252,8 @@ object PageRenderer {
             drawPaper(canvas, d.template(), 0.75f, a.width(), a.height())
             canvas.restore()
         }
-        drawBackground(canvas, d)
+        canvas.restore()
+        if (hole == null) drawBackground(canvas, d)
         for (img in d.imageBlocks()) drawImage(canvas, d, img) // under the ink
         for (p in d.plotBlocks()) drawPlot(canvas, p, 0.75f) // under the ink too, so it can be written on
         for (key in d.layout()) {

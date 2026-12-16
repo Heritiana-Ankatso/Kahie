@@ -35,6 +35,8 @@ class LibraryScreen(
         fun open(dir: File)
         /** Create a notebook (asks for its title) and file it in `folder`. */
         fun newNotebook(folder: String?)
+        /** Pick a PDF and make a notebook of it (in `folder`), to write on. */
+        fun importPdf(folder: String?)
         fun renameNotebook(dir: String, title: String)
         /** The notebook in `dir` went to the trash (the activity opens another if it was open). */
         fun deleted(dirs: List<String>)
@@ -93,6 +95,7 @@ class LibraryScreen(
         action(str(R.string.lib_new_folder)) {
             ask(R.string.lib_new_folder, "") { t -> if (t.isNotEmpty()) { library.addFolder(folder, t); render() } }
         }
+        action(str(R.string.lib_import_pdf)) { dismiss(); host.importPdf(folder) }
         primaryAction(icon = R.drawable.ic_plus, label = str(R.string.new_notebook)) { dismiss(); host.newNotebook(folder) }
         if (path.isNotEmpty()) {
             header.addView(label((listOf(str(R.string.notebooks)) + path.map { it.title }).joinToString("  ›  "), 13f, MUTED))

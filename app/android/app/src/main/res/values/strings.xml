@@ -27,6 +27,7 @@
     <string name="last_page">A notebook keeps at least one page.</string>
     <string name="notebooks">Notebooks</string>
     <string name="new_notebook">New notebook</string>
+    <string name="lib_import_pdf">Import a PDF</string>
     <string name="rename">Rename</string>
     <string name="untitled">Untitled notebook</string>
     <string name="more">More</string>
@@ -256,6 +257,7 @@
     <string name="insert_camera">Photo from the camera</string>
     <string name="insert_clipboard">Text or image from the clipboard</string>
     <string name="insert_file">File (attachment)</string>
+    <string name="insert_pdf">PDF pages (write on them)</string>
     <string name="clipboard_empty">The clipboard is empty</string>
     <string name="image_unsupported">This image format is not supported. Use JPEG, PNG, WebP, GIF, HEIC, AVIF, BMP, TIFF or SVG.</string>
     <string name="no_camera">No camera app found</string>
