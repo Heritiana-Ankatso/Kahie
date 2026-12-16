@@ -363,13 +363,15 @@ class EditingUi(
     // ---------- insert (P1-18, P1-19) ----------
 
     fun showInsertMenu() {
-        val items = arrayOf(
-            activity.getString(R.string.insert_photo_gallery), activity.getString(R.string.insert_camera),
-            activity.getString(R.string.insert_clipboard), activity.getString(R.string.insert_file),
+        val items = listOf(
+            MenuEntry(R.drawable.ic_m_gallery, activity.getString(R.string.insert_photo_gallery)),
+            MenuEntry(R.drawable.ic_m_camera, activity.getString(R.string.insert_camera)),
+            MenuEntry(R.drawable.ic_m_paste, activity.getString(R.string.insert_clipboard)),
+            MenuEntry(R.drawable.ic_m_attach, activity.getString(R.string.insert_file)),
         )
         AlertDialog.Builder(activity)
             .setTitle(R.string.insert)
-            .setItems(items) { _, which ->
+            .setAdapter(IconMenu.adapter(activity, items)) { _, which ->
                 when (which) {
                     0 -> activity.startActivityForResult(
                         Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), REQ_PICK_IMAGE,
@@ -650,18 +652,18 @@ class EditingUi(
     // ---------- selection extras (P1-16, P1-18) ----------
 
     /** Extra entries of the selection menu for `ids`, with their actions. */
-    fun selectionExtras(ids: List<String>): List<Pair<String, () -> Unit>> {
+    fun selectionExtras(ids: List<String>): List<MenuEntry> {
         val d = doc() ?: return emptyList()
-        val out = ArrayList<Pair<String, () -> Unit>>()
-        if (ids.size >= 2 && !d.grouped(ids)) out.add(activity.getString(R.string.group) to { d.groupItems(ids); changed() })
-        if (d.grouped(ids)) out.add(activity.getString(R.string.ungroup) to { d.ungroupItems(ids); changed() })
+        val out = ArrayList<MenuEntry>()
+        if (ids.size >= 2 && !d.grouped(ids)) out.add(MenuEntry(R.drawable.ic_m_group, activity.getString(R.string.group)) { d.groupItems(ids); changed() })
+        if (d.grouped(ids)) out.add(MenuEntry(R.drawable.ic_m_ungroup, activity.getString(R.string.ungroup)) { d.ungroupItems(ids); changed() })
         val img = d.imageBlocks().filter { it.id in ids }
-        if (ids.size == 1 && img.size == 1) out.add(activity.getString(R.string.crop_rotate) to { cropRotate(img[0]) })
+        if (ids.size == 1 && img.size == 1) out.add(MenuEntry(R.drawable.ic_m_crop, activity.getString(R.string.crop_rotate)) { cropRotate(img[0]) })
         val att = d.attachmentBlocks().filter { it.id in ids }
-        if (ids.size == 1 && att.size == 1) out.add(activity.getString(R.string.open_attachment) to { openAttachment(att[0].id) })
+        if (ids.size == 1 && att.size == 1) out.add(MenuEntry(R.drawable.ic_m_attach, activity.getString(R.string.open_attachment)) { openAttachment(att[0].id) })
         if (d.selectionStrokes(ids).isNotEmpty()) {
-            out.add(activity.getString(R.string.convert_to_text) to { convertToText(ids) })
-            out.add(activity.getString(R.string.recognise_math) to { recogniseMath(ids) })
+            out.add(MenuEntry(R.drawable.ic_m_type, activity.getString(R.string.convert_to_text)) { convertToText(ids) })
+            out.add(MenuEntry(R.drawable.ic_m_math, activity.getString(R.string.recognise_math)) { recogniseMath(ids) })
         }
         return out
     }
@@ -798,10 +800,10 @@ class EditingUi(
         }
         // Valid readings (the maths engine can compute them) first, most confident first.
         val ordered = readings.sortedWith(compareByDescending<uniffi.nb_ffi.MathReading> { it.valid }.thenByDescending { it.score })
-        val labels = ordered.map { it.linear }.toTypedArray()
+        val entries = ordered.map { MenuEntry(R.drawable.ic_m_math, it.linear) }
         AlertDialog.Builder(activity)
             .setTitle(R.string.recognise_math)
-            .setItems(labels) { _, which -> (activity as? MainActivity)?.replaceInkWithMath(ids, ordered[which].latex) }
+            .setAdapter(IconMenu.adapter(activity, entries)) { _, which -> (activity as? MainActivity)?.replaceInkWithMath(ids, ordered[which].latex) }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }

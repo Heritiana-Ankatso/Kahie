@@ -126,14 +126,18 @@ class DrawingAidsUi(
 
     /** Ruler, compass, protractor, or put the instrument away. */
     fun showInstruments() {
-        val kinds = listOf(InstrumentKind.RULER to R.string.instrument_ruler, InstrumentKind.COMPASS to R.string.instrument_compass,
-            InstrumentKind.PROTRACTOR to R.string.instrument_protractor, InstrumentKind.SQUARE_ISOSCELES to R.string.instrument_square_45,
-            InstrumentKind.SQUARE_THIRTY_SIXTY to R.string.instrument_square_30_60)
-        val labels = kinds.map { activity.getString(it.second) } +
-            (if (ink.instruments.spec != null) listOf(activity.getString(R.string.instrument_none)) else emptyList())
+        val kinds = listOf(
+            Triple(InstrumentKind.RULER, R.string.instrument_ruler, R.drawable.ic_m_ruler),
+            Triple(InstrumentKind.COMPASS, R.string.instrument_compass, R.drawable.ic_m_compass),
+            Triple(InstrumentKind.PROTRACTOR, R.string.instrument_protractor, R.drawable.ic_m_protractor),
+            Triple(InstrumentKind.SQUARE_ISOSCELES, R.string.instrument_square_45, R.drawable.ic_m_square_45),
+            Triple(InstrumentKind.SQUARE_THIRTY_SIXTY, R.string.instrument_square_30_60, R.drawable.ic_m_square_30_60),
+        )
+        val entries = kinds.map { MenuEntry(it.third, activity.getString(it.second)) } +
+            (if (ink.instruments.spec != null) listOf(MenuEntry(R.drawable.ic_m_close, activity.getString(R.string.instrument_none))) else emptyList())
         AlertDialog.Builder(activity)
             .setTitle(R.string.instruments)
-            .setItems(labels.toTypedArray()) { _, i ->
+            .setAdapter(IconMenu.adapter(activity, entries)) { _, i ->
                 val c = ink.visibleCentre()
                 val kind = kinds.getOrNull(i)?.first
                 ink.instruments.choose(kind, c[0], c[1], ink.visibleWidth())
@@ -150,11 +154,11 @@ class DrawingAidsUi(
     }
 
     /** Selection menu entries: show the tidied shape or the original ink. */
-    fun selectionExtras(ids: List<String>): List<Pair<String, () -> Unit>> {
+    fun selectionExtras(ids: List<String>): List<MenuEntry> {
         val d = doc() ?: return emptyList()
         return when (d.shapesShown(ids)) {
-            true -> listOf(activity.getString(R.string.show_original_ink) to { if (d.setShapesShown(ids, false)) changed() })
-            false -> listOf(activity.getString(R.string.show_tidy_shape) to { if (d.setShapesShown(ids, true)) changed() })
+            true -> listOf(MenuEntry(R.drawable.ic_pen, activity.getString(R.string.show_original_ink)) { if (d.setShapesShown(ids, false)) changed() })
+            false -> listOf(MenuEntry(R.drawable.ic_m_shapes, activity.getString(R.string.show_tidy_shape)) { if (d.setShapesShown(ids, true)) changed() })
             null -> emptyList()
         }
     }

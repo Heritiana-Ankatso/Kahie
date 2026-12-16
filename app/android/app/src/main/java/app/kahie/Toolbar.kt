@@ -94,6 +94,8 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
     )
 
     companion object {
+        /** Height of a chip with its icon above its name (nib, eraser mode), in dp. */
+        const val CHIP_H = 56
         const val PREF_MODE = "uiMode"            // "simple" | "advanced"
         const val PREF_POSITION = "toolbarPosition" // "top" | "side"
         const val PREF_LEFT_HANDED = "leftHanded"
@@ -654,17 +656,40 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
     }
 
     /**
+     * A chip's icon: 20 dp above its name in a popup ([tall], the chip [CHIP_H] dp high), 18 dp
+     * before it on the bar. The chip tints it with its text.
+     */
+    private fun chipIcon(v: TextView, icon: Int, tall: Boolean) {
+        val d = a.getDrawable(icon)?.mutate() ?: return
+        val s = ((if (tall) 20 else 18) * dp).toInt()
+        d.setBounds(0, 0, s, s)
+        if (tall) {
+            v.setCompoundDrawablesRelative(null, d, null, null)
+            v.compoundDrawablePadding = (2 * dp).toInt()
+            v.setPadding(v.paddingStart, (6 * dp).toInt(), v.paddingEnd, (4 * dp).toInt())
+        } else {
+            v.setCompoundDrawablesRelative(d, null, null, null)
+            v.compoundDrawablePadding = (6 * dp).toInt()
+        }
+        v.maxLines = 1
+        v.ellipsize = android.text.TextUtils.TruncateAt.END
+    }
+
+    private val chipH get() = (CHIP_H * dp).toInt()
+
+    /**
      * The eraser's modes as two chips: *Stroke* erases whole strokes (and other objects) it
      * touches, *Area* erases only the part of the ink under it. A finger that erases (the default
      * once a stylus is used) erases the same way. Saved as the pref `partialEraser`, the same
      * switch as in *Tool options*. [after] runs once a mode was picked.
      */
-    private fun eraserModeChips(after: () -> Unit): List<View> {
+    private fun eraserModeChips(tall: Boolean = false, after: () -> Unit): List<View> {
         val chips = ArrayList<TextView>()
         fun paint() = chips.forEachIndexed { i, v ->
             val on = (i == 1) == ink.partialEraser
             v.isSelected = on
             v.setTextColor(color(if (on) R.color.kahie_accent else R.color.kahie_on_surface))
+            v.compoundDrawableTintList = ColorStateList.valueOf(color(if (on) R.color.kahie_accent else R.color.kahie_on_surface))
             v.typeface = if (on) Ui.MEDIUM else android.graphics.Typeface.DEFAULT
             v.stateDescription = if (on) a.getString(R.string.selected) else null
         }
@@ -680,6 +705,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
                 textSize = 14f
                 minWidth = (56 * dp).toInt()
                 setPadding((10 * dp).toInt(), 0, (10 * dp).toInt(), 0)
+                chipIcon(this, if (partial) R.drawable.ic_m_eraser_area else R.drawable.ic_m_eraser_stroke, tall)
                 isClickable = true
                 isFocusable = true
                 // A soft accent pill behind the mode in use, a ripple for the press.
@@ -689,7 +715,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
                     addState(intArrayOf(), ColorDrawable(Color.TRANSPARENT))
                 }
                 background = android.graphics.drawable.LayerDrawable(arrayOf(fill, pressable(20 * dp, (4 * dp).toInt(), selected = false)))
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dimen(R.dimen.kahie_touch))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, if (tall) chipH else dimen(R.dimen.kahie_touch))
                 setOnClickListener {
                     setPartialEraser(partial)
                     paint()
@@ -881,12 +907,18 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
                 val on = ink.tool == t
                 v.isSelected = on
                 v.setTextColor(color(if (on) R.color.kahie_accent else R.color.kahie_on_surface))
+                v.compoundDrawableTintList = ColorStateList.valueOf(color(if (on) R.color.kahie_accent else R.color.kahie_on_surface))
                 v.typeface = if (on) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
                 v.stateDescription = if (on) a.getString(R.string.selected) else null
             }
-            for ((t, label) in listOf(InkView.Tool.PEN to R.string.pen, InkView.Tool.PENCIL to R.string.pencil, InkView.Tool.BRUSH to R.string.brush)) {
+            for ((t, label, icon) in listOf(
+                Triple(InkView.Tool.PEN, R.string.pen, R.drawable.ic_pen),
+                Triple(InkView.Tool.PENCIL, R.string.pencil, R.drawable.ic_m_pencil),
+                Triple(InkView.Tool.BRUSH, R.string.brush, R.drawable.ic_m_brush),
+            )) {
                 val v = TextView(a).apply {
                     text = a.getString(label)
+                    chipIcon(this, icon, tall = true)
                     gravity = Gravity.CENTER
                     textSize = 14f
                     isClickable = true
@@ -895,7 +927,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
                     setOnClickListener { ink.tool = t; lastNib = t; paintChips(); preview.invalidate(); act.toolChosen(t) }
                 }
                 chips += t to v
-                nibs.addView(v, LinearLayout.LayoutParams(0, dimen(R.dimen.kahie_touch), 1f))
+                nibs.addView(v, LinearLayout.LayoutParams(0, chipH, 1f))
             }
             paintChips()
             box.addView(nibs)
@@ -910,7 +942,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
                 setPadding(0, 0, 0, (4 * dp).toInt())
             })
             val modes = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            for (v in eraserModeChips { paletteKey = ""; refreshPalette() }) modes.addView(v, LinearLayout.LayoutParams(0, dimen(R.dimen.kahie_touch), 1f))
+            for (v in eraserModeChips(tall = true) { paletteKey = ""; refreshPalette() }) modes.addView(v, LinearLayout.LayoutParams(0, chipH, 1f))
             box.addView(modes)
         }
 
@@ -1237,7 +1269,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             if (topBar) select += MoreItem(R.drawable.ic_select, R.string.lasso_tool, action = act.lasso)
             else select += MoreItem(R.drawable.ic_m_cursor, R.string.select_tool, action = act.selectTool)
         }
-        select += MoreItem(R.drawable.ic_m_cursor, R.string.selection, action = act.selection)
+        select += MoreItem(R.drawable.ic_m_selection, R.string.selection, action = act.selection)
         if (!(topBar && wide) && !advanced) select += MoreItem(R.drawable.ic_m_search, R.string.search, action = act.search)
         groups += MoreGroup(R.string.more_select, select)
         val drawing = ArrayList<MoreItem>()
@@ -1254,14 +1286,14 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         if (advanced) page += MoreItem(R.drawable.ic_focus, R.string.focus_mode, action = act.focus)
         if (ink.doc?.pdfSource() != null) {
             page += MoreItem(R.drawable.ic_m_cursor, R.string.pdf_select, action = act.pdfSelect)
-            page += MoreItem(R.drawable.ic_m_paper, R.string.pdf_text, action = act.pdfText)
+            page += MoreItem(R.drawable.ic_m_pdf_text, R.string.pdf_text, action = act.pdfText)
         }
         page += MoreItem(R.drawable.ic_trash, R.string.clear, danger = true, action = act.clear)
         groups += MoreGroup(R.string.more_page, page)
         groups += MoreGroup(R.string.menu_app, listOf(
             MoreItem(R.drawable.ic_m_settings, R.string.settings, action = act.settings),
-            MoreItem(R.drawable.ic_m_help, R.string.tutorials, action = act.tutorials),
-            MoreItem(R.drawable.ic_m_help, R.string.report_problem, action = act.report),
+            MoreItem(R.drawable.ic_m_tutorial, R.string.tutorials, action = act.tutorials),
+            MoreItem(R.drawable.ic_m_report, R.string.report_problem, action = act.report),
         ))
 
         var close: () -> Unit = {}

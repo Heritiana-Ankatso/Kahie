@@ -192,7 +192,7 @@ class Coach(private val a: Activity, private val prefs: SharedPreferences, priva
     fun chooseTutorial() {
         AlertDialog.Builder(a)
             .setTitle(R.string.tutorials)
-            .setItems(tutorials.map { a.getString(it.title) }.toTypedArray()) { _, i -> start(tutorials[i]) }
+            .setAdapter(IconMenu.adapter(a, tutorials.map { MenuEntry(R.drawable.ic_m_tutorial, a.getString(it.title)) })) { _, i -> start(tutorials[i]) }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
