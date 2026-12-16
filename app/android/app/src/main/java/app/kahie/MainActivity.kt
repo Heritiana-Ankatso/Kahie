@@ -13,6 +13,7 @@ import android.view.WindowInsets
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import app.kahie.IconMenu.setIconItems
 import uniffi.nb_ffi.CoreException
 import uniffi.nb_ffi.LibraryDoc
 import uniffi.nb_ffi.SearchIndex
@@ -118,12 +119,16 @@ class MainActivity : Activity() {
 
     private fun chooseLanguage() {
         val tags = listOf("", "en", "fr", "mg")
-        val names = arrayOf(getString(R.string.language_system), "English", "Français", "Malagasy")
+        val names = listOf(
+            MenuEntry(R.drawable.ic_m_device, getString(R.string.language_system)),
+            MenuEntry(R.drawable.ic_m_language, "English"),
+            MenuEntry(R.drawable.ic_m_language, "Français"),
+            MenuEntry(R.drawable.ic_m_language, "Malagasy"),
+        )
         val current = tags.indexOf(prefs.getString("language", "")).coerceAtLeast(0)
         AlertDialog.Builder(this)
             .setTitle(R.string.language)
-            .setSingleChoiceItems(names, current) { d, which ->
-                d.dismiss()
+            .setAdapter(IconMenu.adapter(this, names, checked = current)) { _, which ->
                 if (which != current) {
                     saveNow()
                     prefs.edit().putString("language", tags[which]).commit()
@@ -438,16 +443,19 @@ class MainActivity : Activity() {
     }
 
     private fun showNotebookActions() {
-        val actions = arrayOf(
-            getString(R.string.rename), getString(R.string.export_kahie), getString(R.string.import_kahie),
-            getString(R.string.export_pdf), getString(R.string.import_pdf), getString(R.string.share_pdf),
-            getString(R.string.sync_share), getString(R.string.sync_join), getString(R.string.sync_settings),
-            getString(R.string.language), getString(R.string.backup), getString(R.string.page_scrolling),
-            getString(R.string.new_notebook_from_template), getString(R.string.save_notebook_as_template),
-            getString(R.string.export_markdown), getString(R.string.export_latex),
-        )
+        // The `when` below goes by position: keep the two in the same order.
+        val actions = listOf(
+            R.drawable.ic_m_rename to R.string.rename, R.drawable.ic_m_export to R.string.export_kahie,
+            R.drawable.ic_m_import to R.string.import_kahie, R.drawable.ic_m_export_pdf to R.string.export_pdf,
+            R.drawable.ic_m_import_pdf to R.string.import_pdf, R.drawable.ic_m_share to R.string.share_pdf,
+            R.drawable.ic_m_sync_share to R.string.sync_share, R.drawable.ic_m_sync_join to R.string.sync_join,
+            R.drawable.ic_m_sync_settings to R.string.sync_settings, R.drawable.ic_m_language to R.string.language,
+            R.drawable.ic_m_backup to R.string.backup, R.drawable.ic_m_scroll_vertical to R.string.page_scrolling,
+            R.drawable.ic_m_template to R.string.new_notebook_from_template, R.drawable.ic_m_template_save to R.string.save_notebook_as_template,
+            R.drawable.ic_m_markdown to R.string.export_markdown, R.drawable.ic_m_latex to R.string.export_latex,
+        ).map { (icon, label) -> MenuEntry(icon, getString(label)) }
         AlertDialog.Builder(this)
-            .setItems(actions) { _, which ->
+            .setAdapter(IconMenu.adapter(this, actions)) { _, which ->
                 when (which) {
                     0 -> askText(R.string.rename, notebook.title()) { setNotebookTitle(it) }
                     1 -> startExport()
@@ -714,14 +722,14 @@ class MainActivity : Activity() {
 
     /** All pages, the open page, or a range typed like "1-3, 5" (parsed in the core). */
     private fun choosePdfPages(onChosen: (List<Int>?) -> Unit) {
-        val choices = arrayOf(
-            getString(R.string.pdf_all_pages, pageIds.size),
-            getString(R.string.pdf_current_page, pageIndex + 1),
-            getString(R.string.pdf_page_range),
+        val choices = listOf(
+            MenuEntry(R.drawable.ic_m_pages_all, getString(R.string.pdf_all_pages, pageIds.size)),
+            MenuEntry(R.drawable.ic_m_page, getString(R.string.pdf_current_page, pageIndex + 1)),
+            MenuEntry(R.drawable.ic_m_page_range, getString(R.string.pdf_page_range)),
         )
         AlertDialog.Builder(this)
             .setTitle(R.string.export_pdf)
-            .setItems(choices) { _, which ->
+            .setAdapter(IconMenu.adapter(this, choices)) { _, which ->
                 when (which) {
                     0 -> onChosen(null)
                     1 -> onChosen(listOf(pageIndex))
@@ -809,9 +817,10 @@ class MainActivity : Activity() {
             .setNeutralButton(R.string.backup_restore) { _, _ -> restoreFromBackup() }
             .setNegativeButton(R.string.more) { _, _ ->
                 AlertDialog.Builder(this)
-                    .setItems(arrayOf(getString(R.string.backup_folder), getString(R.string.backup_off))) { _, which ->
-                        if (which == 0) chooseBackupFolder() else prefs.edit().remove("backupTree").apply()
-                    }
+                    .setIconItems(listOf(
+                        MenuEntry(R.drawable.ic_m_folder_settings, getString(R.string.backup_folder)) { chooseBackupFolder() },
+                        MenuEntry(R.drawable.ic_m_off, getString(R.string.backup_off)) { prefs.edit().remove("backupTree").apply() },
+                    ))
                     .show()
             }
             .show()
@@ -854,7 +863,7 @@ class MainActivity : Activity() {
                 }
                 AlertDialog.Builder(this)
                     .setTitle(R.string.backup_restore)
-                    .setItems(labels.toTypedArray()) { _, which ->
+                    .setAdapter(IconMenu.adapter(this, labels.map { MenuEntry(R.drawable.ic_m_backup, it) })) { _, which ->
                         val (name, _, uri) = files[which]
                         AlertDialog.Builder(this)
                             .setMessage(getString(R.string.backup_restore_confirm, name.removeSuffix(".kahie")))
@@ -1317,17 +1326,21 @@ class MainActivity : Activity() {
             val label = if (system) getString(R.string.paste) else resources.getQuantityString(R.plurals.paste_items, n, n)
             AlertDialog.Builder(this)
                 .setTitle(R.string.nothing_selected)
-                .setItems(arrayOf(label)) { _, _ -> paste() }
+                .setIconItems(listOf(MenuEntry(R.drawable.ic_m_paste, label) { paste() }))
                 .show()
             return
         }
         val extras = editing.selectionExtras(sel) + aids.selectionExtras(sel) + layersUi.selectionExtras(sel)
         AlertDialog.Builder(this)
             .setTitle(resources.getQuantityString(R.plurals.selected_items, sel.size, sel.size))
-            .setItems(arrayOf(
-                getString(R.string.copy), getString(R.string.duplicate), getString(R.string.delete),
-                getString(R.string.bring_to_front), getString(R.string.send_to_back), getString(R.string.deselect),
-            ) + extras.map { it.first }) { _, which ->
+            .setAdapter(IconMenu.adapter(this, listOf(
+                MenuEntry(R.drawable.ic_copy, getString(R.string.copy)),
+                MenuEntry(R.drawable.ic_m_duplicate, getString(R.string.duplicate)),
+                MenuEntry(R.drawable.ic_trash, getString(R.string.delete), danger = true),
+                MenuEntry(R.drawable.ic_m_to_front, getString(R.string.bring_to_front)),
+                MenuEntry(R.drawable.ic_m_to_back, getString(R.string.send_to_back)),
+                MenuEntry(R.drawable.ic_m_close, getString(R.string.deselect)),
+            ) + extras)) { _, which ->
                 when (which) {
                     0 -> {
                         d.copyItems(sel); editing.copyToSystem(sel)
@@ -1338,7 +1351,7 @@ class MainActivity : Activity() {
                     3 -> d.reorderItems(sel, true)
                     4 -> d.reorderItems(sel, false)
                     5 -> ink.clearSelection()
-                    else -> extras.getOrNull(which - 6)?.second?.invoke()
+                    else -> extras.getOrNull(which - 6)?.action?.invoke()
                 }
                 ink.refresh()
                 ink.onChanged()
@@ -1496,29 +1509,30 @@ class MainActivity : Activity() {
      * reordering the list cannot mismatch them.
      */
     private fun showPageActions() {
-        val actions: List<Pair<Int, () -> Unit>> = listOf(
-            R.string.rename_page to { renameCurrentPage() },
-            R.string.paper_size to { choosePageSize() },
-            R.string.new_page_from_template to { newPageFromTemplate() },
-            R.string.save_as_template to { saveCurrentPageAsTemplate() },
-            R.string.move_page_up to { shiftCurrentPage(-1) },
-            R.string.move_page_down to { shiftCurrentPage(1) },
-            R.string.move_page to { moveCurrentPage() },
-            R.string.new_section to {
+        fun entry(icon: Int, label: Int, danger: Boolean = false, action: () -> Unit) = MenuEntry(icon, getString(label), danger, action)
+        val actions = listOf(
+            entry(R.drawable.ic_m_rename, R.string.rename_page) { renameCurrentPage() },
+            entry(R.drawable.ic_m_size_custom, R.string.paper_size) { choosePageSize() },
+            entry(R.drawable.ic_m_template, R.string.new_page_from_template) { newPageFromTemplate() },
+            entry(R.drawable.ic_m_template_save, R.string.save_as_template) { saveCurrentPageAsTemplate() },
+            entry(R.drawable.ic_m_move_up, R.string.move_page_up) { shiftCurrentPage(-1) },
+            entry(R.drawable.ic_m_move_down, R.string.move_page_down) { shiftCurrentPage(1) },
+            entry(R.drawable.ic_m_move_to, R.string.move_page) { moveCurrentPage() },
+            entry(R.drawable.ic_m_folder_new, R.string.new_section) {
                 askText(R.string.section_title, "") { t ->
                     if (t.isNotEmpty()) notebook.addSection(t)
                     showPages()
                 }
             },
-            R.string.export_png to { startPngExport() },
-            R.string.share_png to { sharePng() },
-            R.string.export_svg to { startSvgExport() },
-            R.string.page_versions to { showVersions() },
-            R.string.trash to { showTrash() },
-            R.string.delete_page to { confirmDeletePage() },
+            entry(R.drawable.ic_m_png, R.string.export_png) { startPngExport() },
+            entry(R.drawable.ic_m_share, R.string.share_png) { sharePng() },
+            entry(R.drawable.ic_m_svg, R.string.export_svg) { startSvgExport() },
+            entry(R.drawable.ic_m_history, R.string.page_versions) { showVersions() },
+            entry(R.drawable.ic_m_restore, R.string.trash) { showTrash() },
+            entry(R.drawable.ic_trash, R.string.delete_page, danger = true) { confirmDeletePage() },
         )
         AlertDialog.Builder(this)
-            .setItems(actions.map { getString(it.first) }.toTypedArray()) { _, which -> actions[which].second() }
+            .setIconItems(actions)
             .show()
     }
 
@@ -1587,11 +1601,11 @@ class MainActivity : Activity() {
             toast(getString(R.string.no_sections))
             return
         }
-        val labels = (listOf(getString(R.string.top_level)) +
-            sections.map { "    ".repeat(it.depth.toInt()) + it.title }).toTypedArray()
+        val labels = listOf(MenuEntry(R.drawable.ic_m_notebooks, getString(R.string.top_level))) +
+            sections.map { MenuEntry(R.drawable.ic_m_folder, "    ".repeat(it.depth.toInt()) + it.title) }
         AlertDialog.Builder(this)
             .setTitle(R.string.move_page)
-            .setItems(labels) { _, which ->
+            .setAdapter(IconMenu.adapter(this, labels)) { _, which ->
                 val parent = if (which == 0) null else sections[which - 1].node
                 notebook.moveNode(e.node, parent, UInt.MAX_VALUE)
                 pageIds = notebook.pageIds()
@@ -1610,7 +1624,10 @@ class MainActivity : Activity() {
         val inside = entries.drop(i + 1).takeWhile { it.depth > sec.depth }.mapNotNull { it.pageId }
         AlertDialog.Builder(this)
             .setTitle(sec.title)
-            .setItems(arrayOf(getString(R.string.rename), getString(R.string.delete_section))) { _, which ->
+            .setAdapter(IconMenu.adapter(this, listOf(
+                MenuEntry(R.drawable.ic_m_rename, getString(R.string.rename)),
+                MenuEntry(R.drawable.ic_trash, getString(R.string.delete_section), danger = true),
+            ))) { _, which ->
                 if (which == 0) {
                     askText(R.string.section_title, sec.title) { t ->
                         if (t.isNotEmpty()) notebook.rename(sec.node, t)
@@ -1646,11 +1663,11 @@ class MainActivity : Activity() {
     /** Insert a page after the current one, made from a built-in or saved template (P1-08). */
     private fun newPageFromTemplate() {
         val saved = Templates.saved(this)
-        val labels = Templates.builtIn.map { Templates.title(this, it) } +
-            saved.map { "★ " + it.first }
+        val labels = Templates.builtIn.map { MenuEntry(R.drawable.ic_m_template, Templates.title(this, it)) } +
+            saved.map { MenuEntry(R.drawable.ic_m_template_saved, it.first) }
         AlertDialog.Builder(this)
             .setTitle(R.string.new_page_from_template)
-            .setItems(labels.toTypedArray()) { _, which ->
+            .setAdapter(IconMenu.adapter(this, labels)) { _, which ->
                 val template = if (which < Templates.builtIn.size) {
                     Templates.build(this, Templates.builtIn[which]) { t, w, sz -> ink.measureText(t, w, sz) }
                 } else {
@@ -1671,9 +1688,12 @@ class MainActivity : Activity() {
     private fun newNotebookFromTemplate() {
         val saved = Templates.savedNotebooks(this)
         val labels = Templates.builtInNotebooks.map { Templates.notebookTitle(this, it) } + saved.map { it.first }
+        val entries = labels.mapIndexed { i, l ->
+            MenuEntry(if (i < Templates.builtInNotebooks.size) R.drawable.ic_m_template else R.drawable.ic_m_template_saved, l)
+        }
         AlertDialog.Builder(this)
             .setTitle(R.string.new_notebook_from_template)
-            .setItems(labels.toTypedArray()) { _, which ->
+            .setAdapter(IconMenu.adapter(this, entries)) { _, which ->
                 askText(R.string.new_notebook, labels[which]) { title ->
                     saveNow()
                     val template = if (which < Templates.builtInNotebooks.size) {
@@ -1719,11 +1739,13 @@ class MainActivity : Activity() {
 
     /** Vertical (default: pan freely, arrows turn pages) or horizontal (swipe to turn) page scrolling. */
     private fun choosePageScrolling() {
-        val names = arrayOf(getString(R.string.page_scrolling_vertical), getString(R.string.page_scrolling_horizontal))
+        val names = listOf(
+            MenuEntry(R.drawable.ic_m_scroll_vertical, getString(R.string.page_scrolling_vertical)),
+            MenuEntry(R.drawable.ic_m_scroll_horizontal, getString(R.string.page_scrolling_horizontal)),
+        )
         AlertDialog.Builder(this)
             .setTitle(R.string.page_scrolling)
-            .setSingleChoiceItems(names, if (ink.horizontal) 1 else 0) { dlg, which ->
-                dlg.dismiss()
+            .setAdapter(IconMenu.adapter(this, names, checked = if (ink.horizontal) 1 else 0)) { _, which ->
                 prefs.edit().putBoolean("horizontalPages", which == 1).apply()
                 ink.horizontal = which == 1
             }
@@ -1740,8 +1762,9 @@ class MainActivity : Activity() {
         val customMm = customPageSizeMm(current)
         val names = sizes.map { sz ->
             val base = sz.substringBefore('-').let { if (it == "letter") "Letter" else it.uppercase() }
-            "$base — " + if (sz.endsWith("landscape")) landscape else portrait
-        } + (customMm?.let { getString(R.string.paper_custom_current, mm(it[0]), mm(it[1])) } ?: getString(R.string.paper_custom))
+            val wide = sz.endsWith("landscape")
+            MenuEntry(if (wide) R.drawable.ic_m_landscape else R.drawable.ic_m_portrait, "$base — " + if (wide) landscape else portrait)
+        } + MenuEntry(R.drawable.ic_m_size_custom, customMm?.let { getString(R.string.paper_custom_current, mm(it[0]), mm(it[1])) } ?: getString(R.string.paper_custom))
         val checked = when {
             current == "infinite" -> sizes.size + 1
             customMm != null -> sizes.size
@@ -1749,8 +1772,7 @@ class MainActivity : Activity() {
         }
         AlertDialog.Builder(this)
             .setTitle(R.string.paper_size)
-            .setSingleChoiceItems((names + getString(R.string.paper_infinite)).toTypedArray(), checked) { dlg, which ->
-                dlg.dismiss()
+            .setAdapter(IconMenu.adapter(this, names + MenuEntry(R.drawable.ic_m_infinite, getString(R.string.paper_infinite)), checked)) { _, which ->
                 when (which) {
                     sizes.size -> chooseCustomSize(d, customMm)
                     sizes.size + 1 -> applyPageSize(d, "infinite") // P1-06 infinite canvas
@@ -1809,11 +1831,11 @@ class MainActivity : Activity() {
                 this, v.timeSecs * 1000,
                 android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME,
             )
-            resources.getQuantityString(R.plurals.version_label, v.items.toInt(), time, v.items.toInt())
-        }.toTypedArray()
+            MenuEntry(R.drawable.ic_m_history, resources.getQuantityString(R.plurals.version_label, v.items.toInt(), time, v.items.toInt()))
+        }
         AlertDialog.Builder(this)
             .setTitle(R.string.page_versions)
-            .setItems(labels) { _, which ->
+            .setAdapter(IconMenu.adapter(this, labels)) { _, which ->
                 val ok = runCatching { d.restoreVersion(versions[which].index) }.getOrDefault(false)
                 ink.refresh()
                 ink.onChanged()
@@ -1830,10 +1852,12 @@ class MainActivity : Activity() {
             toast(getString(R.string.trash_empty))
             return
         }
-        val labels = entries.map { e -> e.title.ifEmpty { getString(R.string.untitled_page) } }.toTypedArray()
+        val labels = entries.map { e ->
+            MenuEntry(if (e.pageId == null) R.drawable.ic_m_folder else R.drawable.ic_m_page, e.title.ifEmpty { getString(R.string.untitled_page) })
+        }
         AlertDialog.Builder(this)
             .setTitle(R.string.trash)
-            .setItems(labels) { _, which ->
+            .setAdapter(IconMenu.adapter(this, labels)) { _, which ->
                 val e = entries[which]
                 notebook.restoreNode(e.node)
                 pageIds = notebook.pageIds()

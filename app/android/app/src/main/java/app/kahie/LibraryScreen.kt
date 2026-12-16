@@ -254,7 +254,11 @@ class LibraryScreen(
     private fun actionsFor(e: LibraryEntry) {
         AlertDialog.Builder(activity)
             .setTitle(title(e))
-            .setItems(arrayOf(str(R.string.rename), str(R.string.lib_move_to_folder), str(R.string.lib_delete))) { _, which ->
+            .setAdapter(IconMenu.adapter(activity, listOf(
+                MenuEntry(R.drawable.ic_m_rename, str(R.string.rename)),
+                MenuEntry(R.drawable.ic_m_move_to, str(R.string.lib_move_to_folder)),
+                MenuEntry(R.drawable.ic_trash, str(R.string.lib_delete), danger = true),
+            ))) { _, which ->
                 when (which) {
                     0 -> ask(R.string.rename, e.title) { t ->
                         if (e.kind == LibraryKind.FOLDER) { if (t.isNotEmpty()) library.rename(e.node, t) } else host.renameNotebook(e.dir!!, t)
@@ -281,10 +285,11 @@ class LibraryScreen(
 
     private fun chooseFolder(e: LibraryEntry) {
         val folders = library.folders().filter { it.node != e.node }
-        val labels = listOf(str(R.string.top_level)) + folders.map { "    ".repeat(it.depth.toInt()) + title(it) }
+        val entries = listOf(MenuEntry(R.drawable.ic_m_library, str(R.string.top_level))) +
+            folders.map { MenuEntry(R.drawable.ic_m_folder, "    ".repeat(it.depth.toInt()) + title(it)) }
         AlertDialog.Builder(activity)
             .setTitle(R.string.lib_move_to_folder)
-            .setItems(labels.toTypedArray()) { _, which ->
+            .setAdapter(IconMenu.adapter(activity, entries)) { _, which ->
                 val target = if (which == 0) null else folders[which - 1].node
                 if (!library.moveTo(e.node, target)) {
                     android.widget.Toast.makeText(activity, str(R.string.lib_cannot_move), android.widget.Toast.LENGTH_SHORT).show()
@@ -325,7 +330,7 @@ class LibraryScreen(
                 setOnClickListener {
                     AlertDialog.Builder(activity)
                         .setTitle(title(e))
-                        .setItems(arrayOf(str(R.string.lib_restore))) { _, _ ->
+                        .setAdapter(IconMenu.adapter(activity, listOf(MenuEntry(R.drawable.ic_m_restore, str(R.string.lib_restore))))) { _, _ ->
                             library.restoreNode(e.node)
                             android.widget.Toast.makeText(activity, str(R.string.restored), android.widget.Toast.LENGTH_SHORT).show()
                             render()

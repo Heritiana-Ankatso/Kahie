@@ -23,9 +23,18 @@ object Settings {
     fun show(a: Activity, prefs: SharedPreferences, relayout: () -> Unit) {
         val pad = a.resources.getDimensionPixelSize(R.dimen.kahie_space_l)
         val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
-        fun heading(id: Int) = TextView(a).apply {
+        // Each section's name with its icon, in the look of the menus.
+        fun heading(icon: Int, id: Int) = TextView(a).apply {
             text = a.getString(id)
             setTextColor(a.getColor(R.color.kahie_on_surface_muted))
+            a.getDrawable(icon)?.mutate()?.let { d ->
+                val s = (18 * a.resources.displayMetrics.density).toInt()
+                d.setBounds(0, 0, s, s)
+                d.setTint(a.getColor(R.color.kahie_accent))
+                setCompoundDrawablesRelative(d, null, null, null)
+                compoundDrawablePadding = (8 * a.resources.displayMetrics.density).toInt()
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, a.resources.getDimension(R.dimen.kahie_text_small))
             isAllCaps = true
             setPadding(0, pad, 0, pad / 4)
@@ -39,28 +48,28 @@ object Settings {
         }
         fun RadioGroup.index() = checkedRadioButtonId - 1000
 
-        box.addView(heading(R.string.settings_mode))
+        box.addView(heading(R.drawable.ic_m_mode, R.string.settings_mode))
         val mode = choice(listOf(R.string.mode_simple, R.string.mode_advanced), if (prefs.getString(Toolbar.PREF_MODE, "simple") == "advanced") 1 else 0)
         box.addView(mode)
         box.addView(TextView(a).apply { text = a.getString(R.string.mode_explain) })
 
-        box.addView(heading(R.string.settings_toolbar))
+        box.addView(heading(R.drawable.ic_m_toolbar, R.string.settings_toolbar))
         val position = choice(listOf(R.string.toolbar_top, R.string.toolbar_side), if (prefs.getString(Toolbar.PREF_POSITION, "top") == "side") 1 else 0)
         box.addView(position)
         val left = CheckBox(a).apply { text = a.getString(R.string.settings_left_handed); isChecked = prefs.getBoolean(Toolbar.PREF_LEFT_HANDED, false) }
         box.addView(left)
 
-        box.addView(heading(R.string.settings_theme))
+        box.addView(heading(R.drawable.ic_m_theme, R.string.settings_theme))
         val themes = listOf("", "light", "dark")
         val theme = choice(listOf(R.string.theme_system, R.string.theme_light, R.string.theme_dark), themes.indexOf(prefs.getString(PREF_THEME, "")).coerceAtLeast(0))
         box.addView(theme)
 
-        box.addView(heading(R.string.settings_text_font))
+        box.addView(heading(R.drawable.ic_m_type, R.string.settings_text_font))
         val fonts = listOf("handwriting", "system")
         val font = choice(listOf(R.string.font_handwriting, R.string.font_system), fonts.indexOf(prefs.getString(TypesetFont.PREF, "handwriting")).coerceAtLeast(0))
         box.addView(font)
 
-        box.addView(heading(R.string.settings_handwriting))
+        box.addView(heading(R.drawable.ic_m_handwriting, R.string.settings_handwriting))
         val auto = CheckBox(a).apply { text = a.getString(R.string.settings_auto_convert); isChecked = prefs.getBoolean(EditingUi.PREF_AUTO_CONVERT, EditingUi.AUTO_CONVERT_DEFAULT) }
         box.addView(auto)
         val hwrLangs = listOf("fr", "en", "mg")
@@ -78,7 +87,7 @@ object Settings {
         )
         box.addView(convertSize)
 
-        box.addView(heading(R.string.tutorials))
+        box.addView(heading(R.drawable.ic_m_tutorial, R.string.tutorials))
         box.addView(Button(a).apply {
             text = a.getString(R.string.settings_tips_reset)
             setOnClickListener {
@@ -89,7 +98,7 @@ object Settings {
             }
         })
 
-        box.addView(heading(R.string.crash_reports))
+        box.addView(heading(R.drawable.ic_m_bug, R.string.crash_reports))
         val crash = CheckBox(a).apply { text = a.getString(R.string.settings_crash_optin); isChecked = CrashReports.enabled(a) }
         box.addView(crash)
         box.addView(TextView(a).apply { text = a.getString(R.string.crash_reports_explain) })
@@ -134,7 +143,7 @@ object Settings {
         })
         box.addView(TextView(a).apply { text = a.getString(R.string.report_problem_explain) })
 
-        box.addView(heading(R.string.updates))
+        box.addView(heading(R.drawable.ic_m_updates, R.string.updates))
         val updates = CheckBox(a).apply { text = a.getString(R.string.settings_update_auto); isChecked = Updates.auto(prefs) }
         box.addView(updates)
         box.addView(TextView(a).apply { text = a.getString(R.string.updates_explain) })

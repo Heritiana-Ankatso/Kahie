@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.ScrollView
 import android.widget.TextView
+import app.kahie.IconMenu.setIconItems
 import uniffi.nb_ffi.LayerInfo
 import uniffi.nb_ffi.PageDoc
 
@@ -119,14 +120,14 @@ class LayersUi(
 
     private fun options(d: PageDoc, l: LayerInfo, all: List<LayerInfo>, label: String, rebuild: () -> Unit) {
         val i = all.indexOfFirst { it.id == l.id }
-        val items = ArrayList<Pair<String, () -> Unit>>()
-        items += activity.getString(R.string.layer_rename) to { rename(d, l, label, rebuild) }
-        if (i < all.size - 1) items += activity.getString(R.string.layer_move_up) to { d.moveLayer(l.id, true); rebuild(); changed() }
-        if (i > 0) items += activity.getString(R.string.layer_move_down) to { d.moveLayer(l.id, false); rebuild(); changed() }
-        if (!l.isBase) items += activity.getString(R.string.layer_delete) to { confirmDelete(d, l, label, rebuild) }
+        val items = ArrayList<MenuEntry>()
+        items += MenuEntry(R.drawable.ic_m_rename, activity.getString(R.string.layer_rename)) { rename(d, l, label, rebuild) }
+        if (i < all.size - 1) items += MenuEntry(R.drawable.ic_m_move_up, activity.getString(R.string.layer_move_up)) { d.moveLayer(l.id, true); rebuild(); changed() }
+        if (i > 0) items += MenuEntry(R.drawable.ic_m_move_down, activity.getString(R.string.layer_move_down)) { d.moveLayer(l.id, false); rebuild(); changed() }
+        if (!l.isBase) items += MenuEntry(R.drawable.ic_trash, activity.getString(R.string.layer_delete), danger = true) { confirmDelete(d, l, label, rebuild) }
         AlertDialog.Builder(activity)
             .setTitle(label)
-            .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
+            .setIconItems(items)
             .show()
     }
 
@@ -161,10 +162,10 @@ class LayersUi(
     }
 
     /** Selection menu entry: move the selected objects to another layer. */
-    fun selectionExtras(ids: List<String>): List<Pair<String, () -> Unit>> {
+    fun selectionExtras(ids: List<String>): List<MenuEntry> {
         val d = doc() ?: return emptyList()
         if (d.layers().size < 2) return emptyList()
-        return listOf(activity.getString(R.string.layer_move_selection) to { chooseLayer(d, ids) })
+        return listOf(MenuEntry(R.drawable.ic_m_layers, activity.getString(R.string.layer_move_selection)) { chooseLayer(d, ids) })
     }
 
     private fun chooseLayer(d: PageDoc, ids: List<String>) {
@@ -172,7 +173,7 @@ class LayersUi(
         val shown = all.reversed()
         AlertDialog.Builder(activity)
             .setTitle(R.string.layer_move_selection)
-            .setItems(shown.map { name(it, all) }.toTypedArray()) { _, which ->
+            .setAdapter(IconMenu.adapter(activity, shown.map { MenuEntry(R.drawable.ic_m_layers, name(it, all)) })) { _, which ->
                 val target = shown[which]
                 if (d.assignLayer(ids, target.id)) {
                     android.widget.Toast.makeText(activity, activity.getString(R.string.layer_moved, name(target, all)), android.widget.Toast.LENGTH_SHORT).show()

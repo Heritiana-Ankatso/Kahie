@@ -266,18 +266,19 @@ class PlotDialog(
 
     /** Append an analysis line (E2.5) for function 1; the teacher can edit it. */
     private fun addAnalysis(field: EditText) {
-        val items = arrayOf(
-            R.string.plot_an_roots, R.string.plot_an_extrema, R.string.plot_an_inflections,
-            R.string.plot_an_asymptotes, R.string.plot_an_intersections, R.string.plot_an_tangent,
-            R.string.plot_an_area,
-        ).map { activity.getString(it) }.toTypedArray()
+        val items = listOf(
+            R.drawable.ic_m_roots to R.string.plot_an_roots, R.drawable.ic_m_extrema to R.string.plot_an_extrema,
+            R.drawable.ic_m_inflections to R.string.plot_an_inflections, R.drawable.ic_m_asymptotes to R.string.plot_an_asymptotes,
+            R.drawable.ic_m_intersections to R.string.plot_an_intersections, R.drawable.ic_m_tangent to R.string.plot_an_tangent,
+            R.drawable.ic_m_area to R.string.plot_an_area,
+        ).map { (icon, label) -> MenuEntry(icon, activity.getString(label)) }
         val lines = arrayOf(
             R.string.plot_line_roots, R.string.plot_line_extrema, R.string.plot_line_inflections, R.string.plot_line_asymptotes,
             R.string.plot_line_intersections, R.string.plot_line_tangent, R.string.plot_line_area,
         )
         AlertDialog.Builder(activity)
             .setTitle(R.string.plot_analyse)
-            .setItems(items) { _, which ->
+            .setAdapter(IconMenu.adapter(activity, items)) { _, which ->
                 val cur = field.text.toString().trimEnd()
                 field.setText(if (cur.isEmpty()) activity.getString(lines[which]) else cur + "\n" + activity.getString(lines[which]))
                 field.setSelection(field.text.length)

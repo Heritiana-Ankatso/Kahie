@@ -7,6 +7,8 @@
    back to English, which a screen reader then reads in the wrong voice).
 3. Every icon drawable used by the toolbar is referenced with a label (contentDescription)
    in Kotlin: `iconButton(R.drawable.x, R.string.y)` or `tool(..., R.drawable.x, R.string.y)`.
+   An icon beside its own text (a menu row `MenuEntry(R.drawable.x, label)`, a chip `chipIcon(...)`)
+   or one marked `// decorative: <why>` is labelled by that text.
 
 Usage: app/android/ci/a11y-check.py   (exit status 1 on any failure)
 """
@@ -104,11 +106,24 @@ def main():
             print(f"values-{lang}: all {len(en)} strings translated")
 
     code = "\n".join(p.read_text() for p in SRC.rglob("*.kt"))
+    lines = code.splitlines()
     icons = sorted(p.stem for p in (RES / "drawable").glob("ic_*.xml") if not p.stem.startswith("ic_launcher"))
+
+    def labelled(line, use):
+        # A string resource follows the icon (`iconButton(R.drawable.x, R.string.y)`), or the icon sits
+        # beside its own visible text, which is then what a screen reader reads: a menu row
+        # (`MenuEntry(R.drawable.x, label)`, whose label IconMenu sets as the row's contentDescription) or a
+        # chip (`chipIcon(view, R.drawable.x)` on a chip that has its text), or the line says why the icon
+        # is decorative (`// decorative: ...`).
+        return (re.search(r"R\.string\.\w+", use) or re.search(r"\b(MenuEntry|chipIcon)\(", line)
+                or "// decorative:" in line)
+
     for icon in icons:
-        uses = re.findall(rf"R\.drawable\.{icon}\b[^)\n]*", code)
-        if uses and not all(re.search(r"R\.string\.\w+", u) for u in uses):
-            print(f"icon {icon} is used without a label: {uses}")
+        pat = re.compile(rf"R\.drawable\.{icon}\b[^)\n]*")
+        uses = [(line, m.group(0)) for line in lines for m in pat.finditer(line)]
+        unlabelled = [u for line, u in uses if not labelled(line, u)]
+        if unlabelled:
+            print(f"icon {icon} is used without a label: {unlabelled}")
             bad += 1
     # Icons: SVG arc flags must be separated from the next number ("a2 2 0 0 1 3 3", not
     # "a2 2 0 013 3"). Android's vector parser reads "013" as one number and drops the whole
