@@ -70,7 +70,7 @@ object Settings {
         box.addView(font)
 
         box.addView(heading(R.drawable.ic_m_handwriting, R.string.settings_handwriting))
-        val auto = CheckBox(a).apply { text = a.getString(R.string.settings_auto_convert); isChecked = prefs.getBoolean(EditingUi.PREF_AUTO_CONVERT, true) }
+        val auto = CheckBox(a).apply { text = a.getString(R.string.settings_auto_convert); isChecked = prefs.getBoolean(EditingUi.PREF_AUTO_CONVERT, EditingUi.AUTO_CONVERT_DEFAULT) }
         box.addView(auto)
         val hwrLangs = listOf("fr", "en", "mg")
         val hwrLang = choice(listOf(R.string.lang_fr, R.string.lang_en, R.string.lang_mg), hwrLangs.indexOf(prefs.getString("hwrLang", null) ?: java.util.Locale.getDefault().language).coerceAtLeast(0))
@@ -79,6 +79,13 @@ object Settings {
         val hwrNum = choice(listOf(R.string.numbering_decimal, R.string.numbering_french, R.string.numbering_none), numberings.indexOf(prefs.getString("hwrNumbering", "decimal")).coerceAtLeast(0))
         box.addView(hwrNum)
         box.addView(TextView(a).apply { text = a.getString(R.string.settings_auto_convert_explain) })
+        box.addView(TextView(a).apply { text = a.getString(R.string.settings_converted_size); setPadding(0, pad / 2, 0, 0) })
+        val sizeNow = prefs.getFloat(TextSizes.PREF_CONVERT, 0f)
+        val convertSize = choice(
+            TextSizes.CONVERT_LABELS,
+            TextSizes.CONVERT_CHOICES.indexOfFirst { kotlin.math.abs(it - sizeNow) < 0.01f }.coerceAtLeast(0),
+        )
+        box.addView(convertSize)
 
         box.addView(heading(R.drawable.ic_m_tutorial, R.string.tutorials))
         box.addView(Button(a).apply {
@@ -160,6 +167,7 @@ object Settings {
                     .putBoolean(EditingUi.PREF_AUTO_CONVERT, auto.isChecked)
                     .putString("hwrLang", hwrLangs[hwrLang.index().coerceIn(0, 2)])
                     .putString("hwrNumbering", numberings[hwrNum.index().coerceIn(0, 2)])
+                    .putFloat(TextSizes.PREF_CONVERT, TextSizes.CONVERT_CHOICES[convertSize.index().coerceIn(0, TextSizes.CONVERT_CHOICES.lastIndex)])
                     .putBoolean(CrashReports.PREF_ENABLED, crash.isChecked)
                     .putBoolean(Updates.PREF_AUTO, updates.isChecked)
                     .commit()

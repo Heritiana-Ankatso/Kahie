@@ -91,6 +91,8 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         val focus: () -> Unit = {},
         /** Build the bars again (after *Customize toolbar*). */
         val relayout: () -> Unit = {},
+        /** The notebook's new name, typed in place over the name at the top. */
+        val rename: (String) -> Unit = {},
     )
 
     companion object {
@@ -409,6 +411,10 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
     private val wide get() = a.resources.configuration.screenWidthDp >= 600
     private var titleView: TextView? = null
     private var subtitleView: TextView? = null
+    /** The field that takes the name's place while it is being renamed ([startRename]). */
+    private var titleEdit: TitleField? = null
+    /** The notebook's name as set (blank for an untitled notebook; [titleView] then shows "Untitled"). */
+    private var currentTitle = ""
     private var paletteRow: LinearLayout? = null
     private var paletteKey = ""
     private var lastNib = InkView.Tool.PEN
@@ -417,7 +423,63 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
 
     /** The notebook's name, at the top left. */
     fun setTitle(title: String) {
+        currentTitle = title
         titleView?.text = title.ifBlank { a.getString(R.string.untitled) }
+    }
+
+    /** The name at the top is being edited in place. */
+    val renaming get() = titleEdit?.visibility == View.VISIBLE
+
+    /** The field over the name, while [renaming] (the activity ends the edit on a tap elsewhere). */
+    val renameField: View? get() = titleEdit?.takeIf { renaming }
+
+    /**
+     * Rename in place, as in other apps: the name becomes a field with its text selected and the
+     * keyboard opens. Done, Enter or a tap elsewhere keeps the new name ([finishRename]); Back
+     * keeps the old one. An empty name keeps the old one too.
+     */
+    fun startRename() {
+        val field = titleEdit ?: return
+        val shown = titleView ?: return
+        if (renaming) return
+        field.setText(currentTitle)
+        field.minWidth = shown.width
+        shown.visibility = View.GONE
+        field.visibility = View.VISIBLE
+        field.requestFocus()
+        field.selectAll()
+        field.post {
+            (a.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+                .showSoftInput(field, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
+
+    /** End the in-place rename: `keep` saves the typed name (when it is not empty and changed). */
+    fun finishRename(keep: Boolean = true) {
+        val field = titleEdit ?: return
+        if (!renaming) return
+        val typed = field.text.toString().trim().replace(Regex("\\s+"), " ")
+        field.visibility = View.GONE
+        titleView?.visibility = View.VISIBLE
+        (a.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+            .hideSoftInputFromWindow(field.windowToken, 0)
+        field.clearFocus()
+        if (keep && typed.isNotEmpty() && typed != currentTitle) {
+            setTitle(typed)
+            act.rename(typed)
+            titleView?.announceForAccessibility(typed)
+        }
+    }
+
+    /** The rename field: Back while the keyboard is open cancels instead of only closing the keyboard. */
+    private inner class TitleField : android.widget.EditText(a) {
+        override fun onKeyPreIme(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+            if (keyCode == android.view.KeyEvent.KEYCODE_BACK && event?.action == android.view.KeyEvent.ACTION_UP && renaming) {
+                finishRename(keep = false)
+                return true
+            }
+            return super.onKeyPreIme(keyCode, event)
+        }
     }
 
     /**
@@ -445,16 +507,15 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         redoBtn = iconButton(R.drawable.ic_redo, R.string.redo) { act.redo() }
 
         val back = iconButton(R.drawable.ic_back, R.string.back_notebooks) { act.notebooks() }
+        // The name and, under it, the page number. Tapping the name renames the notebook in
+        // place; tapping the page number opens the pages.
         val titles = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(m, 0, m, 0)
+            setPadding(m - s, 0, m - s, 0)
             minimumHeight = dimen(R.dimen.kahie_touch)
-            isClickable = true
-            isFocusable = true
-            background = pressable(12 * dp, (2 * dp).toInt(), selected = false)
-            setOnClickListener { act.pages() }
         }
+        val half = dimen(R.dimen.kahie_touch) / 2
         titleView = TextView(a).apply {
             textSize = 16f
             typeface = Ui.MEDIUM
@@ -462,14 +523,63 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             text = a.getString(R.string.untitled)
+            gravity = Gravity.CENTER_VERTICAL
+            minHeight = half + half / 4
+            setPadding(s, 0, s, 0)
+            isClickable = true
+            isFocusable = true
+            background = pressable(8 * dp, 0, selected = false)
+            tooltipText = a.getString(R.string.rename_notebook_hint)
+            accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(
+                        android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, a.getString(R.string.rename)))
+                }
+            }
+            setOnClickListener { startRename() }
+        }
+        titleEdit = TitleField().apply {
+            textSize = 16f
+            typeface = Ui.MEDIUM
+            setTextColor(color(R.color.kahie_on_surface))
+            hint = a.getString(R.string.untitled)
+            isSingleLine = true
+            maxLines = 1
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE or android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            minHeight = half + half / 4
+            setPadding(s, 0, s, 0)
+            // A tinted box with an accent outline shows the name can be typed in.
+            background = GradientDrawable().apply {
+                cornerRadius = 8 * dp
+                setColor((color(R.color.kahie_accent) and 0xFFFFFF) or 0x1F000000)
+                setStroke((1.5f * dp).toInt().coerceAtLeast(1), color(R.color.kahie_accent))
+            }
+            contentDescription = a.getString(R.string.rename)
+            visibility = View.GONE
+            setOnEditorActionListener { _, id, ev ->
+                val enter = ev != null && ev.keyCode == android.view.KeyEvent.KEYCODE_ENTER && ev.action == android.view.KeyEvent.ACTION_DOWN
+                if (id == android.view.inputmethod.EditorInfo.IME_ACTION_DONE || enter) { finishRename(); true } else false
+            }
+            setOnFocusChangeListener { _, has -> if (!has) finishRename() }
         }
         subtitleView = TextView(a).apply {
             textSize = 12f
             setTextColor(color(R.color.kahie_on_surface_muted))
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER_VERTICAL
+            minHeight = half - half / 4
+            setPadding(s, 0, s, 0)
+            isClickable = true
+            isFocusable = true
+            background = pressable(8 * dp, 0, selected = false)
+            tooltipText = a.getString(R.string.pages)
+            setOnClickListener { act.pages() }
         }
         titles.addView(titleView)
+        titles.addView(titleEdit)
         titles.addView(subtitleView)
 
         val right = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -513,6 +623,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             line.addView(back)
             titles.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             titleView?.maxWidth = (220 * dp).toInt()
+            titleEdit?.maxWidth = (260 * dp).toInt()
             subtitleView?.maxWidth = (220 * dp).toInt()
             line.addView(titles)
             line.addView(tools, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
