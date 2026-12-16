@@ -206,6 +206,15 @@ adb shell input swipe "$sx0" "$(((sy0 + sy1) / 2))" "$sx1" "$(((sy0 + sy1) / 2))
 sleep 2
 adb exec-out screencap -p > "$OUT/finger-erased.png"
 python3 app/android/ci/ink_check.py "$OUT/stylus-after.png" "$OUT/finger-erased.png" "$sx0" "$sy0" "$sx1" "$sy1" --gone
+# Touching the page again (a stylus dot and a finger tap away from it) must not bring the erased
+# ink back.
+adb shell input stylus tap "$((W * 2 / 10))" "$((H * 80 / 100))"
+sleep 2
+adb shell input tap "$((W * 3 / 10))" "$((H * 84 / 100))"
+sleep 2
+adb exec-out screencap -p > "$OUT/finger-erased-touched.png"
+python3 app/android/ci/ink_check.py "$OUT/stylus-after.png" "$OUT/finger-erased-touched.png" "$sx0" "$sy0" "$sx1" "$sy1" --gone \
+  || { echo "erased ink came back after touching the page"; false; }
 adb logcat -d > "$OUT/logcat.txt"
 if grep -E "FATAL EXCEPTION|AndroidRuntime: .*Exception" "$OUT/logcat.txt"; then
   echo "app crashed with stylus and finger input"; crashlog; exit 1
