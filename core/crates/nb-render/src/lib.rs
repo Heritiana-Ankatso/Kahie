@@ -6,7 +6,7 @@
 //! nearby strokes, and outlines are computed per **level of detail** (simplification
 //! tolerance doubles each level) and cached, so zoomed-out views stay cheap.
 
-use nb_ink::{outline, outline_nib, simplify, Nib, Point};
+use nb_ink::{outline_coarse, outline_nib_coarse, simplify, Nib, Point};
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::{Arc, OnceLock};
@@ -209,8 +209,8 @@ impl InkItem {
         self.lods[level].get_or_init(|| {
             let pts = simplify(&self.points, tolerance(level));
             match self.geom {
-                Geom::Pressure(p) => flat(&outline(&pts, self.width, p)),
-                Geom::Nib(n) => flat(&outline_nib(&pts, self.width, n)),
+                Geom::Pressure(p) => flat(&outline_coarse(&pts, self.width, p, tolerance(level))),
+                Geom::Nib(n) => flat(&outline_nib_coarse(&pts, self.width, n, tolerance(level))),
                 Geom::Line { .. } => flat(&pts),
             }
         })
@@ -484,7 +484,7 @@ mod tests {
         let mut s = Scene::new(256.0);
         s.push(Arc::new(InkItem::new(Geom::Nib(Nib::Brush), pts.clone(), 3.0, 0, 1.0)));
         let dl = s.tile(Rect::new(-10.0, -10.0, 200.0, 50.0), 3.0);
-        let want: Vec<f32> = flat(&outline_nib(&simplify(&pts, 0.02), 3.0, Nib::Brush));
+        let want: Vec<f32> = flat(&nb_ink::outline_nib(&simplify(&pts, 0.02), 3.0, Nib::Brush));
         assert_eq!(fill_coords(&dl, 0), want);
         assert!(want.len() > 200, "detail kept");
     }

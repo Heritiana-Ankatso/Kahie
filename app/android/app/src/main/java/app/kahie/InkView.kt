@@ -369,6 +369,13 @@ class InkView(context: Context) : View(context) {
 
     // Wet ink
     private val wet = ArrayList<FloatArray>() // x, y, pressure, tilt (page coords)
+    /** The stroke in progress as the core will store it ([PageDoc.currentGeometry]), rebuilt once per frame. */
+    private var wetPath: CachedPath? = null
+    private var wetDirty = false
+    private var lastPressure = 0.5f
+    /** Draws the stroke one frame ahead of the pen (pref `inkPrediction`, on by default). */
+    private val predictor = InkPredictor()
+    private val predict = context.getSharedPreferences("kahie", android.content.Context.MODE_PRIVATE).getBoolean("inkPrediction", true)
     private var wetTool = Tool.PEN
     private var snapPreview: CachedPath? = null
     private var drawing = false
@@ -381,11 +388,6 @@ class InkView(context: Context) : View(context) {
     private val handler = Handler(Looper.getMainLooper())
     private val holdRunnable = Runnable { trySnap() }
 
-    private val wetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-    }
     private val pagePaint = Paint().apply { color = Color.WHITE }
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
     private val shadowRect = RectF()
@@ -772,37 +774,23 @@ class InkView(context: Context) : View(context) {
         Paper.draw(canvas, template, pageW, pageH, rulePaint)
     }
 
+    /**
+     * The stroke in progress. The core draws it with exactly the smoothing, simplification and
+     * outline it will store, so the ink does not change when the pen lifts (it used to be drawn
+     * differently while writing). A short predicted piece ahead of the pen hides display latency.
+     */
     private fun drawWet(canvas: Canvas) {
         snapPreview?.let { canvas.drawPath(it.path, it.paint); return }
-        if (wet.isEmpty() || fastWet) return
-        val hl = wetTool == Tool.HIGHLIGHTER
-        wetPaint.color = if (hl) highlighterColor else penColor
-        wetPaint.alpha = when (wetTool) { Tool.HIGHLIGHTER -> 90; Tool.PENCIL -> 204; else -> 255 }
-        val w = widthFor(wetTool)
-        if (wet.size == 1) {
-            wetPaint.strokeWidth = radius(wetTool, w, wet[0][2], wet[0][3]) * 2
-            canvas.drawPoint(wet[0][0], wet[0][1], wetPaint)
-            return
+        if (!drawing || fastWet) return
+        val d = doc ?: return
+        val now = android.os.SystemClock.uptimeMillis()
+        val ahead = if (predict && guidedStart == null) predictor.predict(now) else DoubleArray(0)
+        if (wetDirty || ahead.isNotEmpty() || wetPath == null) {
+            wetPath = d.currentGeometry((s / density).toDouble(), ahead.toList())?.let { toPath(it) }
+            wetDirty = ahead.isNotEmpty() // drawn ahead: redraw without it if the pen stops
+            if (wetDirty) postInvalidateDelayed((2 * predictor.horizonMs + 6).toLong())
         }
-        for (i in 1 until wet.size) {
-            val a = wet[i - 1]
-            val b = wet[i]
-            wetPaint.strokeWidth = radius(wetTool, w, a[2], a[3]) + radius(wetTool, w, b[2], b[3])
-            canvas.drawLine(a[0], a[1], b[0], b[1], wetPaint)
-        }
-    }
-
-    /** Same response curves as nb_ink::nib_radius (pressure `p`, tilt `t` in radians). */
-    private fun radius(tool: Tool, width: Double, p: Float, t: Float): Float {
-        val pr = if (p <= 0f) 0.5 else min(p, 1f).toDouble()
-        val tilt = kotlin.math.sin(t.toDouble().coerceIn(0.0, Math.PI / 2))
-        val half = width / 2
-        return when (tool) {
-            Tool.HIGHLIGHTER -> half
-            Tool.PENCIL -> half * (0.55 + 0.45 * pr) * (1 + 1.2 * tilt)
-            Tool.BRUSH -> half * (0.12 + 1.6 * Math.pow(pr, 1.6)) * (1 + 0.8 * tilt)
-            else -> half * (0.45 + 0.9 * pr)
-        }.toFloat()
+        wetPath?.let { canvas.drawPath(it.path, it.paint) }
     }
 
     /** Base width of an ink tool (pencil and brush follow the pen's width preset). */
@@ -1398,6 +1386,13 @@ class InkView(context: Context) : View(context) {
         guidedStart = if (guided) d.instrumentReading(wx.toDouble(), wy.toDouble()) else null
         wet.clear()
         wet.add(floatArrayOf(wx, wy, p, t))
+        lastPressure = p
+        predictor.reset()
+        predictor.horizonMs = (1000f / (display?.refreshRate ?: 60f)).coerceIn(8f, 17f)
+        predictor.maxDistance = 24f * density / s
+        predictor.add(wx, wy, e.eventTime)
+        wetPath = null
+        wetDirty = true
         snapPreview = null
         drawing = true
         val color = if (hl) (highlighterColor and 0xFFFFFF) or (90 shl 24) else penColor
@@ -1408,27 +1403,40 @@ class InkView(context: Context) : View(context) {
         invalidate()
     }
 
-    private fun moveInk(e: MotionEvent, idx: Int) {
+    /**
+     * Send the pen's samples in [e] to the core: every historical sample, then the current one,
+     * in one FFI call. Fast strokes come as many samples per event; all of them are kept.
+     * On the lift ([lifting]) the last sample often reports no pressure: the previous pressure
+     * is used so the end of the stroke is not pinched.
+     */
+    private fun addInkPoints(e: MotionEvent, idx: Int, lifting: Boolean = false) {
         val d = doc ?: return
-        // One FFI call per input event: historical samples plus the current one.
         val n = e.historySize + 1
         val xypt = ArrayList<Double>(n * 4)
-        for (h in 0 until e.historySize) {
-            xypt.add(toPageX(e.getHistoricalX(idx, h)).toDouble())
-            xypt.add(toPageY(e.getHistoricalY(idx, h)).toDouble())
-            xypt.add(pressureOf(e, idx, h).toDouble())
-            xypt.add(tiltOf(e, idx, h).toDouble())
+        fun put(x: Float, y: Float, p: Float, t: Float, time: Long) {
+            val px = toPageX(x)
+            val py = toPageY(y)
+            xypt.add(px.toDouble()); xypt.add(py.toDouble()); xypt.add(p.toDouble()); xypt.add(t.toDouble())
+            predictor.add(px, py, time)
+            lastPressure = p
         }
-        xypt.add(toPageX(e.getX(idx)).toDouble())
-        xypt.add(toPageY(e.getY(idx)).toDouble())
-        xypt.add(pressureOf(e, idx).toDouble())
-        xypt.add(tiltOf(e, idx).toDouble())
+        for (h in 0 until e.historySize) {
+            put(e.getHistoricalX(idx, h), e.getHistoricalY(idx, h), pressureOf(e, idx, h), tiltOf(e, idx, h), e.getHistoricalEventTime(h))
+        }
+        val p = pressureOf(e, idx)
+        put(e.getX(idx), e.getY(idx), if (lifting && p <= 0.01f) lastPressure else p, tiltOf(e, idx), e.eventTime)
         val accepted = d.addPointsTilt(xypt)
         var i = 0
         while (i + 3 < accepted.size) {
             wet.add(floatArrayOf(accepted[i], accepted[i + 1], accepted[i + 2], accepted[i + 3]))
             i += 4
         }
+        wetDirty = true
+    }
+
+    private fun moveInk(e: MotionEvent, idx: Int) {
+        val d = doc ?: return
+        addInkPoints(e, idx)
         if (fastWet) wetInk?.add(e, activePointer)
         if (guidedStart == null && hypot(e.getX(idx) - holdX, e.getY(idx) - holdY) > 4 * density) {
             holdX = e.getX(idx); holdY = e.getY(idx)
@@ -1455,7 +1463,12 @@ class InkView(context: Context) : View(context) {
 
     private fun endInk(e: MotionEvent) {
         handler.removeCallbacks(holdRunnable)
+        // The lift event carries the last samples of the stroke (they used to be dropped, so a
+        // fast stroke ended short of where the pen left the screen).
+        val idx = e.findPointerIndex(activePointer)
+        if (idx >= 0) addInkPoints(e, idx, lifting = true)
         drawing = false
+        wetPath = null
         if (fastWet) { wetInk?.finish(e, activePointer); fastWet = false }
         val suggested = doc?.endStrokeTidy((s / density).toDouble(), tidyMode, snapping, (12f * density / s).toDouble())
         guidedStart = null
@@ -1474,6 +1487,7 @@ class InkView(context: Context) : View(context) {
         if (erasing) doc?.cancelErase()
         guidedStart = null
         drawing = false
+        wetPath = null
         erasing = false
         wet.clear()
         snapPreview = null
