@@ -435,4 +435,16 @@
     <string name="panel_hidden">Masqué</string>
     <string name="more_colors">Plus de couleurs</string>
     <string name="pressure">Pression</string>
+    <!-- Rename in place, text sizes (2026-12-16) -->
+    <string name="rename_notebook_hint">Touchez pour renommer</string>
+    <string name="settings_converted_size">Taille du texte converti</string>
+    <string name="text_size">Taille du texte</string>
+    <string name="text_size_now">Taille du texte %1$s</string>
+    <string name="text_smaller">Texte plus petit</string>
+    <string name="text_larger">Texte plus grand</string>
+    <string name="text_size_match">Comme mon écriture</string>
+    <string name="text_size_small">Petit (12 pt)</string>
+    <string name="text_size_medium">Moyen (15 pt)</string>
+    <string name="text_size_large">Grand (18 pt)</string>
+    <string name="text_size_extra_large">Très grand (24 pt)</string>
 </resources>

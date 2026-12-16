@@ -471,6 +471,21 @@ impl PageDoc {
     /// character diff into the block's CRDT text. `width` ≤ 0 keeps the current width
     /// (auto-width boxes pass their new natural width). Empty text deletes the block.
     pub fn set_rich_text(&self, id: String, text: String, spans: Vec<RichSpan>, width: f64, height: f64) -> bool {
+        self.set_rich_text_sized(id, text, spans, 0.0, width, height)
+    }
+
+    /// [`Self::set_rich_text`] that also sets the body size, in the same undo step. `size` ≤ 0
+    /// keeps the current size.
+    pub fn set_rich_text_sized(
+        &self,
+        id: String,
+        text: String,
+        spans: Vec<RichSpan>,
+        size: f64,
+        width: f64,
+        height: f64,
+    ) -> bool {
+        let new_size = size;
         let mut st = self.state.lock().unwrap();
         let Some(old) = st.doc.page().items.iter().find(|i| i.id == id).cloned() else {
             return false;
@@ -492,11 +507,40 @@ impl PageDoc {
                     ..rect.clone()
                 },
                 text,
-                size: *size,
+                size: if new_size.is_finite() && new_size > 0.0 {
+                    new_size
+                } else {
+                    *size
+                },
                 color: *color,
                 spans,
             },
         };
+        let op = Op::update(st.doc.page(), vec![item]);
+        st.commit(op)
+    }
+
+    /// Change a text block's body size (headings and list indents scale with it), with its box
+    /// measured again at that size. `width` ≤ 0 keeps the current width. The text and its
+    /// formatting are unchanged. One undo step.
+    pub fn set_text_size(&self, id: String, size: f64, width: f64, height: f64) -> bool {
+        if !(size.is_finite() && size > 0.0) {
+            return false;
+        }
+        let mut st = self.state.lock().unwrap();
+        let Some(mut item) = st.doc.page().items.iter().find(|i| i.id == id).cloned() else {
+            return false;
+        };
+        let Content::Text { rect, size: s, .. } = &mut item.content else {
+            return false;
+        };
+        if width > 0.0 {
+            rect.w = width;
+        }
+        if height > 0.0 {
+            rect.h = height;
+        }
+        *s = size;
         let op = Op::update(st.doc.page(), vec![item]);
         st.commit(op)
     }
@@ -834,6 +878,26 @@ mod tests {
         assert!(doc.undo());
         assert!(doc.undo());
         assert!(doc.text_blocks()[0].spans[0].bold);
+        // Text and size together are one undo step.
+        assert!(doc.set_rich_text_sized(id.clone(), text.clone() + "?", vec![], 18.0, 0.0, 30.0));
+        assert_eq!(
+            (doc.text_blocks()[0].size, doc.text_blocks()[0].text.ends_with('?')),
+            (18.0, true)
+        );
+        assert!(doc.undo());
+        assert_eq!(doc.text_blocks()[0].size, 14.0);
+        // A new size keeps the text and its formatting, and is one undo step.
+        assert!(doc.set_text_size(id.clone(), 24.0, 0.0, 40.0));
+        let b = &doc.text_blocks()[0];
+        assert_eq!((b.size, b.width, b.height), (24.0, 100.0, 40.0));
+        assert!(b.spans[0].bold);
+        assert!(
+            !doc.set_text_size(id.clone(), 0.0, 0.0, 40.0),
+            "a size must be positive"
+        );
+        assert!(!doc.set_text_size("nope".into(), 20.0, 0.0, 40.0));
+        assert!(doc.undo());
+        assert_eq!(doc.text_blocks()[0].size, 14.0);
         // Plain set_text keeps formatting that still fits.
         assert!(doc.set_text(id, "é𝑥 bo".into(), 20.0));
         assert_eq!(doc.text_blocks()[0].spans[0].end, 6);
