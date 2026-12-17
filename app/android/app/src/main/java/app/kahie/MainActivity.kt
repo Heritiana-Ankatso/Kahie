@@ -1584,11 +1584,26 @@ class MainActivity : Activity() {
         fun node(i: Int) = pageIds.getOrNull(i)?.let { id -> outline.firstOrNull { it.pageId == id }?.node }
         val moving = node(from) ?: return
         val target = node(at) ?: return
-        val current = pageIds.getOrNull(pageIndex)
+        val movedId = pageIds[from]
+        val was = OutlineUndo.placeOf(outline, moving)
         if (!notebook.moveNextTo(moving, target, after)) {
             toast(getString(R.string.pages_cannot_move))
             return
         }
+        pagesReordered()
+        // Undo puts the page back where it was, in its own section.
+        if (was != null) {
+            pageUndoBar.show(getString(R.string.page_moved, pageIds.indexOf(movedId) + 1)) {
+                if (OutlineUndo.putBack(notebook, moving, was, outline)) pagesReordered()
+            }
+        }
+    }
+
+    private val pageUndoBar by lazy { UndoBar(findViewById<android.widget.FrameLayout>(android.R.id.content)!!) }
+
+    /** The page order changed: keep the open page open, and refresh the panel. */
+    private fun pagesReordered() {
+        val current = pageIds.getOrNull(pageIndex)
         pageIds = notebook.pageIds()
         pageIndex = pageIds.indexOf(current).coerceAtLeast(0)
         pageLabel.text = getString(R.string.page_count, pageIndex + 1, pageIds.size)

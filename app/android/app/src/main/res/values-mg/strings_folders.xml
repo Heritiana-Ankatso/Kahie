@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Malagasy: drafts, to be checked by a native speaker. -->
+<resources>
+    <string name="lib_order">Filaharan’ny kahie</string>
+    <string name="lib_order_recent">Ny vao haingana aloha</string>
+    <string name="lib_order_own">Ny filaharanao (sintomy hanaovana azy)</string>
+    <string name="lib_order_hint">Mba handaminana ny kahie amin’ny fisintomana, safidio Ny filaharanao ao amin’ny Filaharan’ny kahie.</string>
+    <string name="lib_moved">Voafindra</string>
+    <string name="lib_moved_to">Voafindra ao amin’ny %1$s</string>
+    <string name="lib_actions">Asa</string>
+    <string name="lib_move_earlier">Atosika aloha</string>
+    <string name="lib_move_later">Atosika aoriana</string>
+    <string name="page_moved">Pejy voafindra ho laharana %1$d</string>
+    <string name="pages_moved">Voafindra</string>
+    <string name="folder_style">Loko sy sary famantarana</string>
+    <string name="folder_style_save">Tehirizina</string>
+    <string name="folder_color">Loko</string>
+    <string name="folder_color_default">Loko mahazatra</string>
+    <string name="folder_color_n">Loko %1$d</string>
+    <string name="folder_color_custom">Loko hafa…</string>
+    <string name="folder_icon">Sary famantarana</string>
+    <string name="folder_no_icon">Tsy misy sary famantarana</string>
+    <string name="folder_choose_icon">Misafidy sary famantarana</string>
+    <string name="folder_remove_icon">Esory ny sary famantarana</string>
+    <string name="icons_choose">Misafidy sary famantarana</string>
+    <string name="icons_search_hint">Hikaroka (boky, matematika, mozika…)</string>
+    <string name="icons_all">Rehetra</string>
+    <string name="icons_none_found">Tsy misy mifanaraka. Andramo teny hafa.</string>
+    <plurals name="icons_count">
+        <item quantity="one">sary famantarana %d</item>
+        <item quantity="other">sary famantarana %d</item>
+    </plurals>
+    <string name="icons_cat_actions">Asa</string>
+    <string name="icons_cat_activities">Hetsika</string>
+    <string name="icons_cat_android">Android</string>
+    <string name="icons_cat_audio_video">Feo sy horonan-tsary</string>
+    <string name="icons_cat_business">Raharaha</string>
+    <string name="icons_cat_communicate">Fifandraisana</string>
+    <string name="icons_cat_hardware">Fitaovana</string>
+    <string name="icons_cat_home">Trano</string>
+    <string name="icons_cat_household">Ao an-trano</string>
+    <string name="icons_cat_images">Sary</string>
+    <string name="icons_cat_maps">Sarintany</string>
+    <string name="icons_cat_privacy">Tsiambaratelo</string>
+    <string name="icons_cat_social">Fiaraha-monina</string>
+    <string name="icons_cat_text">Soratra</string>
+    <string name="icons_cat_transit">Fitaterana</string>
+    <string name="icons_cat_travel">Dia</string>
+    <string name="icons_cat_ui">Endrika</string>
+    <string name="icons_cat_other">Hafa</string>
+</resources>

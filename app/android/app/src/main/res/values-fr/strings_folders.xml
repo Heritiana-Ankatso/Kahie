@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lib_order">Ordre des cahiers</string>
+    <string name="lib_order_recent">Les plus récents d’abord</string>
+    <string name="lib_order_own">Votre ordre (glisser pour ranger)</string>
+    <string name="lib_order_hint">Pour ranger les cahiers en les faisant glisser, choisissez Votre ordre dans Ordre des cahiers.</string>
+    <string name="lib_moved">Déplacé</string>
+    <string name="lib_moved_to">Déplacé dans %1$s</string>
+    <string name="lib_actions">Actions</string>
+    <string name="lib_move_earlier">Avancer</string>
+    <string name="lib_move_later">Reculer</string>
+    <string name="page_moved">Page déplacée en position %1$d</string>
+    <string name="pages_moved">Déplacé</string>
+    <string name="folder_style">Couleur et icône</string>
+    <string name="folder_style_save">Enregistrer</string>
+    <string name="folder_color">Couleur</string>
+    <string name="folder_color_default">Couleur par défaut</string>
+    <string name="folder_color_n">Couleur %1$d</string>
+    <string name="folder_color_custom">Autre couleur…</string>
+    <string name="folder_icon">Icône</string>
+    <string name="folder_no_icon">Aucune icône</string>
+    <string name="folder_choose_icon">Choisir une icône</string>
+    <string name="folder_remove_icon">Retirer l’icône</string>
+    <string name="icons_choose">Choisir une icône</string>
+    <string name="icons_search_hint">Chercher une icône (livre, maths, musique…)</string>
+    <string name="icons_all">Toutes</string>
+    <string name="icons_none_found">Aucune icône ne correspond. Essayez un autre mot.</string>
+    <plurals name="icons_count">
+        <item quantity="one">%d icône</item>
+        <item quantity="other">%d icônes</item>
+    </plurals>
+    <string name="icons_cat_actions">Actions</string>
+    <string name="icons_cat_activities">Activités</string>
+    <string name="icons_cat_android">Android</string>
+    <string name="icons_cat_audio_video">Audio et vidéo</string>
+    <string name="icons_cat_business">Travail</string>
+    <string name="icons_cat_communicate">Communication</string>
+    <string name="icons_cat_hardware">Appareils</string>
+    <string name="icons_cat_home">Maison</string>
+    <string name="icons_cat_household">Ménage</string>
+    <string name="icons_cat_images">Images</string>
+    <string name="icons_cat_maps">Cartes</string>
+    <string name="icons_cat_privacy">Confidentialité</string>
+    <string name="icons_cat_social">Social</string>
+    <string name="icons_cat_text">Texte</string>
+    <string name="icons_cat_transit">Transports</string>
+    <string name="icons_cat_travel">Voyage</string>
+    <string name="icons_cat_ui">Interface</string>
+    <string name="icons_cat_other">Autres</string>
+</resources>
