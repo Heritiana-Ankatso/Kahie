@@ -108,8 +108,13 @@ adb shell "input text '2^100'"
 step "typed 2^100"
 if press "Compute"; then
   step "compute pressed"
-  sleep 5; dump
-  cas=$(python3 app/android/ci/ui.py "$OUT/ui.xml" --edit | tr '\n' ' ') || { echo "no text field after Compute (dialog gone: crash?)"; false; }
+  # The first computation also starts the maths engine: wait up to 30 s for "= …" to appear.
+  for _ in 1 2 3 4 5 6; do
+    sleep 5; dump
+    cas=$(python3 app/android/ci/ui.py "$OUT/ui.xml" --edit | tr '\n' ' ') || { echo "no text field after Compute (dialog gone: crash?)"; false; }
+    [[ $cas == *=* ]] && break
+  done
+  [[ $cas == *=* ]] || { echo "no result after 30 s"; adb logcat -d | grep -iE "kahie|giac|AndroidRuntime" | tail -40; }
   echo "CAS: $cas" | tee "$OUT/cas.txt"; step "cas read: $cas"
   [[ $cas == *1267650600228229401496703205376* ]] || { echo "CAS gave a wrong answer"; exit 1; }
 else
