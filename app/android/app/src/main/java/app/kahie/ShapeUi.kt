@@ -204,43 +204,27 @@ class ShapeUi(
         /** Advanced shapes switched on (off by default; to become a separate download). */
         const val PREF_ADVANCED = "advancedShapes"
 
-        val LABELS = mapOf(
-            "segment" to R.string.shape_segment,
-            "arrow" to R.string.shape_arrow,
-            "double_arrow" to R.string.shape_double_arrow,
-            "triangle" to R.string.shape_triangle,
-            "right_triangle" to R.string.shape_right_triangle,
-            "square" to R.string.shape_square,
-            "rectangle" to R.string.shape_rectangle,
-            "polygon" to R.string.shape_polygon,
-            "free_polygon" to R.string.shape_free_polygon,
-            "polyline" to R.string.shape_polyline,
-            "circle" to R.string.shape_circle,
-            "ellipse" to R.string.shape_ellipse,
-            "bezier" to R.string.shape_bezier,
-            "quadratic" to R.string.shape_quadratic,
-            "parabola" to R.string.shape_parabola,
-            "hyperbola" to R.string.shape_hyperbola,
+        /** Each shape's icon and name. */
+        private val KINDS: Map<String, Pair<Int, Int>> = mapOf(
+            "segment" to (R.drawable.ic_s_segment to R.string.shape_segment),
+            "arrow" to (R.drawable.ic_s_arrow to R.string.shape_arrow),
+            "double_arrow" to (R.drawable.ic_s_double_arrow to R.string.shape_double_arrow),
+            "triangle" to (R.drawable.ic_s_triangle to R.string.shape_triangle),
+            "right_triangle" to (R.drawable.ic_s_right_triangle to R.string.shape_right_triangle),
+            "square" to (R.drawable.ic_s_square to R.string.shape_square),
+            "rectangle" to (R.drawable.ic_s_rectangle to R.string.shape_rectangle),
+            "polygon" to (R.drawable.ic_s_polygon to R.string.shape_polygon),
+            "free_polygon" to (R.drawable.ic_s_free_polygon to R.string.shape_free_polygon),
+            "polyline" to (R.drawable.ic_s_polyline to R.string.shape_polyline),
+            "circle" to (R.drawable.ic_s_circle to R.string.shape_circle),
+            "ellipse" to (R.drawable.ic_s_ellipse to R.string.shape_ellipse),
+            "bezier" to (R.drawable.ic_s_bezier to R.string.shape_bezier),
+            "quadratic" to (R.drawable.ic_s_quadratic to R.string.shape_quadratic),
+            "parabola" to (R.drawable.ic_s_parabola to R.string.shape_parabola),
+            "hyperbola" to (R.drawable.ic_s_hyperbola to R.string.shape_hyperbola),
         )
-
-        val ICONS = mapOf(
-            "segment" to R.drawable.ic_s_segment,
-            "arrow" to R.drawable.ic_s_arrow,
-            "double_arrow" to R.drawable.ic_s_double_arrow,
-            "triangle" to R.drawable.ic_s_triangle,
-            "right_triangle" to R.drawable.ic_s_right_triangle,
-            "square" to R.drawable.ic_s_square,
-            "rectangle" to R.drawable.ic_s_rectangle,
-            "polygon" to R.drawable.ic_s_polygon,
-            "free_polygon" to R.drawable.ic_s_free_polygon,
-            "polyline" to R.drawable.ic_s_polyline,
-            "circle" to R.drawable.ic_s_circle,
-            "ellipse" to R.drawable.ic_s_ellipse,
-            "bezier" to R.drawable.ic_s_bezier,
-            "quadratic" to R.drawable.ic_s_quadratic,
-            "parabola" to R.drawable.ic_s_parabola,
-            "hyperbola" to R.drawable.ic_s_hyperbola,
-        )
+        val LABELS = KINDS.mapValues { it.value.second }
+        val ICONS = KINDS.mapValues { it.value.first }
 
         val FIELD_LABELS = mapOf(
             "length" to R.string.fig_length,
