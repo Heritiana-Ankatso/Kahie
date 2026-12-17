@@ -1223,6 +1223,8 @@ class InkView(context: Context) : View(context) {
         val y = toPageY(e.y)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                // A move cut short by a pinch is dropped, not left half done.
+                if (dragFrom != null) endDrag()
                 mathDown = floatArrayOf(e.x, e.y, x, y)
                 mathDownId = d.mathAt(x.toDouble(), y.toDouble())
                 val part = if (selection.isNotEmpty()) selectionPart(x, y) else -1

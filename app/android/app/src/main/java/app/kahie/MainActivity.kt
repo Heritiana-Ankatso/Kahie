@@ -1418,7 +1418,8 @@ class MainActivity : Activity() {
 
     /**
      * A row of CAS operations (E2.3) under the text field, when this build has the CAS: each
-     * applies to the last line and appends "= result" (exact unless "≈" is chosen).
+     * applies to the last expression line (skipping "= result" lines) and appends "= result"
+     * (exact unless "≈" is chosen).
      */
     private fun casOpsRow(input: android.widget.EditText): android.view.View? {
         if (!casAvailable()) return null
@@ -1434,7 +1435,9 @@ class MainActivity : Activity() {
                 text = getString(label)
                 isAllCaps = false
                 setOnClickListener {
-                    val line = input.text.toString().trimEnd().lines().lastOrNull()?.trim().orEmpty()
+                    // The last expression typed, not a "= result" line added by an earlier op.
+                    val line = input.text.toString().lines().map { it.trim() }
+                        .lastOrNull { it.isNotEmpty() && !it.startsWith("=") }.orEmpty()
                     if (line.isEmpty()) return@setOnClickListener
                     cas.execute {
                         val result = runCatching { casEval(uniffi.nb_ffi.casCommand(op, line)).text }
