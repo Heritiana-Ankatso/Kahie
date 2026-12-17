@@ -1073,6 +1073,10 @@ mod tests {
             let back: Figure = serde_json::from_str(&json).unwrap();
             assert_eq!(back, f, "{k}");
             assert!(!f.handles().is_empty());
+            let shape = crate::Shape::Figure(f.clone());
+            let json = serde_json::to_string(&shape).unwrap();
+            assert!(json.starts_with(r#"{"kind":"figure","fig":"#), "{json}");
+            assert_eq!(serde_json::from_str::<crate::Shape>(&json).unwrap(), shape);
         }
         assert!(Figure::from_drag("circle", pt(0.0, 0.0), pt(0.5, 0.0), 0).is_none());
         assert!(Figure::from_drag("nope", pt(0.0, 0.0), pt(50.0, 0.0), 0).is_none());

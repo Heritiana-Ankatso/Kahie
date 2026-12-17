@@ -126,6 +126,14 @@
             "rx": { "type": "number" }, "ry": { "type": "number" }, "angle": { "type": "number" },
             "label": { "$ref": "#/$defs/label" }
           }
+        },
+        {
+          "type": "object", "required": ["kind", "fig"],
+          "description": "Figure drawn with the shape tool; its fields depend on fig (points are {x, y, p}, lengths in page units). The stroke's points are its outline.",
+          "properties": {
+            "kind": { "const": "figure" },
+            "fig": { "enum": ["segment", "triangle", "rectangle", "regular_polygon", "circle", "ellipse", "bezier", "quadratic", "polygon", "parabola", "hyperbola"] }
+          }
         }
       ]
     },
