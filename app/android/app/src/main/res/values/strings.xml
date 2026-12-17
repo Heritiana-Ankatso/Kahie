@@ -332,6 +332,8 @@
     <string name="tip_dismiss">Got it</string>
     <string name="tip_style">Tip: tap the selected pen again to change its colour and thickness.</string>
     <string name="tip_undo">Tip: tap the page with two fingers to undo, three fingers to redo.</string>
+    <string name="gesture_undone">Undone (two-finger tap). Tap with three fingers to redo.</string>
+    <string name="gesture_redone">Redone (three-finger tap).</string>
     <string name="tip_select">Tip: draw around what you want to move or copy, then drag it.</string>
     <string name="tip_pages">Tip: More → Pages lists every page; the arrows turn pages.</string>
     <string name="tip_pdf">Write on the PDF. + adds a blank page after this one; More → PDF text copies its text.</string>

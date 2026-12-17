@@ -253,6 +253,7 @@ impl PageDoc {
         let mut st = self.state.lock().unwrap();
         st.erasing = Some(HashSet::new());
         st.partial = Some((vec![], 0.0));
+        st.erase_boxes.clear();
     }
 
     /// During a partial eraser gesture: what is left of the strokes being erased (their own

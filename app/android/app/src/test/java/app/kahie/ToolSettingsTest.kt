@@ -1,0 +1,97 @@
+package app.kahie
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ToolSettingsTest {
+    @Test fun defaultsAreTheSizesKahieAlwaysUsed() {
+        val t = ToolSettings()
+        assertEquals(3.0, t.size(ToolKey.PEN), 1e-9)
+        assertEquals(2.4, t.size(ToolKey.PENCIL), 1e-9)
+        assertEquals(7.5, t.size(ToolKey.BRUSH), 1e-9)
+        assertEquals(20.0, t.size(ToolKey.HIGHLIGHTER), 1e-9)
+        assertEquals(9.0, t.size(ToolKey.ERASER_STROKE), 1e-9)
+        assertEquals(9.0, t.size(ToolKey.ERASER_AREA), 1e-9)
+        for (k in ToolKey.entries) assertEquals(ToolSettings.DEFAULT_PRESET, t.presetIndex(k))
+    }
+
+    @Test fun changingOneToolLeavesEveryOtherAlone() {
+        for (k in ToolKey.entries) {
+            val t = ToolSettings()
+            t.setSize(k, 42.0)
+            t.setColor(k, 0xFF2B59C3.toInt())
+            for (o in ToolKey.entries) {
+                if (o == k) continue
+                assertEquals("$k changed $o", ToolSettings.base(o), t.size(o), 1e-9)
+                assertEquals("$k changed the colour of $o", ToolSettings().color(o), t.color(o))
+            }
+            assertEquals(42.0, t.size(k), 1e-9)
+        }
+    }
+
+    @Test fun bigEraserSmallPen() {
+        val t = ToolSettings()
+        t.setPreset(ToolKey.ERASER_AREA, 4)
+        t.setPreset(ToolKey.PEN, 0)
+        assertEquals(4, t.presetIndex(ToolKey.ERASER_AREA))
+        assertEquals(0, t.presetIndex(ToolKey.PEN))
+        assertEquals(ToolSettings.DEFAULT_PRESET, t.presetIndex(ToolKey.ERASER_STROKE))
+        assertEquals(ToolSettings.DEFAULT_PRESET, t.presetIndex(ToolKey.HIGHLIGHTER))
+        assertEquals(9.0 * 2.5, t.size(ToolKey.ERASER_AREA), 1e-9)
+        assertEquals(3.0 * 0.4, t.size(ToolKey.PEN), 1e-9)
+    }
+
+    @Test fun anExactSizeIsNoPreset() {
+        val t = ToolSettings()
+        t.setSize(ToolKey.PEN, 3.3)
+        assertEquals(-1, t.presetIndex(ToolKey.PEN))
+    }
+
+    @Test fun savedAndReadBack() {
+        val t = ToolSettings()
+        t.setSize(ToolKey.PEN, 1.5)
+        t.setSize(ToolKey.ERASER_AREA, 30.0)
+        t.setColor(ToolKey.PENCIL, 0xFFD1495B.toInt())
+        t.setColor(ToolKey.HIGHLIGHTER, 0xFF9BE564.toInt())
+        val u = ToolSettings.decode(t.encode())
+        for (k in ToolKey.entries) {
+            assertEquals(t.size(k), u.size(k), 1e-9)
+            assertEquals(t.color(k), u.color(k))
+        }
+    }
+
+    @Test fun badOrOldStringsKeepTheDefaults() {
+        for (s in listOf(null, "", "garbage", "pen,abc,zz;nib,4", "pen,-3", "pen,NaN", ";;;", "pen")) {
+            val t = ToolSettings.decode(s)
+            for (k in ToolKey.entries) assertEquals(ToolSettings.base(k), t.size(k), 1e-9)
+        }
+        // A good entry among bad ones is kept.
+        assertEquals(5.0, ToolSettings.decode("x,1;pen,5.0,ff000000;y").size(ToolKey.PEN), 1e-9)
+    }
+
+    @Test fun migrationKeepsWhatTheOldSharedPresetDrew() {
+        // The old "thick" preset (1.6) with a blue pen.
+        val t = ToolSettings.migrate(3.0 * 1.6, 20.0 * 1.6, 9.0 * 1.6, 0xFF2B59C3.toInt(), 0xFF7CC6FE.toInt())
+        assertEquals(3.0 * 1.6, t.size(ToolKey.PEN), 1e-9)
+        assertEquals(3.0 * 1.6 * 0.8, t.size(ToolKey.PENCIL), 1e-9)
+        assertEquals(3.0 * 1.6 * 2.5, t.size(ToolKey.BRUSH), 1e-9)
+        assertEquals(9.0 * 1.6, t.size(ToolKey.ERASER_STROKE), 1e-9)
+        assertEquals(9.0 * 1.6, t.size(ToolKey.ERASER_AREA), 1e-9)
+        for (k in ToolKey.entries) if (!k.eraser) assertEquals(3, t.presetIndex(k))
+        assertEquals(0xFF2B59C3.toInt(), t.color(ToolKey.BRUSH))
+        assertEquals(0xFF7CC6FE.toInt(), t.color(ToolKey.HIGHLIGHTER))
+    }
+
+    @Test fun changesAreReported() {
+        val t = ToolSettings()
+        var n = 0
+        t.onChanged = { n++ }
+        t.setSize(ToolKey.PEN, 4.0)
+        t.setSize(ToolKey.PEN, 4.0) // same value: nothing to save
+        t.setColor(ToolKey.ERASER_AREA, 0) // erasers have no colour
+        t.setSize(ToolKey.PEN, -1.0) // refused
+        assertEquals(1, n)
+        assertTrue(t.encode().contains("pen,4.0"))
+    }
+}

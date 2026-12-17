@@ -331,6 +331,8 @@
     <string name="tip_dismiss">Azoko</string>
     <string name="tip_style">Torohevitra: tsindrio indray ny penina voafidy hanovana ny lokony sy ny hateviny.</string>
     <string name="tip_undo">Torohevitra: tsindrio amin\'ny rantsantanana roa ny pejy hanafoanana, telo hamerenana.</string>
+    <string name="gesture_undone">Voafoana (rantsantanana roa). Telo hamerenana.</string>
+    <string name="gesture_redone">Naverina (rantsantanana telo).</string>
     <string name="tip_select">Torohevitra: fehezo ny zavatra tianao hafindra na hadika, dia sintony.</string>
     <string name="tip_pages">Torohevitra: Hafa → Pejy no mampiseho ny pejy rehetra; ny zana-tsipìka no mamadika pejy.</string>
     <string name="tip_pdf">Manorata eo amin\'ny PDF. Ny + dia manampy pejy fotsy aorian\'ity; Hafa → Soratra ao amin\'ny PDF no maka ny soratra.</string>

@@ -330,6 +330,8 @@
     <string name="tip_dismiss">Compris</string>
     <string name="tip_style">Astuce : touchez à nouveau le stylo sélectionné pour changer sa couleur et son épaisseur.</string>
     <string name="tip_undo">Astuce : touchez la page avec deux doigts pour annuler, trois pour rétablir.</string>
+    <string name="gesture_undone">Annulé (deux doigts). Trois doigts pour rétablir.</string>
+    <string name="gesture_redone">Rétabli (trois doigts).</string>
     <string name="tip_select">Astuce : entourez ce que vous voulez déplacer ou copier, puis faites-le glisser.</string>
     <string name="tip_pages">Astuce : Plus → Pages liste toutes les pages ; les flèches tournent les pages.</string>
     <string name="tip_pdf">Écrivez sur le PDF. + ajoute une page vierge après celle-ci ; Plus → Texte du PDF copie son texte.</string>
