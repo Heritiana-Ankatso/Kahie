@@ -28,6 +28,9 @@ class InkView(context: Context) : View(context) {
     private companion object {
         /** Tools that write or erase with a stroke. */
         val INK_TOOLS = setOf(Tool.PEN, Tool.PENCIL, Tool.BRUSH, Tool.HIGHLIGHTER, Tool.ERASER)
+        val PEN_NIBS = setOf(Tool.PEN, Tool.PENCIL, Tool.BRUSH)
+        /** How far a finger that erases moves before it erases (else it was a tap). */
+        const val FINGER_ERASE_SLOP_DP = 4f
     }
 
     /** Optional low-latency renderer for the stroke in progress (see [JetpackWetInk]). */
@@ -65,7 +68,10 @@ class InkView(context: Context) : View(context) {
             if (hadSelection) onSelectionChanged(0)
         }
     var tool = Tool.PEN
-        set(v) { field = v; stopPdfSelect() }
+        set(v) { field = v; if (v in PEN_NIBS) nib = v; stopPdfSelect() }
+    /** The pen, pencil or brush in use, or last used (its colour is [penColor], its width [penWidth]). */
+    var nib = Tool.PEN
+        private set
 
     // ---- PDF text selection (P1-23): drag over the text of the PDF page under the ink ----
     /** While true, a one-pointer drag selects PDF text instead of drawing (see [pdfSelectStart]). */
@@ -138,11 +144,41 @@ class InkView(context: Context) : View(context) {
     /** Turn the page by +1 or -1; returns false when there is no such page. */
     var onPageTurn: (Int) -> Boolean = { false }
     private var slide: android.animation.ValueAnimator? = null
-    var penColor = 0xFF1D1D1F.toInt()
-    var highlighterColor = 0xFFFFE066.toInt()
-    var penWidth = 3.0
-    var highlighterWidth = 20.0
-    var eraserRadius = 9.0
+    /** Every ink tool's own size and colour ([ToolSettings]); saved by EditingUi. */
+    var toolSettings = ToolSettings()
+    /** Colour of the current pen, pencil or brush ([nib]); each keeps its own. */
+    var penColor: Int
+        get() = toolSettings.color(keyOf(nib))
+        set(v) = toolSettings.setColor(keyOf(nib), v)
+    var highlighterColor: Int
+        get() = toolSettings.color(ToolKey.HIGHLIGHTER)
+        set(v) = toolSettings.setColor(ToolKey.HIGHLIGHTER, v)
+    /** Width of the current pen, pencil or brush ([nib]); each keeps its own. */
+    var penWidth: Double
+        get() = toolSettings.size(keyOf(nib))
+        set(v) = toolSettings.setSize(keyOf(nib), v)
+    var highlighterWidth: Double
+        get() = toolSettings.size(ToolKey.HIGHLIGHTER)
+        set(v) = toolSettings.setSize(ToolKey.HIGHLIGHTER, v)
+    /** Radius of the eraser in the mode chosen ([partialEraser]); each mode keeps its own. */
+    var eraserRadius: Double
+        get() = toolSettings.size(eraserKey(partialEraser))
+        set(v) = toolSettings.setSize(eraserKey(partialEraser), v)
+
+    /** The settings of tool [t]; tools without their own (select, text…) use the current nib's. */
+    fun keyOf(t: Tool): ToolKey = when (t) {
+        Tool.PENCIL -> ToolKey.PENCIL
+        Tool.BRUSH -> ToolKey.BRUSH
+        Tool.HIGHLIGHTER -> ToolKey.HIGHLIGHTER
+        Tool.ERASER -> eraserKey(partialEraser)
+        Tool.PEN -> ToolKey.PEN
+        else -> keyOf(nib) // nib is a pen, pencil or brush
+    }
+
+    private fun eraserKey(partial: Boolean) = if (partial) ToolKey.ERASER_AREA else ToolKey.ERASER_STROKE
+
+    /** Radius of the eraser that is erasing now (the stylus's eraser end may use the other mode). */
+    private fun erasingRadius(): Double = toolSettings.size(eraserKey(partialErasing))
     /** Stylus pressure varies the line width; off, every stroke has an even width. */
     var pressure = true
     /** Shape tidying (E2.8): free, suggest or auto; snapping to grid and shapes (E2.9). */
@@ -164,8 +200,14 @@ class InkView(context: Context) : View(context) {
     private var guidedStart: Double? = null
     /** What one finger does once a stylus has been used (default: erase when dragged, select when tapped). */
     var fingerAction = FingerAction.ERASE
-    /** One finger that erases: undecided until it moves past the touch slop (erase) or lifts (tap: select). */
-    private val fingerTap = TapOrDrag(android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat())
+    /**
+     * One finger that erases: undecided until it moves past a small slop (erase) or lifts (tap:
+     * select). The slop is 4 dp, not the system's scroll slop (8 dp or more), so erasing starts
+     * as soon as the finger really moves; a tap moves far less than that.
+     */
+    private val fingerTap = TapOrDrag(
+        minOf(android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat(), FINGER_ERASE_SLOP_DP * resources.displayMetrics.density),
+    )
     /** That finger went down on the selection or one of its handles: it moves, scales or turns it. */
     private var fingerMovesSelection = false
     /** Eraser tool erases only what it touches (P1-11) instead of whole strokes. */
@@ -721,7 +763,7 @@ class InkView(context: Context) : View(context) {
             }
         }
         canvas.restore()
-        eraserCursor?.let { canvas.drawCircle(it[0], it[1], eraserRadius.toFloat() * density, eraserPaint) }
+        eraserCursor?.let { canvas.drawCircle(it[0], it[1], (if (erasing) erasingRadius() else eraserRadius).toFloat() * density, eraserPaint) }
     }
 
     /** The strokes in `cull` (page units), straight from their paths. `moving` ones follow [selMatrix]. */
@@ -795,13 +837,11 @@ class InkView(context: Context) : View(context) {
         wetPath?.let { canvas.drawPath(it.path, it.paint) }
     }
 
-    /** Base width of an ink tool (pencil and brush follow the pen's width preset). */
-    private fun widthFor(t: Tool): Double = when (t) {
-        Tool.HIGHLIGHTER -> highlighterWidth
-        Tool.BRUSH -> penWidth * 2.5
-        Tool.PENCIL -> penWidth * 0.8
-        else -> penWidth
-    }
+    /** Base width of an ink tool: its own setting ([toolSettings]). */
+    private fun widthFor(t: Tool): Double = toolSettings.size(keyOf(t))
+
+    /** Colour of an ink tool: its own setting. */
+    private fun colorFor(t: Tool): Int = toolSettings.color(keyOf(t))
 
     private fun inkToolOf(t: Tool): InkTool = when (t) {
         Tool.HIGHLIGHTER -> InkTool.HIGHLIGHTER
@@ -1020,6 +1060,8 @@ class InkView(context: Context) : View(context) {
                 val idx = e.findPointerIndex(activePointer)
                 if (idx < 0) return true
                 if (fingerTap.pending) {
+                    eraserCursor = floatArrayOf(e.getX(idx), e.getY(idx))
+                    invalidate()
                     if (fingerTap.move(e.getX(idx), e.getY(idx))) {
                         if (selection.isNotEmpty()) clearSelection()
                         startErase(fingerTap.downX, fingerTap.downY, partialEraser)
@@ -1028,10 +1070,14 @@ class InkView(context: Context) : View(context) {
                 } else if (erasing) moveErase(e, idx) else if (drawing) moveInk(e, idx)
             }
             MotionEvent.ACTION_UP -> {
-                if (fingerTap.pending) { if (fingerTap.up(e.eventTime)) tapSelect(e.x, e.y) }
+                if (fingerTap.pending) {
+                    eraserCursor = null
+                    invalidate()
+                    if (fingerTap.up(e.eventTime)) tapSelect(e.x, e.y)
+                }
                 else if (erasing) endErase() else if (drawing) endInk(e)
             }
-            MotionEvent.ACTION_CANCEL -> { fingerTap.cancel(); interruptInk(e) }
+            MotionEvent.ACTION_CANCEL -> { dropFinger(); interruptInk(e) }
         }
         return true
     }
@@ -1109,6 +1155,9 @@ class InkView(context: Context) : View(context) {
             return
         }
         fingerTap.down(e.x, e.y, e.eventTime)
+        // The eraser's ring shows under the finger at once, before it moves.
+        eraserCursor = floatArrayOf(e.x, e.y)
+        invalidate()
     }
 
     /** A finger tap (screen point): select the topmost item under it with its group, or clear the selection. */
@@ -1120,6 +1169,7 @@ class InkView(context: Context) : View(context) {
 
     /** Forget the finger that had not decided yet, and drop a selection move it was making. */
     private fun dropFinger() {
+        if (!erasing && eraserCursor != null) { eraserCursor = null; invalidate() }
         fingerTap.cancel()
         if (fingerMovesSelection) {
             fingerMovesSelection = false
@@ -1384,7 +1434,7 @@ class InkView(context: Context) : View(context) {
         d.setInstrument(instruments.forStroke(s))
         d.beginStrokeTilt(
             inkToolOf(wetTool),
-            ((if (hl) highlighterColor else penColor) and 0xFFFFFF).toUInt(),
+            (colorFor(wetTool) and 0xFFFFFF).toUInt(),
             widthFor(wetTool), x.toDouble(), y.toDouble(), p.toDouble(), t.toDouble(),
         )
         // A stroke along an instrument is moved onto it by the core: draw what it accepts.
@@ -1403,7 +1453,7 @@ class InkView(context: Context) : View(context) {
         wetDirty = true
         snapPreview = null
         drawing = true
-        val color = if (hl) (highlighterColor and 0xFFFFFF) or (90 shl 24) else penColor
+        val color = if (hl) (highlighterColor and 0xFFFFFF) or (90 shl 24) else colorFor(wetTool)
         val sizePx = (widthFor(wetTool) * s).toFloat()
         fastWet = if (guided || (!pressure && !hl)) false else wetInk?.start(e, activePointer, hl, color, sizePx) ?: false
         holdX = e.getX(i); holdY = e.getY(i)
@@ -1493,6 +1543,7 @@ class InkView(context: Context) : View(context) {
         if (fastWet) { wetInk?.cancel(e); fastWet = false }
         if (drawing) doc?.cancelStroke()
         if (erasing) doc?.cancelErase()
+        dropEraseView()
         guidedStart = null
         drawing = false
         wetPath = null
@@ -1531,22 +1582,56 @@ class InkView(context: Context) : View(context) {
         eraseTo(e.getX(idx), e.getY(idx))
     }
 
+    /**
+     * One eraser sample: the core marks what it touches at once (cheap, see `erase_segment`);
+     * what the screen shows of it (hidden strokes, the partial eraser's preview) is brought up
+     * to date once per frame ([eraseView]), not for every sample. A finger sends samples much
+     * faster than the screen refreshes (unbuffered input), and redoing the preview for each one
+     * is what made the eraser fall behind the finger.
+     */
     private fun eraseTo(sx: Float, sy: Float) {
         val d = doc ?: return
         val a = lastErase ?: return
         val bx = toPageX(sx)
         val by = toPageY(sy)
-        if (d.eraseSegment(a[0].toDouble(), a[1].toDouble(), bx.toDouble(), by.toDouble(), (eraserRadius * density / s))) {
-            hidden = d.erasingKeys().toHashSet()
+        if (d.eraseSegment(a[0].toDouble(), a[1].toDouble(), bx.toDouble(), by.toDouble(), (erasingRadius() * density / s))) {
+            eraseHit = true
         }
-        // Partial eraser: show what will be left of the strokes being cut.
-        if (partialErasing && hidden.isNotEmpty()) erasePreview = d.erasePreview().map { toPath(it) }
         lastErase = floatArrayOf(bx, by)
         eraserCursor = floatArrayOf(sx, sy)
+        if (!eraseViewPending) {
+            eraseViewPending = true
+            postOnAnimation(eraseView)
+        }
         invalidate()
     }
 
+    /** New strokes were touched since the last [eraseView]. */
+    private var eraseHit = false
+    private var eraseViewPending = false
+    private val eraseView = Runnable {
+        eraseViewPending = false
+        val d = doc
+        if (erasing && d != null) {
+            if (eraseHit) {
+                eraseHit = false
+                hidden = d.erasingKeys().toHashSet()
+            }
+            // Partial eraser: show what will be left of the strokes being cut.
+            if (partialErasing && hidden.isNotEmpty()) erasePreview = d.erasePreview().map { toPath(it) }
+            invalidate()
+        }
+    }
+
+    /** Forget a pending [eraseView] (the gesture ended or was cancelled). */
+    private fun dropEraseView() {
+        removeCallbacks(eraseView)
+        eraseViewPending = false
+        eraseHit = false
+    }
+
     private fun endErase() {
+        dropEraseView()
         erasing = false
         val changed = doc?.endErase() ?: false
         hidden = emptySet()

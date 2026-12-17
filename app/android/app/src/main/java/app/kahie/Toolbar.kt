@@ -81,9 +81,9 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         val instruments: () -> Unit = {},
         /** Layers dialog (E2.11). */
         val layers: () -> Unit = {},
-        /** One of [EditingUi.widths] chosen on the bar (index); saved as the width preset. */
+        /** One of [EditingUi.widths] chosen on the bar (index), for the current tool only. */
         val widthPreset: (Int) -> Unit = {},
-        /** The width preset in use, to mark its button. */
+        /** The current tool's width preset, to mark its button (-1: an exact width). */
         val currentWidthPreset: () -> Int = { -1 },
         /** Show or hide the page panel (wide screens), or open the page list. */
         val togglePanel: () -> Unit = {},
@@ -1010,6 +1010,9 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         val penFamily = ink.tool in PEN_FAMILY
         val eraser = ink.tool == InkView.Tool.ERASER
         val preview = StrokePreview()
+        // Each tool (and each eraser mode) has its own width and colour: picking another nib or
+        // mode here shows that one's ([syncTool] is set once the rows below exist).
+        var syncTool: () -> Unit = {}
 
         if (penFamily) {
             val nibs = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
@@ -1035,7 +1038,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
                     isClickable = true
                     isFocusable = true
                     background = pressable(10 * dp, (2 * dp).toInt())
-                    setOnClickListener { ink.tool = t; lastNib = t; paintChips(); preview.invalidate(); act.toolChosen(t) }
+                    setOnClickListener { ink.tool = t; lastNib = t; paintChips(); syncTool(); preview.invalidate(); act.toolChosen(t) }
                 }
                 chips += t to v
                 nibs.addView(v, LinearLayout.LayoutParams(0, chipH, 1f))
@@ -1053,11 +1056,12 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
                 setPadding(0, 0, 0, (4 * dp).toInt())
             })
             val modes = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            for (v in eraserModeChips(tall = true) { paletteKey = ""; refreshPalette() }) modes.addView(v, LinearLayout.LayoutParams(0, chipH, 1f))
+            for (v in eraserModeChips(tall = true) { paletteKey = ""; refreshPalette(); syncTool() }) modes.addView(v, LinearLayout.LayoutParams(0, chipH, 1f))
             box.addView(modes)
         }
 
         // The quick colours and the colour wheel, here too (side rail, focus mode, any bar).
+        var fillColors: () -> Unit = {}
         if (!eraser) {
             val hl = ink.tool == InkView.Tool.HIGHLIGHTER
             val colorsRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -1075,6 +1079,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             wheel.onPicked = { fill(); preview.invalidate() }
             wheel.onLive = { preview.invalidate() }
             fill()
+            fillColors = { fill() }
             box.addView(colorsRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = (4 * dp).toInt()
                 gravity = Gravity.CENTER_HORIZONTAL
@@ -1083,15 +1088,17 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
 
         if (!eraser) box.addView(preview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (72 * dp).toInt()).apply { topMargin = (8 * dp).toInt() })
 
-        // Width in millimetres: pen 0.1–3 mm, highlighter 1–12 mm, eraser 1–20 mm across.
-        val (minMm, maxMm) = when {
-            eraser -> 1.0 to 20.0
-            ink.tool == InkView.Tool.HIGHLIGHTER -> 1.0 to 12.0
+        // Width in millimetres, of the tool shown (each has its own): pen and pencil 0.1–3 mm,
+        // brush 0.3–8 mm, highlighter 1–12 mm, eraser 1–40 mm across.
+        fun range(): Pair<Double, Double> = when (ink.tool) {
+            InkView.Tool.ERASER -> 1.0 to 40.0
+            InkView.Tool.HIGHLIGHTER -> 1.0 to 12.0
+            InkView.Tool.BRUSH -> 0.3 to 8.0
             else -> 0.1 to 3.0
         }
-        fun currentMm() = when {
-            eraser -> ink.eraserRadius * 2 / UNITS_PER_MM
-            ink.tool == InkView.Tool.HIGHLIGHTER -> ink.highlighterWidth / UNITS_PER_MM
+        fun currentMm() = when (ink.tool) {
+            InkView.Tool.ERASER -> ink.eraserRadius * 2 / UNITS_PER_MM
+            InkView.Tool.HIGHLIGHTER -> ink.highlighterWidth / UNITS_PER_MM
             else -> ink.penWidth / UNITS_PER_MM
         }
         val valueView = TextView(a).apply {
@@ -1100,32 +1107,37 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             minWidth = (64 * dp).toInt()
         }
-        val steps = ((maxMm - minMm) * 10).toInt()
         val slider = SeekBar(a).apply {
-            max = steps
-            progress = ((currentMm() - minMm) * 10).toInt().coerceIn(0, steps)
             contentDescription = a.getString(if (eraser) R.string.style_eraser_size else if (ink.tool == InkView.Tool.HIGHLIGHTER) R.string.style_highlighter_width else R.string.style_pen_width)
             progressTintList = ColorStateList.valueOf(color(R.color.kahie_accent))
             thumbTintList = ColorStateList.valueOf(color(R.color.kahie_accent))
         }
-        fun show(mm: Double) { valueView.text = "%.1f mm".format(mm) }
-        show(currentMm())
+        fun show(mm: Double) { valueView.text = "%.1f mm".format(mm); slider.stateDescription = valueView.text }
+        fun showSlider() {
+            val (minMm, maxMm) = range()
+            val steps = ((maxMm - minMm) * 10).toInt()
+            slider.max = steps
+            slider.progress = Math.round((currentMm() - minMm) * 10).toInt().coerceIn(0, steps)
+            show(currentMm())
+        }
+        showSlider()
         slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
                 if (!fromUser) return
-                val mm = minMm + p / 10.0
-                when {
-                    eraser -> ink.eraserRadius = mm * UNITS_PER_MM / 2
-                    ink.tool == InkView.Tool.HIGHLIGHTER -> ink.highlighterWidth = mm * UNITS_PER_MM
+                val mm = range().first + p / 10.0
+                // Only the tool shown changes: the pen's width is not the eraser's, nor the pencil's.
+                when (ink.tool) {
+                    InkView.Tool.ERASER -> ink.eraserRadius = mm * UNITS_PER_MM / 2
+                    InkView.Tool.HIGHLIGHTER -> ink.highlighterWidth = mm * UNITS_PER_MM
                     else -> ink.penWidth = mm * UNITS_PER_MM
                 }
                 show(mm)
-                sb.stateDescription = valueView.text
                 preview.invalidate()
             }
             override fun onStartTrackingTouch(sb: SeekBar) {}
             override fun onStopTrackingTouch(sb: SeekBar) {}
         })
+        syncTool = { showSlider(); fillColors(); preview.invalidate() }
         val widthRow = LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1167,7 +1179,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             val hl = ink.tool == InkView.Tool.HIGHLIGHTER
             // On screen, a page unit is about a third of a millimetre: draw at roughly 1:1 with the page at 100 %.
             val scale = a.resources.displayMetrics.xdpi / 25.4f / UNITS_PER_MM.toFloat()
-            val base = ((if (hl) ink.highlighterWidth else ink.penWidth) * scale).toFloat().coerceAtLeast(1f)
+            val base = ((if (hl) ink.highlighterWidth else ink.penWidth) * scale).toFloat().coerceAtLeast(1f) // the nib's own width
             paint.style = Paint.Style.FILL
             paint.color = if (hl) (ink.highlighterColor and 0xFFFFFF) or 0x80000000.toInt() else ink.penColor or OPAQUE
             val left = 16 * dp
@@ -1591,7 +1603,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         }
         val pen = slider(5, 120, ink.penWidth, R.string.style_pen_width)
         val hl = slider(50, 400, ink.highlighterWidth, R.string.style_highlighter_width)
-        val eraser = slider(30, 300, ink.eraserRadius, R.string.style_eraser_size)
+        val eraser = slider(30, 760, ink.eraserRadius, R.string.style_eraser_size)
         box.addView(label(R.string.style_color)); box.addView(hex)
         box.addView(label(R.string.style_pen_width)); box.addView(pen)
         box.addView(label(R.string.style_highlighter_width)); box.addView(hl)

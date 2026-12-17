@@ -104,6 +104,8 @@ class EditingUi(
         private const val PREF_PEN_WIDTH = "penWidthExact"
         private const val PREF_HL_WIDTH = "highlighterWidthExact"
         private const val PREF_ERASER_SIZE = "eraserSizeExact"
+        /** Every tool's own size and colour ([ToolSettings.encode]); replaces the shared prefs above. */
+        private const val PREF_TOOL_SETTINGS = "toolSettings"
         /** What one finger does once a stylus is used ([FingerAction.pref]); unset means erase. */
         private const val PREF_FINGER_ACTION = "fingerAction"
         /** A stylus has touched or hovered over the page on this tablet. */
@@ -125,8 +127,8 @@ class EditingUi(
             0xFFFFB86B.toInt(), 0xFFC9A7FF.toInt(), 0xFF7FE0D0.toInt(), 0xFFFFD1A1.toInt(),
             0xFFD0D0D0.toInt(), 0xFFB5E48C.toInt(), 0xFFFFADAD.toInt(), 0xFFA0C4FF.toInt(),
         )
-        /** Width presets, as factors of the default pen (3), highlighter (20) and eraser (9). */
-        val widths = doubleArrayOf(0.4, 0.6, 1.0, 1.6, 2.5)
+        /** Width presets, as factors of each tool's own base size ([ToolSettings.base]). */
+        val widths = ToolSettings.PRESETS
 
         /** A grid of `colors`, plus "Custom…" (hex) and, with `allowDefault`, "Default" (null). */
         fun pickColor(activity: Activity, colors: IntArray, title: Int, allowDefault: Boolean = true, onPick: (Int?) -> Unit) {
@@ -191,53 +193,46 @@ class EditingUi(
         ink.onStylusSeen = { prefs.edit().putBoolean(PREF_STYLUS_SEEN, true).apply() }
         // Palm rejection looks for the writing hand on this side of the pen.
         ink.palm.leftHanded = prefs.getBoolean(Toolbar.PREF_LEFT_HANDED, false)
-        setWidth(widthPreset())
-        // Exact widths from the style editor override the preset until a preset is chosen again.
-        if (prefs.contains(PREF_PEN_WIDTH)) {
-            ink.penWidth = prefs.getFloat(PREF_PEN_WIDTH, 3f).toDouble()
-            ink.highlighterWidth = prefs.getFloat(PREF_HL_WIDTH, 20f).toDouble()
-            ink.eraserRadius = prefs.getFloat(PREF_ERASER_SIZE, 9f).toDouble()
+        // Each tool's own size and colour. On the first run after the update, take them from the
+        // old shared preset (or exact widths) and colours, so nothing changes until a tool is.
+        ink.toolSettings = prefs.getString(PREF_TOOL_SETTINGS, null)?.let { ToolSettings.decode(it) } ?: run {
+            val f = widths[prefs.getInt("widthPreset", ToolSettings.DEFAULT_PRESET).coerceIn(0, widths.size - 1)]
+            val exact = prefs.contains(PREF_PEN_WIDTH)
+            ToolSettings.migrate(
+                pen = if (exact) prefs.getFloat(PREF_PEN_WIDTH, 3f).toDouble() else 3.0 * f,
+                highlighter = if (exact) prefs.getFloat(PREF_HL_WIDTH, 20f).toDouble() else 20.0 * f,
+                eraser = if (exact) prefs.getFloat(PREF_ERASER_SIZE, 9f).toDouble() else 9.0 * f,
+                penColor = prefs.getInt(PREF_PEN_COLOR, ToolSettings.PEN_COLOR),
+                highlighterColor = prefs.getInt(PREF_HL_COLOR, ToolSettings.HIGHLIGHTER_COLOR),
+            ).also { saveToolSettings(it) }
         }
-        ink.penColor = prefs.getInt(PREF_PEN_COLOR, ink.penColor)
-        ink.highlighterColor = prefs.getInt(PREF_HL_COLOR, ink.highlighterColor)
+        // Saved at every change, so a crash or a killed app keeps them too.
+        ink.toolSettings.onChanged = { saveToolSettings(ink.toolSettings) }
         prefs.getString(PREF_TOOL, null)?.let { name ->
             runCatching { InkView.Tool.valueOf(name) }.getOrNull()?.takeIf { it in RESTORED_TOOLS }?.let { ink.tool = it }
         }
     }
 
+    private fun saveToolSettings(t: ToolSettings) {
+        prefs.edit().putString(PREF_TOOL_SETTINGS, t.encode()).apply()
+    }
+
     /** Save the pen as it is now (see [restore]); called when the activity pauses. */
     fun rememberPen() {
-        val e = prefs.edit()
-            .putInt(PREF_PEN_COLOR, ink.penColor)
-            .putInt(PREF_HL_COLOR, ink.highlighterColor)
+        val e = prefs.edit().putString(PREF_TOOL_SETTINGS, ink.toolSettings.encode())
         if (ink.tool in RESTORED_TOOLS) e.putString(PREF_TOOL, ink.tool.name)
-        if (activeWidthPreset() < 0) {
-            e.putFloat(PREF_PEN_WIDTH, ink.penWidth.toFloat())
-                .putFloat(PREF_HL_WIDTH, ink.highlighterWidth.toFloat())
-                .putFloat(PREF_ERASER_SIZE, ink.eraserRadius.toFloat())
-        } else {
-            e.remove(PREF_PEN_WIDTH).remove(PREF_HL_WIDTH).remove(PREF_ERASER_SIZE)
-        }
         e.apply()
     }
 
-    /** Index into [widths] of the last preset chosen. */
-    fun widthPreset() = prefs.getInt("widthPreset", 2)
+    /**
+     * The thickness ([widths] index) the current tool is at, or -1 after its size was set exactly
+     * (slider, style editor). Each tool has its own: the pen's says nothing about the eraser's.
+     */
+    fun activeWidthPreset(): Int = ink.toolSettings.presetIndex(ink.keyOf(ink.tool))
 
-    /** The preset the widths match now, or -1 after exact widths were set in the style editor. */
-    fun activeWidthPreset(): Int {
-        val i = widthPreset().coerceIn(0, widths.size - 1)
-        val f = widths[i]
-        val same = { a: Double, b: Double -> kotlin.math.abs(a - b) < 1e-6 }
-        return if (same(ink.penWidth, 3.0 * f) && same(ink.highlighterWidth, 20.0 * f) && same(ink.eraserRadius, 9.0 * f)) i else -1
-    }
-
+    /** Thickness [i] for the current tool only (pen, pencil, brush, highlighter or eraser mode). */
     fun setWidth(i: Int) {
-        val f = widths[i.coerceIn(0, widths.size - 1)]
-        ink.penWidth = 3.0 * f
-        ink.highlighterWidth = 20.0 * f
-        ink.eraserRadius = 9.0 * f
-        prefs.edit().putInt("widthPreset", i).remove(PREF_PEN_WIDTH).remove(PREF_HL_WIDTH).remove(PREF_ERASER_SIZE).apply()
+        ink.toolSettings.setPreset(ink.keyOf(ink.tool), i)
     }
 
     // ---------- tool options (P1-10, P1-11) ----------
@@ -266,7 +261,9 @@ class EditingUi(
                 isChecked = ink.tool == t.first
             })
         }
-        group.setOnCheckedChangeListener { _, id -> tools.getOrNull(id - 1000)?.let { ink.clearSelection(); ink.tool = it.first; onDone() } }
+        // Each tool has its own width: the dots below follow the tool picked here.
+        var showWidth: () -> Unit = {}
+        group.setOnCheckedChangeListener { _, id -> tools.getOrNull(id - 1000)?.let { ink.clearSelection(); ink.tool = it.first; showWidth(); onDone() } }
         box.addView(group)
 
         heading(R.string.color)
@@ -302,7 +299,7 @@ class EditingUi(
 
         heading(R.string.width)
         val widthRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        val selected = prefs.getInt("widthPreset", 2)
+        val selected = activeWidthPreset()
         val dots = ArrayList<View>()
         for ((i, f) in widths.withIndex()) {
             val dot = (4 + f * 7) * dp
@@ -321,6 +318,11 @@ class EditingUi(
             v.setOnClickListener { setWidth(i); dots.forEachIndexed { k, d -> d.isSelected = k == i; d.invalidate() }; onDone() }
             dots.add(v)
             widthRow.addView(v)
+        }
+        showWidth = {
+            refreshSwatch(current)
+            val now = activeWidthPreset()
+            dots.forEachIndexed { k, d -> d.isSelected = k == now; d.invalidate() }
         }
         box.addView(widthRow)
 
