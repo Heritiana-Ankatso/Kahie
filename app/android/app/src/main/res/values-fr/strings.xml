@@ -346,7 +346,7 @@
     <string name="tut_org_2">Ouvrez la liste des pages : Plus → Pages.</string>
     <string name="tut_org_3">Créez un cahier : Plus → Cahiers → Nouveau cahier.</string>
     <string name="tut_pdf_title">Annoter un PDF</string>
-    <string name="tut_pdf_1">Ouvrez un PDF : Plus → Cahiers → Plus → Importer un PDF, ou essayez une fiche d\'exemple.</string>
+    <string name="tut_pdf_1">Ouvrez un PDF : Plus → Cahiers → Importer un PDF, ou essayez une fiche d\'exemple.</string>
     <string name="tut_pdf_2">Choisissez le surligneur et passez sur une ligne de texte.</string>
     <string name="tut_pdf_3">Choisissez le stylo et écrivez une réponse sur le PDF.</string>
     <string name="tut_pdf_4">Besoin de place ? Ajoutez une page vierge après celle-ci avec +.</string>

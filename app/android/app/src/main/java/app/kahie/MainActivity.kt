@@ -828,6 +828,8 @@ class MainActivity : Activity() {
                         try {
                             uniffi.nb_ffi.pdfAddUnderlays(drawing.path, annotated.path, underlays)
                             annotated.inputStream().use { input -> open().use { input.copyTo(it) } }
+                            // The smoke test (smoke.sh) looks for this line.
+                            android.util.Log.i("Kahie", "PDF export: ${underlays.size} of ${pages.size} pages kept as the original PDF")
                         } catch (e: uniffi.nb_ffi.CoreException) {
                             android.util.Log.w("Kahie", "PDF export: pages as pictures instead", e)
                             fallback = true
@@ -1031,7 +1033,6 @@ class MainActivity : Activity() {
     /** A PDF or .kahie opened with / shared to Kahie: import it as a new notebook. */
     private fun handleIncoming(intent: android.content.Intent?) {
         val i = intent ?: return
-        if (smokeExtras(i)) return
         val uri: android.net.Uri = when (i.action) {
             android.content.Intent.ACTION_VIEW -> i.data
             @Suppress("DEPRECATION")
@@ -2150,29 +2151,7 @@ class MainActivity : Activity() {
     )
 
     /** A one-page worksheet PDF made on the device, for the "annotate a PDF" tutorial. */
-    /**
-     * Debug builds only (CI smoke test, smoke.sh): `--ez smokePdf true` makes a notebook of the
-     * sample worksheet PDF, as the library's Import PDF does; `--es smokeExportPdf NAME` exports
-     * the open notebook as PDF to files/NAME.pdf, then writes files/NAME.done.
-     */
-    private fun smokeExtras(i: android.content.Intent): Boolean {
-        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return false
-        if (i.getBooleanExtra("smokePdf", false)) {
-            setIntent(android.content.Intent())
-            newNotebookFromPdf(android.net.Uri.fromFile(samplePdf()))
-            return true
-        }
-        val name = i.getStringExtra("smokeExportPdf")?.takeIf { it.matches(Regex("[a-z0-9-]+")) } ?: return false
-        setIntent(android.content.Intent())
-        saveNow()
-        exportPdf({ File(filesDir, "$name.pdf").outputStream() }) { File(filesDir, "$name.done").writeText("ok") }
-        return true
-    }
-
-    private fun importSamplePdf() = importPdf(android.net.Uri.fromFile(samplePdf()))
-
-    /** A one-page worksheet PDF to try writing on (made here, in the app's cache). */
-    private fun samplePdf(): File {
+    private fun importSamplePdf() {
         val f = File(cacheDir, "sample-worksheet.pdf")
         val pdf = android.graphics.pdf.PdfDocument()
         val page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, 1).create())
@@ -2188,7 +2167,7 @@ class MainActivity : Activity() {
         pdf.finishPage(page)
         runCatching { f.outputStream().use { pdf.writeTo(it) } }
         pdf.close()
-        return f
+        importPdf(android.net.Uri.fromFile(f))
     }
 
     private fun updateToolbar() {

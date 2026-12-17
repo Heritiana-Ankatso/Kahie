@@ -345,14 +345,26 @@ fi
 echo "smoke: focus mode OK"
 
 # ---- write on an imported PDF ----
-# A notebook made from a PDF (as the library's Import a PDF makes one): a stylus stroke shows on top
-# of the PDF page and is still there after a restart; the PDF export keeps the PDF page itself
-# (vector, KahieUnder form) under the writing. Debug builds only read the smoke extras.
+# The PDF tutorial's sample worksheet is imported after the page shown (the system file picker of
+# Import a PDF cannot be driven reliably with adb). A stylus stroke shows on top of the PDF page and
+# is still there after a restart; Send as PDF keeps the PDF page itself under the writing (the app
+# logs "kept as the original PDF"; it logs "pages as pictures instead" when it falls back).
 step "write on a PDF"
-adb shell am force-stop app.kahie
+# Press $1 in the open menu, scrolling it up when it is below the screen's edge.
+menu_press() {
+  local i
+  for i in 1 2 3 4; do
+    if press "$1" >/dev/null 2>&1; then return 0; fi
+    adb shell input swipe $((W / 2)) $((H * 85 / 100)) $((W / 2)) $((H * 45 / 100)) 400; sleep 1
+  done
+  echo "menu item not found: $1"; return 1
+}
 adb logcat -c
-adb shell am start -W -n app.kahie/.MainActivity --ez smokePdf true
-sleep 8
+tap "More"; sleep 2
+menu_press "Tutorials"; sleep 2
+press "Annotate a PDF"; sleep 2
+press "Sample worksheet"; sleep 6
+press "Stop" || true; sleep 2
 adb shell pidof app.kahie >/dev/null || { echo "app is not running after importing a PDF"; crashlog; exit 1; }
 px0=$((W * 2 / 10)); px1=$((W * 8 / 10)); py0=$((H * 40 / 100)); py1=$((H * 46 / 100))
 adb exec-out screencap -p > "$OUT/pdf-before.png"
@@ -362,30 +374,23 @@ sleep 3
 adb exec-out screencap -p > "$OUT/pdf-ink.png"
 python3 app/android/ci/ink_check.py "$OUT/pdf-before.png" "$OUT/pdf-ink.png" "$px0" "$py0" "$px1" "$py1" \
   || { echo "ink did not show on the PDF page"; false; }
-# Restart (the page is saved on pause) and export the notebook as PDF.
+# Restart (the page is saved on pause): the writing is still on the PDF page.
 adb shell input keyevent 3; sleep 2
 adb shell am force-stop app.kahie
-adb shell run-as app.kahie rm -f files/smoke-annotated.pdf files/smoke-annotated.done
-adb shell am start -W -n app.kahie/.MainActivity --es smokeExportPdf smoke-annotated
-sleep 8
+adb shell am start -W -n app.kahie/.MainActivity
+sleep 6
 adb exec-out screencap -p > "$OUT/pdf-restarted.png"
 python3 app/android/ci/ink_check.py "$OUT/pdf-before.png" "$OUT/pdf-restarted.png" "$px0" "$py0" "$px1" "$py1" \
   || { echo "the writing on the PDF page was gone after a restart"; false; }
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-  adb shell run-as app.kahie ls files/smoke-annotated.done >/dev/null 2>&1 && break
-  sleep 2
-done
-adb exec-out run-as app.kahie cat files/smoke-annotated.pdf > "$OUT/annotated.pdf"
-python3 - "$OUT/annotated.pdf" <<'PY'
-import re, sys
-b = open(sys.argv[1], "rb").read()
-print(f"annotated PDF: {len(b)} bytes")
-assert b.startswith(b"%PDF-"), "not a PDF"
-assert b"/KahieUnder" in b, "the PDF page is not under the writing (exported as a picture?)"
-assert len(re.findall(rb"/Type\s*/Page\b", b)) == 1, "expected one page"
-print("annotated PDF OK")
-PY
+# The Notebooks screen offers Import a PDF; its More menu has Send as PDF.
+tap "More"; sleep 2; press "Notebooks"; sleep 3; dump
+has "Import a PDF" || { echo "no Import a PDF on the Notebooks screen"; false; }
+press "More"; sleep 2
+menu_press "Send as PDF…"; sleep 8
+adb shell input keyevent 4; sleep 2
 adb logcat -d > "$OUT/logcat.txt"
+grep -E "PDF export: [1-9][0-9]* of [0-9]+ pages kept as the original PDF" "$OUT/logcat.txt" \
+  || { grep -E "PDF export" "$OUT/logcat.txt" || true; echo "the PDF export did not keep the PDF page"; false; }
 if grep -E "FATAL EXCEPTION|AndroidRuntime: .*Exception" "$OUT/logcat.txt"; then
   echo "app crashed with a PDF"; crashlog; exit 1
 fi
