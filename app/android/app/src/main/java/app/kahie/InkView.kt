@@ -23,7 +23,7 @@ import kotlin.math.min
 
 /** Page canvas: stylus/touch/mouse input, pan and zoom, and drawing of the core's geometry. */
 class InkView(context: Context) : View(context) {
-    enum class Tool { PEN, PENCIL, BRUSH, HIGHLIGHTER, ERASER, TEXT, SELECT, MATH, PLOT }
+    enum class Tool { PEN, PENCIL, BRUSH, HIGHLIGHTER, ERASER, TEXT, SELECT, MATH, PLOT, SHAPE }
 
     private companion object {
         /** Tools that write or erase with a stroke. */
@@ -55,6 +55,7 @@ class InkView(context: Context) : View(context) {
             paths.clear()
             tiles.clear()
             stopPdfSelect()
+            shapes.reset()
             Diagnostics.note("page opened")
             fitted = false
             refresh()
@@ -68,7 +69,10 @@ class InkView(context: Context) : View(context) {
             if (hadSelection) onSelectionChanged(0)
         }
     var tool = Tool.PEN
-        set(v) { field = v; if (v in PEN_NIBS) nib = v; stopPdfSelect() }
+        set(v) {
+            if (field == Tool.SHAPE && v != Tool.SHAPE) leaveShapes()
+            field = v; if (v in PEN_NIBS) nib = v; stopPdfSelect()
+        }
     /** The pen, pencil or brush in use, or last used (its colour is [penColor], its width [penWidth]). */
     var nib = Tool.PEN
         private set
@@ -303,6 +307,33 @@ class InkView(context: Context) : View(context) {
         return null
     }
 
+    /** The shape tool: one pointer draws, reshapes or picks a figure (other pointers are ignored). */
+    private fun handleShape(e: MotionEvent) {
+        val d = doc ?: return
+        if (e.pointerCount > 1 && e.actionMasked != MotionEvent.ACTION_CANCEL) return
+        val i = e.actionIndex
+        val changed = shapes.touch(d, e.actionMasked, toPageX(e.getX(i)), toPageY(e.getY(i)), s, snapping,
+            inkToolOf(nib), colorFor(nib), widthFor(nib))
+        val hide = shapes.hiddenKey
+        val want = if (hide == null) emptySet() else setOf(hide)
+        if (want != hidden && !erasing) hidden = want
+        if (changed) invalidate()
+    }
+
+    /** Leaving the shape tool: a polygon being placed is added as it is. */
+    private fun leaveShapes() {
+        shapes.finish(doc, inkToolOf(nib), colorFor(nib).toUInt(), widthFor(nib))
+        shapes.reset()
+        if (!erasing) hidden = emptySet()
+        invalidate()
+    }
+
+    /** Finish the free polygon or polyline being placed (the bar's Finish). */
+    fun finishShape() {
+        shapes.finish(doc, inkToolOf(nib), colorFor(nib).toUInt(), widthFor(nib))
+        invalidate()
+    }
+
     private fun handlePlot(e: MotionEvent) {
         val x = toPageX(e.x)
         val y = toPageY(e.y)
@@ -369,6 +400,9 @@ class InkView(context: Context) : View(context) {
     /** Infinite canvas page (P1-06): no paper edges, zoom 5 %–3 200 %. */
     private var infinite = false
     private val density = resources.displayMetrics.density
+
+    /** The shape tool (figures with draggable points); see [ShapeTool]. */
+    val shapes = ShapeTool(context, density)
 
     // View transform: screen = page * s + (ox, oy)
     private var s = 1f
@@ -455,6 +489,7 @@ class InkView(context: Context) : View(context) {
     })
 
     init {
+        shapes.onChanged = { refresh(); onChanged() }
         isFocusable = true
         setBackgroundColor(context.getColor(R.color.kahie_desk))
         // TalkBack: what this area is (P1-46); writing itself needs a stylus or a finger.
@@ -478,6 +513,7 @@ class InkView(context: Context) : View(context) {
             if (width > 0) fit()
         }
         attachments = d.attachmentBlocks()
+        if (tool == Tool.SHAPE) shapes.sync(d)
         val before = order
         order = d.layout()
         val live = order.toHashSet()
@@ -523,12 +559,7 @@ class InkView(context: Context) : View(context) {
     private fun toPath(g: RenderItem): CachedPath {
         val c = g.coords
         val path = Path()
-        if (c.size >= 2) {
-            path.moveTo(c[0], c[1])
-            var i = 2
-            while (i + 1 < c.size) { path.lineTo(c[i], c[i + 1]); i += 2 }
-            if (g.closed) path.close()
-        }
+        Coords.addTo(path, c, g.closed)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = (g.color.toInt() and 0xFFFFFF) or (0xFF shl 24)
             alpha = (g.alpha * 255).toInt()
@@ -719,6 +750,7 @@ class InkView(context: Context) : View(context) {
         }
         drawPdfSelection(canvas)
         drawWet(canvas)
+        if (tool == Tool.SHAPE) shapes.draw(canvas, s)
         bandPaint.strokeWidth = 1.5f * density / s
         band?.let { canvas.drawRect(it, bandPaint) }
         lassoPts?.let { pts ->
@@ -1030,6 +1062,10 @@ class InkView(context: Context) : View(context) {
         }
         if (tool == Tool.PLOT && !drawing && !erasing) {
             handlePlot(e)
+            return true
+        }
+        if (tool == Tool.SHAPE && !drawing && !erasing) {
+            handleShape(e)
             return true
         }
         if (tool == Tool.MATH && !drawing && !erasing) {

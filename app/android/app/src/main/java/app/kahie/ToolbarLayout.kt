@@ -9,6 +9,7 @@ enum class BarTool(val key: String, val inserts: Boolean) {
     TEXT("text", true),
     MATH("maths", true),
     PLOT("plot", true),
+    SHAPES("shapes", true),
     IMAGE("image", true),
     INSTRUMENTS("instruments", true),
 }

@@ -570,14 +570,24 @@ mod tests {
     #[test]
     fn figure_pieces_stay_apart() {
         let nan = Point::xy(f64::NAN, f64::NAN);
-        let pts = vec![Point::xy(0.0, 0.0), Point::xy(10.0, 0.0), nan, Point::xy(0.0, 5.0), Point::xy(10.0, 5.0)];
+        let pts = vec![
+            Point::xy(0.0, 0.0),
+            Point::xy(10.0, 0.0),
+            nan,
+            Point::xy(0.0, 5.0),
+            Point::xy(10.0, 5.0),
+        ];
         let mut sc = Scene::new(256.0);
         sc.push(Arc::new(InkItem::new(Geom::Line { closed: false }, pts, 1.0, 0, 1.0)));
         let dl = sc.tile(Rect::new(-5.0, -5.0, 20.0, 20.0), 1.0);
-        let DrawOp::Stroke { coords, .. } = &dl.ops[0] else { panic!() };
+        let DrawOp::Stroke { coords, .. } = &dl.ops[0] else {
+            panic!()
+        };
         assert_eq!(coords.len(), 10);
         assert!(coords[4].is_nan());
-        assert!(dl.to_svg(Rect::new(0.0, 0.0, 10.0, 10.0)).contains("M0 0L10 0M0 5L10 5"));
+        assert!(dl
+            .to_svg(Rect::new(0.0, 0.0, 10.0, 10.0))
+            .contains("M0 0L10 0M0 5L10 5"));
     }
 
     #[test]

@@ -43,6 +43,7 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
     private lateinit var ink: InkView
     private lateinit var aids: DrawingAidsUi
+    private lateinit var shapeUi: ShapeUi
     private lateinit var layersUi: LayersUi
     /** Page toolbar (Toolbar.kt): simple/advanced, top/side, left-handed (P1-38, P1-41). */
     private lateinit var toolbar: Toolbar
@@ -149,6 +150,8 @@ class MainActivity : Activity() {
         ink = InkView(this)
         aids = DrawingAidsUi(this, ink, prefs, { doc }) { ink.refresh(); ink.onChanged() }
         aids.load()
+        shapeUi = ShapeUi(this, ink, prefs, { doc }) { ink.onChanged() }
+        shapeUi.load()
         layersUi = LayersUi(this, ink, { doc }) { ink.refresh(); ink.onChanged() }
         ink.onTextTap = { x, y, blockId -> editText(x, y, blockId) }
         // A two- or three-finger tap can come from a hand resting on the page: say what happened,
@@ -1945,6 +1948,7 @@ class MainActivity : Activity() {
         textTool = { toggleTool(InkView.Tool.TEXT, R.string.text_tool_hint) },
         mathTool = { ink.clearSelection(); toggleTool(InkView.Tool.MATH, R.string.math_tool_hint) },
         plotTool = { ink.clearSelection(); toggleTool(InkView.Tool.PLOT, R.string.plot_tool_hint) },
+        shapeTool = { ink.clearSelection(); shapeUi.pick { updateToolbar() } },
         selectTool = {
             ink.lasso = false
             ink.tool = if (ink.tool == InkView.Tool.SELECT) InkView.Tool.PEN else InkView.Tool.SELECT

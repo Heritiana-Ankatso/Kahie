@@ -113,10 +113,44 @@ ICONS = {
     "ic_m_inflections": "kahie-inflections",
     "ic_m_asymptotes": "kahie-asymptotes",
     "ic_m_intersections": "kahie-intersections",
+    # Shape tool (one per kind of figure)
+    "ic_s_segment": "kahie-s-segment",
+    "ic_s_arrow": "kahie-s-arrow",
+    "ic_s_double_arrow": "kahie-s-double-arrow",
+    "ic_s_triangle": "kahie-s-triangle",
+    "ic_s_right_triangle": "kahie-s-right-triangle",
+    "ic_s_square": "kahie-s-square",
+    "ic_s_rectangle": "kahie-s-rectangle",
+    "ic_s_polygon": "kahie-s-polygon",
+    "ic_s_free_polygon": "kahie-s-free-polygon",
+    "ic_s_polyline": "kahie-s-polyline",
+    "ic_s_circle": "kahie-s-circle",
+    "ic_s_ellipse": "kahie-s-ellipse",
+    "ic_s_bezier": "kahie-s-bezier",
+    "ic_s_quadratic": "kahie-s-quadratic",
+    "ic_s_parabola": "kahie-s-parabola",
+    "ic_s_hyperbola": "kahie-s-hyperbola",
 }
 
 # Icons Lucide has no match for, drawn for Kahie on Lucide's grid (24 px, 2 px margin, round caps).
 KAHIE = {
+    # Shape tool: the figure itself, with dots on the points that can be dragged.
+    "kahie-s-segment": '<path d="M4 20 20 4" /><circle cx="4" cy="20" r="1.2" /><circle cx="20" cy="4" r="1.2" />',
+    "kahie-s-arrow": '<path d="M4 20 20 4" /><path d="M11 4h9v9" />',
+    "kahie-s-double-arrow": '<path d="M4 20 20 4" /><path d="M11 4h9v9" /><path d="M13 20H4v-9" />',
+    "kahie-s-triangle": '<path d="M12 4 21 20H3z" />',
+    "kahie-s-right-triangle": '<path d="M4 4v16h16z" /><path d="M4 15h5v5" />',
+    "kahie-s-square": '<path d="M4 4h16v16H4z" />',
+    "kahie-s-rectangle": '<path d="M2 6h20v12H2z" />',
+    "kahie-s-polygon": '<path d="M12 2.5 21.5 9.4 17.9 20.5H6.1L2.5 9.4z" />',
+    "kahie-s-free-polygon": '<path d="M3 7 11 3 21 9 17 20 7 16z" /><circle cx="3" cy="7" r="1.2" /><circle cx="17" cy="20" r="1.2" />',
+    "kahie-s-polyline": '<path d="M2 18 8 8 13 15 22 5" /><circle cx="8" cy="8" r="1.2" /><circle cx="13" cy="15" r="1.2" />',
+    "kahie-s-circle": '<circle cx="12" cy="12" r="9" /><path d="M12 12h9" />',
+    "kahie-s-ellipse": '<path d="M2 12a10 6 0 1 0 20 0a10 6 0 1 0 -20 0z" />',
+    "kahie-s-bezier": '<path d="M3 19C7 3 17 21 21 5" /><path d="M3 19 7 5" /><path d="M21 5 17 19" />',
+    "kahie-s-quadratic": '<path d="M3 20Q12 -4 21 20" />',
+    "kahie-s-parabola": '<path d="M5 3C5 14 9 20 12 20s7-6 7-17" /><path d="M12 13v1" /><path d="M2 21h20" />',
+    "kahie-s-hyperbola": '<path d="M3 3c5 4 5 14 0 18" /><path d="M21 3c-5 4-5 14 0 18" /><path d="M4 4l16 16" /><path d="M20 4 4 20" />',
     # A half-disc with its inner arc and a centre mark.
     "kahie-protractor": '<path d="M2 18a10 10 0 0 1 20 0z" /><path d="M7 18a5 5 0 0 1 10 0" /><path d="M12 8v2" />'
                         '<path d="M5.2 11.2l1.4 1.4" /><path d="M18.8 11.2l-1.4 1.4" />',

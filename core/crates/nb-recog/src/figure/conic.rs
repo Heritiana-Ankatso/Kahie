@@ -55,14 +55,25 @@ impl Parabola {
     }
 
     pub fn paths(&self) -> Vec<Vec<Point>> {
-        vec![(0..=80).map(|i| self.at_t(-self.w + 2.0 * self.w * i as f64 / 80.0)).collect()]
+        vec![(0..=80)
+            .map(|i| self.at_t(-self.w + 2.0 * self.w * i as f64 / 80.0))
+            .collect()]
     }
 
     pub fn handles(&self) -> Vec<Handle> {
         vec![
-            Handle { p: self.v, kind: HandleKind::Centre },
-            Handle { p: self.f, kind: HandleKind::Control },
-            Handle { p: self.at_t(self.w), kind: HandleKind::Size },
+            Handle {
+                p: self.v,
+                kind: HandleKind::Centre,
+            },
+            Handle {
+                p: self.f,
+                kind: HandleKind::Control,
+            },
+            Handle {
+                p: self.at_t(self.w),
+                kind: HandleKind::Size,
+            },
         ]
     }
 
@@ -171,10 +182,22 @@ impl Hyperbola {
     pub fn handles(&self) -> Vec<Handle> {
         let (u, n) = self.axes();
         vec![
-            Handle { p: self.c, kind: HandleKind::Centre },
-            Handle { p: at(self.c, u, self.a), kind: HandleKind::Vertex },
-            Handle { p: at(self.c, n, self.b), kind: HandleKind::Size },
-            Handle { p: self.branch_point(1.0, self.s_max()), kind: HandleKind::Size },
+            Handle {
+                p: self.c,
+                kind: HandleKind::Centre,
+            },
+            Handle {
+                p: at(self.c, u, self.a),
+                kind: HandleKind::Vertex,
+            },
+            Handle {
+                p: at(self.c, n, self.b),
+                kind: HandleKind::Size,
+            },
+            Handle {
+                p: self.branch_point(1.0, self.s_max()),
+                kind: HandleKind::Size,
+            },
         ]
     }
 
@@ -260,11 +283,7 @@ pub fn ellipse_extras(i: &mut Info, c: Point, rx: f64, ry: f64, angle: f64) {
     let f = (a * a - b * b).max(0.0).sqrt();
     i.cm("focal", f, false);
     i.val("eccentricity", f / a, Unit::None, false);
-    i.equation = format!(
-        "x²/{}² + y²/{}² = 1",
-        num(a / UNITS_PER_CM),
-        num(b / UNITS_PER_CM)
-    );
+    i.equation = format!("x²/{}² + y²/{}² = 1", num(a / UNITS_PER_CM), num(b / UNITS_PER_CM));
     if f > 1e-6 {
         i.point(at(c, u, f), "F");
         i.point(at(c, u, -f), "F′");
@@ -293,7 +312,10 @@ mod tests {
         let p = i.values.iter().find(|v| v.key == "p").unwrap().value;
         assert!((p - 2.0).abs() < 1e-9);
         assert_eq!(i.equation, "y² = 4 x");
-        assert!(i.guides.iter().any(|g| matches!(g, super::super::Guide::Point { label, .. } if label == "F")));
+        assert!(i
+            .guides
+            .iter()
+            .any(|g| matches!(g, super::super::Guide::Point { label, .. } if label == "F")));
     }
 
     #[test]

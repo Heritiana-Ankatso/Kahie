@@ -77,6 +77,8 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         val lasso: () -> Unit = {},
         val toolOptions: () -> Unit = {},
         val search: () -> Unit = {},
+        /** The shape tool: pick a shape to draw (2026-12-17). */
+        val shapeTool: () -> Unit = {},
         /** Virtual instruments (E2.10). */
         val instruments: () -> Unit = {},
         /** Layers dialog (E2.11). */
@@ -197,6 +199,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             tools += tool(InkView.Tool.TEXT, R.drawable.ic_m_text, R.string.text_tool) { act.textTool() }
             tools += tool(InkView.Tool.MATH, R.drawable.ic_m_math, R.string.math_tool) { act.mathTool() }
             tools += tool(InkView.Tool.PLOT, R.drawable.ic_m_plot, R.string.plot_tool) { act.plotTool() }
+            tools += tool(InkView.Tool.SHAPE, R.drawable.ic_s_triangle, R.string.shape_tool) { act.shapeTool() }
             tools += iconButton(R.drawable.ic_m_image, R.string.insert) { act.image() }
             tools += divider()
             shapesBtn = iconButton(R.drawable.ic_wand, R.string.shapes) { act.toggleShapes() }
@@ -660,6 +663,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         BarTool.TEXT -> R.drawable.ic_m_text to R.string.text_tool
         BarTool.MATH -> R.drawable.ic_m_math to R.string.math_tool
         BarTool.PLOT -> R.drawable.ic_m_plot to R.string.plot_tool
+        BarTool.SHAPES -> R.drawable.ic_s_triangle to R.string.shape_tool
         BarTool.IMAGE -> R.drawable.ic_m_image to R.string.insert
         BarTool.INSTRUMENTS -> R.drawable.ic_m_ruler to R.string.instruments
     }
@@ -675,6 +679,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             BarTool.TEXT -> tool(InkView.Tool.TEXT, icon, label) { act.textTool() }
             BarTool.MATH -> tool(InkView.Tool.MATH, icon, label) { act.mathTool() }
             BarTool.PLOT -> tool(InkView.Tool.PLOT, icon, label) { act.plotTool() }
+            BarTool.SHAPES -> tool(InkView.Tool.SHAPE, icon, label) { act.shapeTool() }
             BarTool.IMAGE -> iconButton(icon, label) { act.image() }
             BarTool.INSTRUMENTS -> iconButton(icon, label) { act.instruments() }
         }
@@ -701,6 +706,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         BarTool.TEXT -> act.textTool
         BarTool.MATH -> act.mathTool
         BarTool.PLOT -> act.plotTool
+        BarTool.SHAPES -> act.shapeTool
         BarTool.IMAGE -> act.image
         BarTool.INSTRUMENTS -> act.instruments
     }

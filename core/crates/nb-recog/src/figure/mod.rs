@@ -199,7 +199,12 @@ pub struct Info {
 
 impl Info {
     fn val(&mut self, key: &'static str, value: f64, unit: Unit, editable: bool) {
-        self.values.push(Value { key, value, unit, editable });
+        self.values.push(Value {
+            key,
+            value,
+            unit,
+            editable,
+        });
     }
     fn cm(&mut self, key: &'static str, units: f64, editable: bool) {
         self.val(key, units / UNITS_PER_CM, Unit::Cm, editable);
@@ -211,7 +216,11 @@ impl Info {
         self.guides.push(Guide::Point { p, label: label.into() });
     }
     fn line(&mut self, a: Point, b: Point, label: &str) {
-        self.guides.push(Guide::Line { a, b, label: label.into() });
+        self.guides.push(Guide::Line {
+            a,
+            b,
+            label: label.into(),
+        });
     }
 }
 
@@ -361,9 +370,21 @@ impl Figure {
         let (x0, x1, y0, y1) = (a.x.min(b.x), a.x.max(b.x), a.y.min(b.y), a.y.max(b.y));
         let sgn = |v: f64| if v < 0.0 { -1.0 } else { 1.0 };
         Some(match kind {
-            "segment" => Figure::Segment { a, b, heads: Heads::None },
-            "arrow" => Figure::Segment { a, b, heads: Heads::End },
-            "double_arrow" => Figure::Segment { a, b, heads: Heads::Both },
+            "segment" => Figure::Segment {
+                a,
+                b,
+                heads: Heads::None,
+            },
+            "arrow" => Figure::Segment {
+                a,
+                b,
+                heads: Heads::End,
+            },
+            "double_arrow" => Figure::Segment {
+                a,
+                b,
+                heads: Heads::Both,
+            },
             "triangle" => {
                 if x1 - x0 < 2.0 || y1 - y0 < 2.0 {
                     return None;
@@ -527,8 +548,12 @@ impl Figure {
                 let s = head_size(polyline_len(&curve));
                 let mut out = vec![curve];
                 // Tangents at the ends (a control point on its end point: use the other one).
-                let end_dir = unit(sub(*p1, *c1)).or_else(|| unit(sub(*p1, *c0))).or_else(|| unit(sub(*p1, *p0)));
-                let start_dir = unit(sub(*p0, *c0)).or_else(|| unit(sub(*p0, *c1))).or_else(|| unit(sub(*p0, *p1)));
+                let end_dir = unit(sub(*p1, *c1))
+                    .or_else(|| unit(sub(*p1, *c0)))
+                    .or_else(|| unit(sub(*p1, *p0)));
+                let start_dir = unit(sub(*p0, *c0))
+                    .or_else(|| unit(sub(*p0, *c1)))
+                    .or_else(|| unit(sub(*p0, *p1)));
                 if *heads != Heads::None {
                     if let Some(u) = end_dir {
                         out.push(head(*p1, u, s));
@@ -750,8 +775,12 @@ impl Figure {
             Figure::Ellipse { rx, ry, .. } => *rx < 1.0 || *ry < 1.0,
             Figure::Bezier { p0, p1, .. } | Figure::Quadratic { p0, p1, .. } => tiny(sub(*p1, *p0)),
             Figure::Polygon { points, .. } => {
-                let (x0, x1) = points.iter().fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.x), b.max(p.x)));
-                let (y0, y1) = points.iter().fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.y), b.max(p.y)));
+                let (x0, x1) = points
+                    .iter()
+                    .fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.x), b.max(p.x)));
+                let (y0, y1) = points
+                    .iter()
+                    .fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.y), b.max(p.y)));
                 (x1 - x0).max(y1 - y0) < 1.0
             }
             #[cfg(feature = "advanced-shapes")]
@@ -855,10 +884,6 @@ impl Figure {
     pub fn info(&self, advanced: bool) -> Info {
         let mut i = Info::default();
         let label_vertices = |i: &mut Info, vs: &[Point], names: &[&str]| {
-            // Labels just outside each vertex, away from the centroid.
-            let n = vs.len() as f64;
-            let g = pt(vs.iter().map(|p| p.x).sum::<f64>() / n, vs.iter().map(|p| p.y).sum::<f64>() / n);
-            let _ = g;
             for (p, name) in vs.iter().zip(names) {
                 i.point(*p, name);
             }
@@ -877,7 +902,11 @@ impl Figure {
                 i.val("angle_a", corner(*b, *a, *c), Unit::Deg, false);
                 i.val("angle_b", corner(*a, *b, *c), Unit::Deg, false);
                 i.val("angle_c", corner(*a, *c, *b), Unit::Deg, false);
-                i.cm("perimeter", norm(sub(*c, *b)) + norm(sub(*a, *c)) + norm(sub(*b, *a)), false);
+                i.cm(
+                    "perimeter",
+                    norm(sub(*c, *b)) + norm(sub(*a, *c)) + norm(sub(*b, *a)),
+                    false,
+                );
                 i.cm2("area", area(&[*a, *b, *c]));
                 label_vertices(&mut i, &[*a, *b, *c], &["A", "B", "C"]);
             }
@@ -926,7 +955,11 @@ impl Figure {
                 // Ramanujan's approximation of the perimeter.
                 let (a, b) = (*rx, *ry);
                 let hh = ((a - b) / (a + b)).powi(2);
-                i.cm("perimeter", PI * (a + b) * (1.0 + 3.0 * hh / (10.0 + (4.0 - 3.0 * hh).sqrt())), false);
+                i.cm(
+                    "perimeter",
+                    PI * (a + b) * (1.0 + 3.0 * hh / (10.0 + (4.0 - 3.0 * hh).sqrt())),
+                    false,
+                );
                 i.cm2("area", PI * a * b);
                 i.point(*c, "O");
                 #[cfg(feature = "advanced-shapes")]
@@ -1157,7 +1190,10 @@ mod tests {
         assert!(s.set_value("angle", 90.0));
         assert!(s.set_value("length", 5.0));
         let Figure::Segment { b, .. } = s else { panic!() };
-        assert!(close(b.x, 0.0) && close(b.y, -5.0 * UNITS_PER_CM), "90° points up on paper");
+        assert!(
+            close(b.x, 0.0) && close(b.y, -5.0 * UNITS_PER_CM),
+            "90° points up on paper"
+        );
         assert_eq!(s.paths().len(), 2, "shaft and head");
     }
 
@@ -1178,9 +1214,17 @@ mod tests {
 
     #[test]
     fn free_polygon_and_polyline() {
-        let pts = [pt(0.0, 0.0), pt(100.0, 0.0), pt(100.0, 0.5), pt(120.0, 80.0), pt(10.0, 90.0)];
+        let pts = [
+            pt(0.0, 0.0),
+            pt(100.0, 0.0),
+            pt(100.0, 0.5),
+            pt(120.0, 80.0),
+            pt(10.0, 90.0),
+        ];
         let mut p = Figure::from_points("free_polygon", &pts).unwrap();
-        let Figure::Polygon { points, closed } = &p else { panic!() };
+        let Figure::Polygon { points, closed } = &p else {
+            panic!()
+        };
         assert!(*closed);
         assert_eq!(points.len(), 4, "near-duplicate point dropped");
         assert_eq!(p.handles().len(), 4);

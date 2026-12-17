@@ -290,7 +290,11 @@ impl PageDoc {
         let st = self.state.lock().unwrap();
         let (a, b) = snapped_drag(&st, &kind, Point::xy(ax, ay), Point::xy(bx, by), snap, snap_radius);
         let f = Figure::from_drag(&kind, a, b, sides)?;
-        view_of("shape-preview", &stroke_of(f, nb_model::Tool::Pen, color, width), advanced)
+        view_of(
+            "shape-preview",
+            &stroke_of(f, nb_model::Tool::Pen, color, width),
+            advanced,
+        )
     }
 
     /// Add the figure of `shape_preview` to the page (one undo step); returns its id.
@@ -333,7 +337,11 @@ impl PageDoc {
         let st = self.state.lock().unwrap();
         let pts = snapped_points(&st, &xy, snap, snap_radius);
         let f = Figure::from_points(&kind, &pts).or_else(|| Figure::from_points("polyline", &pts))?;
-        view_of("shape-preview", &stroke_of(f, nb_model::Tool::Pen, color, width), advanced)
+        view_of(
+            "shape-preview",
+            &stroke_of(f, nb_model::Tool::Pen, color, width),
+            advanced,
+        )
     }
 
     /// Add the free polygon or polyline through `xy` (see `shape_preview_points`); returns
@@ -404,7 +412,14 @@ impl PageDoc {
     ) -> Option<FigureView> {
         let st = self.state.lock().unwrap();
         let (_, s, f) = figure_item(&st, &id)?;
-        let g = dragged(&st, &id, f, handle as usize, Point::xy(x, y), snap.then_some(snap_radius))?;
+        let g = dragged(
+            &st,
+            &id,
+            f,
+            handle as usize,
+            Point::xy(x, y),
+            snap.then_some(snap_radius),
+        )?;
         view_of("shape-preview", &stroke_of(g, s.tool, s.color, s.width), advanced)
     }
 
@@ -413,8 +428,17 @@ impl PageDoc {
     #[allow(clippy::too_many_arguments)]
     pub fn figure_drop(&self, id: String, handle: u32, x: f64, y: f64, snap: bool, snap_radius: f64) -> bool {
         let mut st = self.state.lock().unwrap();
-        let Some((_, s, f)) = figure_item(&st, &id) else { return false };
-        let Some(g) = dragged(&st, &id, f, handle as usize, Point::xy(x, y), snap.then_some(snap_radius)) else {
+        let Some((_, s, f)) = figure_item(&st, &id) else {
+            return false;
+        };
+        let Some(g) = dragged(
+            &st,
+            &id,
+            f,
+            handle as usize,
+            Point::xy(x, y),
+            snap.then_some(snap_radius),
+        ) else {
             return false;
         };
         let s = stroke_of(g, s.tool, s.color, s.width);
@@ -432,7 +456,9 @@ impl PageDoc {
     /// angles in degrees). One undo step; false when the value is not accepted.
     pub fn set_figure_value(&self, id: String, key: String, value: f64) -> bool {
         let mut st = self.state.lock().unwrap();
-        let Some((_, s, f)) = figure_item(&st, &id) else { return false };
+        let Some((_, s, f)) = figure_item(&st, &id) else {
+            return false;
+        };
         let mut g = f.clone();
         if !value.is_finite() || !g.set_value(&key, value) {
             return false;
@@ -498,7 +524,19 @@ mod tests {
     fn triangle_is_added_and_its_vertex_dragged() {
         let doc = PageDoc::new_in_memory();
         let id = doc
-            .add_shape("triangle".into(), 100.0, 300.0, 300.0, 100.0, 0, false, 0.0, InkTool::Pen, 0, 2.0)
+            .add_shape(
+                "triangle".into(),
+                100.0,
+                300.0,
+                300.0,
+                100.0,
+                0,
+                false,
+                0.0,
+                InkTool::Pen,
+                0,
+                2.0,
+            )
             .unwrap();
         let v = doc.figure_view(id.clone(), false).unwrap();
         assert_eq!(v.handles.len(), 3);
@@ -518,7 +556,19 @@ mod tests {
     fn typed_radius_changes_the_circle() {
         let doc = PageDoc::new_in_memory();
         let id = doc
-            .add_shape("circle".into(), 300.0, 300.0, 350.0, 300.0, 0, false, 0.0, InkTool::Pen, 0, 2.0)
+            .add_shape(
+                "circle".into(),
+                300.0,
+                300.0,
+                350.0,
+                300.0,
+                0,
+                false,
+                0.0,
+                InkTool::Pen,
+                0,
+                2.0,
+            )
             .unwrap();
         assert!(doc.set_figure_value(id.clone(), "radius".into(), 3.0));
         let i = doc.figure_info(id.clone(), false).unwrap();
@@ -529,8 +579,20 @@ mod tests {
     #[test]
     fn drags_snap_to_other_corners_and_angles() {
         let doc = PageDoc::new_in_memory();
-        doc.add_shape("square".into(), 100.0, 100.0, 200.0, 200.0, 0, false, 0.0, InkTool::Pen, 0, 2.0)
-            .unwrap();
+        doc.add_shape(
+            "square".into(),
+            100.0,
+            100.0,
+            200.0,
+            200.0,
+            0,
+            false,
+            0.0,
+            InkTool::Pen,
+            0,
+            2.0,
+        )
+        .unwrap();
         // A segment started near the square's corner (200, 100) starts on it.
         let v = doc
             .shape_preview("segment".into(), 203.0, 98.0, 400.0, 103.0, 0, true, 8.0, false, 0, 2.0)
@@ -556,7 +618,15 @@ mod tests {
         assert!(!v.item.closed);
         assert_eq!(v.info.kind, "polyline");
         assert!(doc
-            .add_shape_points("free_polygon".into(), xy[..4].to_vec(), false, 0.0, InkTool::Pen, 0, 2.0)
+            .add_shape_points(
+                "free_polygon".into(),
+                xy[..4].to_vec(),
+                false,
+                0.0,
+                InkTool::Pen,
+                0,
+                2.0
+            )
             .is_none());
         assert_eq!(doc.figure_at(150.0, 101.0, 4.0), Some(id));
     }
@@ -570,7 +640,19 @@ mod tests {
         let id = {
             let doc = PageDoc::open(path.clone()).unwrap();
             let id = doc
-                .add_shape("rectangle".into(), 100.0, 100.0, 300.0, 200.0, 0, false, 0.0, InkTool::Pen, 0, 2.0)
+                .add_shape(
+                    "rectangle".into(),
+                    100.0,
+                    100.0,
+                    300.0,
+                    200.0,
+                    0,
+                    false,
+                    0.0,
+                    InkTool::Pen,
+                    0,
+                    2.0,
+                )
                 .unwrap();
             assert!(doc.set_figure_value(id.clone(), "width".into(), 4.0));
             id
@@ -588,7 +670,19 @@ mod tests {
     fn hyperbola_branches_render_apart() {
         let doc = PageDoc::new_in_memory();
         let id = doc
-            .add_shape("hyperbola".into(), 400.0, 400.0, 460.0, 440.0, 0, false, 0.0, InkTool::Pen, 0, 2.0)
+            .add_shape(
+                "hyperbola".into(),
+                400.0,
+                400.0,
+                460.0,
+                440.0,
+                0,
+                false,
+                0.0,
+                InkTool::Pen,
+                0,
+                2.0,
+            )
             .unwrap();
         let v = doc.figure_view(id.clone(), true).unwrap();
         assert!(v.item.coords.iter().any(|c| c.is_nan()), "pen-up between the branches");
