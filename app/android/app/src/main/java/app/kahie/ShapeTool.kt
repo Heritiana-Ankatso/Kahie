@@ -363,7 +363,9 @@ object FigureText {
         f.maximumFractionDigits = decimals
         f.minimumFractionDigits = 0
         f.isGroupingUsed = false
-        return f.format(if (v == 0.0) 0.0 else v) // no "-0"
+        // A value that rounds to zero reads 0, not -0.
+        val tiny = 0.5 * Math.pow(10.0, -decimals.toDouble())
+        return f.format(if (kotlin.math.abs(v) < tiny) 0.0 else v)
     }
 
     /** A typed number: a comma or a point for the decimals, spaces ignored; null if not a number. */
