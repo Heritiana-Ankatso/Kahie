@@ -237,6 +237,14 @@ echo "smoke: finger tap selects OK"
 # ---- a colour tapped while something is selected recolours it ----
 # With the stroke still selected, tap the quick colour Red: the stroke turns red and stays selected.
 step "recolour selection"
+# On a phone the tool row is wider than the screen and scrolls: bring its colours into view by
+# swiping the row (not the page) from right to left.
+dump
+if ! python3 app/android/ci/ui.py "$OUT/ui.xml" "Red" >/dev/null; then
+  read -r _ ty < <(python3 app/android/ci/ui.py "$OUT/ui.xml" "Pen")
+  adb shell input swipe "$((W * 9 / 10))" "$ty" "$((W / 10))" "$ty" 400
+  sleep 1
+fi
 press "Red"
 sleep 2
 dump
