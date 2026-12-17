@@ -393,7 +393,12 @@ python3 app/android/ci/ink_check.py "$OUT/pdf-before.png" "$OUT/pdf-restarted.pn
   || { echo "the writing on the PDF page was gone after a restart"; false; }
 # The Notebooks screen offers Import a PDF; its More menu has Send as PDF.
 tap "More"; sleep 2; press "Notebooks"; sleep 3; dump
-has "Import a PDF" || { echo "no Import a PDF on the Notebooks screen"; false; }
+# The header's actions scroll sideways when they don't fit; slide them once if needed.
+if ! has "Import a PDF" && xy=$(python3 app/android/ci/ui.py "$OUT/ui.xml" "Trash"); then
+  read -r hx hy <<<"$xy"; adb shell input swipe "$hx" "$hy" $(( hx - 600 )) "$hy" 300; sleep 1; dump
+fi
+has "Import a PDF" || { echo "no Import a PDF on the Notebooks screen"; python3 app/android/ci/ui.py "$OUT/ui.xml" --labels; false; }
+[ -z "${hx:-}" ] || { adb shell input swipe $(( hx - 600 )) "$hy" "$hx" "$hy" 300; sleep 1; }
 press "More"; sleep 2
 menu_press "Send as PDF…"; sleep 8
 adb shell input keyevent 4; sleep 2

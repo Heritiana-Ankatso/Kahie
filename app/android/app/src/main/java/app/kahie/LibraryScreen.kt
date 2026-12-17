@@ -95,7 +95,7 @@ class LibraryScreen(
         action(str(R.string.lib_new_folder)) {
             ask(R.string.lib_new_folder, "") { t -> if (t.isNotEmpty()) { library.addFolder(folder, t); render() } }
         }
-        action(str(R.string.lib_import_pdf)) { dismiss(); host.importPdf(folder) }
+        iconAction(R.drawable.ic_m_import_pdf, str(R.string.lib_import_pdf)) { dismiss(); host.importPdf(folder) }
         primaryAction(icon = R.drawable.ic_plus, label = str(R.string.new_notebook)) { dismiss(); host.newNotebook(folder) }
         if (path.isNotEmpty()) {
             header.addView(label((listOf(str(R.string.notebooks)) + path.map { it.title }).joinToString("  ›  "), 13f, MUTED))
