@@ -72,6 +72,7 @@ impl Circle {
                     r: (rx + ry) / 2.0,
                 })
             }
+            Shape::Figure(f) => f.as_circle().map(|(c, r)| Circle { cx: c.x, cy: c.y, r }),
             _ => None,
         }
     }
@@ -295,6 +296,8 @@ impl Snapper {
                     label: *label,
                 }
             }
+            // Drawn figures are exact already; their points snap while they are drawn.
+            Shape::Figure(_) => shape.clone(),
         }
     }
 }
@@ -334,6 +337,7 @@ pub fn key_points(shape: &Shape) -> Vec<Point> {
             v
         }
         Shape::Ellipse { cx, cy, .. } => vec![Point::xy(*cx, *cy)],
+        Shape::Figure(f) => f.key_points(),
     }
 }
 

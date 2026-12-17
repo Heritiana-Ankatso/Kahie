@@ -8,7 +8,6 @@
 use super::{item_key, GeometryKind, PageDoc, RenderItem};
 use nb_ink::Point;
 use nb_model::{Content, Interp};
-use nb_recog::Shape;
 use nb_render::{DrawOp, Geom, InkItem, Rect, Scene};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -70,8 +69,8 @@ fn to_item(s: &nb_model::Stroke) -> InkItem {
     let alpha = nib.alpha();
     match &s.interp {
         Some(Interp { shape, show: true }) => {
-            let closed = !matches!(shape, Shape::Line { .. } | Shape::Polygon { closed: false, .. });
-            let pts: Vec<Point> = shape.points();
+            let closed = shape.closed();
+            let pts: Vec<Point> = shape.outline();
             InkItem::new(
                 Geom::Line { closed },
                 pts,

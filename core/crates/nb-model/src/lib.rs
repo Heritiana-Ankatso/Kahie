@@ -171,6 +171,7 @@ impl Similarity {
                 *ry *= self.scale;
                 *angle += self.angle;
             }
+            Shape::Figure(f) => f.map(&|p| self.point(&p), self.scale, self.angle),
         }
     }
 }

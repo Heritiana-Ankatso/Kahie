@@ -997,14 +997,35 @@ impl CrdtPage {
                     (Some(r), Some(q)) => (q.x - (f[0] * r.x + f[2] * r.y), q.y - (f[1] * r.x + f[3] * r.y)),
                     _ => (num(m.get("dx")), num(m.get("dy"))),
                 };
-                debug_assert!(
-                    raw.len() == b.points.len()
-                        && raw.iter().zip(&b.points).all(|(r, q)| {
-                            (f[0] * r.x + f[2] * r.y + dx - q.x).abs() < 1e-3
-                                && (f[1] * r.x + f[3] * r.y + dy - q.y).abs() < 1e-3
-                        }),
-                    "stroke update must be a transform of the stored ink (ADR-0003)"
-                );
+                let fits = raw.len() == b.points.len()
+                    && raw.iter().zip(&b.points).all(|(r, q)| {
+                        (f[0] * r.x + f[2] * r.y + dx - q.x).abs() < 1e-3
+                            && (f[1] * r.x + f[3] * r.y + dy - q.y).abs() < 1e-3
+                    });
+                let figure = b.interp.as_ref().is_some_and(|i| i.shape.figure().is_some());
+                if !fits && figure {
+                    // A drawn figure has no handwriting: its ink is its outline, rewritten when
+                    // one of its points is dragged or a value typed in.
+                    let pts = inkcodec::quantize(&b.points);
+                    m.insert("ink", LoroValue::Binary(inkcodec::encode(&pts).into()))
+                        .expect("insert");
+                    m.insert("xf", LoroValue::Null).expect("insert");
+                    m.insert("dx", 0.0).expect("insert");
+                    m.insert("dy", 0.0).expect("insert");
+                    self.ink_cache.insert(new.id.clone(), Arc::new(pts));
+                    if a.color != b.color {
+                        m.insert("color", i64::from(b.color)).expect("insert");
+                    }
+                    if a.width != b.width {
+                        m.insert("width", b.width).expect("insert");
+                    }
+                    if a.tool != b.tool {
+                        m.insert("tool", b.tool.name()).expect("insert");
+                    }
+                    m.insert("interp", interp_value(&b.interp)).expect("insert");
+                    return;
+                }
+                debug_assert!(fits, "stroke update must be a transform of the stored ink (ADR-0003)");
                 if a.frame != b.frame {
                     let xf = if f == IDENTITY {
                         LoroValue::Null

@@ -32,6 +32,7 @@ mod parts;
 mod pdf;
 mod raster;
 mod search;
+mod shapes;
 mod sync;
 mod tools;
 pub use cas::{cas_available, cas_command, cas_eval, CasAnswer, CasOp};
@@ -41,6 +42,7 @@ pub use kahie_file::{export_kahie, import_kahie};
 pub use library::{LibraryDoc, LibraryEntry, LibraryKind};
 pub use notebook::{NotebookDoc, OutlineEntry, OutlineKind};
 pub use pdf::{pdf_extract_text, pdf_file, pdf_import, PdfPageRef, PdfPageSize, PdfSelection, PdfWord};
+pub use shapes::{shape_kinds, FigureGuide, FigureHandle, FigureInfo, FigureValue, FigureView, ShapeKind};
 pub use search::{parse_page_range, HitKind, SearchHit, SearchIndex};
 pub use sync::{sync_page_once, SyncListener, SyncSession, SyncStatus};
 pub use tools::{InstrumentKind, InstrumentSpec, TidyMode};
@@ -458,7 +460,8 @@ pub(crate) fn editable_only(page: &nb_model::Page, ids: Vec<String>) -> Vec<Stri
 
 fn stroke_shape_points(s: &Stroke) -> Option<Vec<Point>> {
     match &s.interp {
-        Some(Interp { shape, show: true }) => Some(shape.points()),
+        // A figure's pieces stay apart: hit tests skip the NaN pen-ups between them.
+        Some(Interp { shape, show: true }) => Some(shape.outline()),
         _ => None,
     }
 }
@@ -485,6 +488,10 @@ fn item_key(item: &Item) -> String {
                     p.y.to_bits().hash(&mut h);
                 }
             }
+            // A figure's own parameters too (a drag can leave every drawn point where it was).
+            if let Some(f) = i.shape.figure() {
+                serde_json::to_string(f).unwrap_or_default().hash(&mut h);
+            }
         }
     } else {
         // Blocks: any change to content or position gives a new key.
@@ -503,11 +510,11 @@ fn render_stroke(key: String, s: &Stroke) -> RenderItem {
         Some(Interp { shape, show: true }) => RenderItem {
             key,
             kind: GeometryKind::Line,
-            closed: !matches!(shape, Shape::Line { .. } | Shape::Polygon { closed: false, .. }),
+            closed: shape.closed(),
             color: s.color,
             alpha,
             width: (s.width * 0.9) as f32,
-            coords: flat(&shape.points()),
+            coords: flat(&shape.outline()),
         },
         _ => RenderItem {
             key,
