@@ -3,7 +3,7 @@
 # the text (with the CAS), maths, plot and pages tools, with a screenshot after each; nothing may crash.
 # Ink written over a plot must show (plots lie under the ink).
 # Last, the stylus and finger defaults: a stylus stroke draws, a finger dragged over it erases it,
-# and a finger tap selects a stroke. On a tablet size: the page panel, the area eraser, dragging a page,
+# and a finger tap selects a stroke; tapping a colour then recolours it. On a tablet size: the page panel, the area eraser, dragging a page,
 # and focus mode. The customize-toolbar dialog opens from More.
 # Run from the repository root with an emulator attached (CI: android.yml, job "smoke").
 set -Eeuo pipefail
@@ -232,11 +232,31 @@ sleep 2
 dump
 python3 app/android/ci/ui.py "$OUT/ui.xml" "Selection actions" >/dev/null || { echo "a finger tap on a stroke did not select it"; false; }
 adb exec-out screencap -p > "$OUT/finger-selected.png"
+echo "smoke: finger tap selects OK"
+
+# ---- a colour tapped while something is selected recolours it ----
+# With the stroke still selected, tap the quick colour Red: the stroke turns red and stays selected.
+step "recolour selection"
+# On a phone the tool row is wider than the screen and scrolls: bring its colours into view by
+# swiping the row (not the page) from right to left.
+dump
+if ! python3 app/android/ci/ui.py "$OUT/ui.xml" "Red" >/dev/null; then
+  read -r _ ty < <(python3 app/android/ci/ui.py "$OUT/ui.xml" "Pen")
+  adb shell input swipe "$((W * 9 / 10))" "$ty" "$((W / 10))" "$ty" 400
+  sleep 1
+fi
+press "Red"
+sleep 2
+dump
+python3 app/android/ci/ui.py "$OUT/ui.xml" "Selection actions" >/dev/null || { echo "the selection was lost when a colour was tapped"; false; }
+adb exec-out screencap -p > "$OUT/recoloured.png"
+python3 app/android/ci/color_check.py "$OUT/finger-selected.png" "$OUT/recoloured.png" "$sx0" "$((sy0 - 12))" "$sx1" "$((sy0 + 12))"
+echo "smoke: recolour selection OK"
 adb shell input tap "$((W * 3 / 4))" "$((H * 72 / 100))"
 sleep 2
 dump
 if python3 app/android/ci/ui.py "$OUT/ui.xml" "Selection actions" >/dev/null; then echo "a finger tap on an empty spot did not clear the selection"; false; fi
-echo "smoke: finger tap selects OK"
+echo "smoke: tap on empty spot clears the selection OK"
 
 # ---- page panel (wide screens) ----
 # Pretend to be a tablet (800 dp wide) so the page panel docks at the left; hide it with its ‹
