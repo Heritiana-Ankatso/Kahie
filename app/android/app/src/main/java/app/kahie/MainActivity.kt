@@ -153,8 +153,10 @@ class MainActivity : Activity() {
         aids.load()
         layersUi = LayersUi(this, ink, { doc }) { ink.refresh(); ink.onChanged() }
         ink.onTextTap = { x, y, blockId -> editText(x, y, blockId) }
-        ink.onUndoGesture = { if (doc?.undo() == true) { ink.refresh(); ink.onChanged() } }
-        ink.onRedoGesture = { if (doc?.redo() == true) { ink.refresh(); ink.onChanged() } }
+        // A two- or three-finger tap can come from a hand resting on the page: say what happened,
+        // so ink brought back by an undo is not taken for erased ink returning by itself.
+        ink.onUndoGesture = { if (doc?.undo() == true) { ink.refresh(); ink.onChanged(); toast(getString(R.string.gesture_undone)) } }
+        ink.onRedoGesture = { if (doc?.redo() == true) { ink.refresh(); ink.onChanged(); toast(getString(R.string.gesture_redone)) } }
         val renderer = MathRenderer(this) { ink.invalidate() }
         mathRenderer = renderer
         ink.math = renderer

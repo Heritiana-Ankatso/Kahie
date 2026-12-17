@@ -21,8 +21,10 @@ import kotlin.math.floor
  * `nb-render`: only the strokes that touch the tile, with level-of-detail geometry), and then the
  * bitmaps are redrawn while the user pans or zooms. A change to the page only dirties the tiles
  * it touches. Tiles are built on the UI thread within a small time budget per frame; whatever is
- * not ready yet is covered by older tiles (stretched) or drawn directly, so the page is always
- * correct and never blank.
+ * not ready yet is covered by up-to-date tiles of another zoom (stretched) or drawn directly, so
+ * the page is always correct and never blank. A dirty tile's old bitmap is never shown: it can
+ * hold ink that was erased since (it used to be shown for a few frames, so erased strokes
+ * flashed back while erasing on a full page).
  *
  * Highlighter and pencil strokes (alpha below 1) go to a second bitmap per tile that is blended
  * with MULTIPLY, as they are on the paper and PDF below the ink. Everything else is drawn with
@@ -36,6 +38,8 @@ class InkTiles {
         /** A zoom is "settled" after this long without change; then tiles are rebuilt for it. */
         private const val SETTLE_MS = 120L
         private const val MAX_BYTES = 96L * 1024 * 1024
+        /** Antialiasing reaches about this far (screen pixels) outside a stroke's outline. */
+        private const val EDGE_PX = 2f
     }
 
     private class Tile(val epoch: Int, val tx: Int, val ty: Int, val scale: Float, val world: Float) {
@@ -85,9 +89,17 @@ class InkTiles {
         for (t in tiles.values) t.dirty = true
     }
 
-    /** The ink in `r` (page units) changed. */
+    /**
+     * The ink in `r` (page units) changed. Each tile also takes the antialiased edge it drew
+     * around `r` ([EDGE_PX] screen pixels at the tile's zoom; far out that is more than the
+     * caller's padding), so no faint outline of erased ink is left in a neighbouring tile.
+     */
     fun invalidate(r: RectF) {
-        for (t in tiles.values) if (!t.dirty && RectF.intersects(t.rect, r)) t.dirty = true
+        for (t in tiles.values) {
+            if (t.dirty) continue
+            val pad = EDGE_PX / t.scale
+            if (t.rect.left < r.right + pad && r.left - pad < t.rect.right && t.rect.top < r.bottom + pad && r.top - pad < t.rect.bottom) t.dirty = true
+        }
     }
 
     private fun release(t: Tile) {
@@ -186,12 +198,13 @@ class InkTiles {
                 if (builtNow == 0 || elapsed < BUDGET_MS) { build(t, doc, excluded); builtNow++ }
             }
             if (!t.dirty) { drawTile(canvas, t, ox, oy, s); continue }
-            // Not ready: cover it with what exists, else draw the strokes directly.
+            // Not ready: cover it with up-to-date tiles of another zoom that cover it whole, else
+            // draw the strokes directly. Never its own old bitmap or another dirty tile: those
+            // can show ink that was erased since.
             pending = true
             var covered = false
-            if (t.ink != null) { drawTile(canvas, t, ox, oy, s); covered = true }
-            else for (o in tiles.values) {
-                if (o === t || o.ink == null || !RectF.intersects(o.rect, t.rect)) continue
+            if (coveredByClean(t)) for (o in tiles.values) {
+                if (o === t || o.dirty || o.ink == null || !RectF.intersects(o.rect, t.rect)) continue
                 drawTile(canvas, o, ox, oy, s, t.rect)
                 covered = true
             }
@@ -211,6 +224,20 @@ class InkTiles {
         }
         trim()
         return pending
+    }
+
+    /** Clean tiles with bitmaps cover all of `t` (else a part would be left blank or stale). */
+    private fun coveredByClean(t: Tile): Boolean {
+        var area = 0f
+        for (o in tiles.values) {
+            if (o === t || o.dirty || o.ink == null) continue
+            val w = minOf(o.rect.right, t.rect.right) - maxOf(o.rect.left, t.rect.left)
+            val h = minOf(o.rect.bottom, t.rect.bottom) - maxOf(o.rect.top, t.rect.top)
+            if (w > 0f && h > 0f) area += w * h
+        }
+        // Tiles of one zoom never overlap; tiles of two older zooms rarely do. When the area is
+        // short, part of `t` would show nothing, so it is drawn directly instead.
+        return area >= t.rect.width() * t.rect.height() * 0.999f
     }
 
     private fun trim() {

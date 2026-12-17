@@ -8,7 +8,7 @@ use nb_model::{Content, Interp, Item, Op, Page, Stroke, Tool, IDENTITY};
 use nb_recog::{recognize, Shape};
 use nb_store::Store;
 use std::collections::hash_map::DefaultHasher;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -17,6 +17,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 uniffi::setup_scaffolding!();
 
 mod cas;
+#[cfg(test)]
+mod consistency;
 mod docexport;
 mod editing;
 mod guides;
@@ -29,6 +31,7 @@ mod notebook;
 mod parts;
 mod pdf;
 mod raster;
+mod recolor;
 mod search;
 mod sync;
 mod tools;
@@ -336,6 +339,9 @@ pub(crate) struct State {
     erasing: Option<HashSet<String>>,
     /// Partial eraser gesture (P1-11): the eraser path so far and its largest radius.
     partial: Option<(Vec<(Point, Point)>, f64)>,
+    /// Bounds of the items seen by the eraser gesture in progress (a cheap first test, so each
+    /// eraser sample does not walk every point of every stroke on the page); cleared with it.
+    pub(crate) erase_boxes: HashMap<String, nb_model::Rect>,
     seq: u64,
     /// Ink strokes drawn with a pen since the last `clear_fresh` (for converting new
     /// handwriting to text automatically); may name strokes erased or undone since.
@@ -461,15 +467,25 @@ fn stroke_shape_points(s: &Stroke) -> Option<Vec<Point>> {
 fn item_key(item: &Item) -> String {
     let mut h = DefaultHasher::new();
     if let Content::Stroke(s) = &item.content {
+        // Everything the geometry depends on (the UI keeps one path per key, so a stroke whose
+        // look changes must get a new key or the old ink stays on screen): a sample of the
+        // points with the last one, colour, width, tool (nib and transparency) and the shape.
         s.points.len().hash(&mut h);
-        for p in s.points.iter().step_by(7) {
+        for p in s.points.iter().step_by(7).chain(s.points.last()) {
             p.x.to_bits().hash(&mut h);
             p.y.to_bits().hash(&mut h);
         }
         s.color.hash(&mut h);
         s.width.to_bits().hash(&mut h);
+        std::mem::discriminant(&s.tool).hash(&mut h);
         if let Some(i) = &s.interp {
             i.show.hash(&mut h);
+            if i.show {
+                for p in i.shape.points() {
+                    p.x.to_bits().hash(&mut h);
+                    p.y.to_bits().hash(&mut h);
+                }
+            }
         }
     } else {
         // Blocks: any change to content or position gives a new key.
@@ -801,13 +817,18 @@ impl PageDoc {
         let mut st = self.state.lock().unwrap();
         st.erasing = Some(HashSet::new());
         st.partial = None;
+        st.erase_boxes.clear();
     }
 
     /// Mark items touched by the segment; returns true when something new was hit.
     pub fn erase_segment(&self, ax: f64, ay: f64, bx: f64, by: f64, radius: f64) -> bool {
         let mut st = self.state.lock().unwrap();
         let State {
-            doc, erasing, partial, ..
+            doc,
+            erasing,
+            partial,
+            erase_boxes,
+            ..
         } = &mut *st;
         let page = doc.page();
         let Some(set) = erasing.as_mut() else { return false };
@@ -816,16 +837,27 @@ impl PageDoc {
             path.push((a, b));
             *r = r.max(radius);
         }
+        // The segment's box, grown by the eraser's radius.
+        let (sx0, sy0) = (ax.min(bx) - radius, ay.min(by) - radius);
+        let (sx1, sy1) = (ax.max(bx) + radius, ay.max(by) + radius);
         let mut hit = false;
         for it in &page.items {
-            if set.contains(&it.id) || !page.is_editable(&it.id) {
+            if set.contains(&it.id) {
+                continue;
+            }
+            // Far from the eraser: skip before any per-point work (bounds include the line width).
+            let bb = erase_boxes.entry(it.id.clone()).or_insert_with(|| it.bounds());
+            if bb.x > sx1 || bb.y > sy1 || bb.x + bb.w < sx0 || bb.y + bb.h < sy0 {
+                continue;
+            }
+            if !page.is_editable(&it.id) {
                 continue;
             }
             let touched = match &it.content {
-                Content::Stroke(s) => {
-                    let pts = stroke_shape_points(s).unwrap_or_else(|| s.points.clone());
-                    segment_hits_polyline(&pts, a, b, radius + s.width / 2.0)
-                }
+                Content::Stroke(s) => match stroke_shape_points(s) {
+                    Some(pts) => segment_hits_polyline(&pts, a, b, radius + s.width / 2.0),
+                    None => segment_hits_polyline(&s.points, a, b, radius + s.width / 2.0),
+                },
                 _ => it.bounds().contains(bx, by),
             };
             if touched {
@@ -854,10 +886,12 @@ impl PageDoc {
         let mut st = self.state.lock().unwrap();
         st.erasing = None;
         st.partial = None;
+        st.erase_boxes.clear();
     }
 
     pub fn end_erase(&self) -> bool {
         let mut st = self.state.lock().unwrap();
+        st.erase_boxes.clear();
         let Some(set) = st.erasing.take() else { return false };
         if let Some((path, r)) = st.partial.take() {
             let op = editing::partial_erase_op(&mut st, &set, &path, r);
@@ -1660,6 +1694,7 @@ impl PageDoc {
                 current: None,
                 erasing: None,
                 partial: None,
+                erase_boxes: HashMap::new(),
                 instrument: None,
                 tiles: Default::default(),
                 seq: 0,
@@ -1691,6 +1726,33 @@ mod tests {
                 (100.0 + 50.0 * a.cos(), 100.0 + 50.0 * a.sin())
             })
             .collect()
+    }
+
+    #[test]
+    fn eraser_box_check_keeps_hits_exact() {
+        // A grid of short strokes: the eraser must take exactly the ones it passes over, with
+        // the cheap bounds test in front of the per-point one.
+        let doc = PageDoc::new_in_memory();
+        for i in 0..10 {
+            for j in 0..10 {
+                let (x, y) = (i as f64 * 40.0, j as f64 * 40.0);
+                draw(&doc, &[(x, y), (x + 10.0, y + 2.0), (x + 20.0, y)], false);
+            }
+        }
+        assert_eq!(doc.item_count(), 100);
+        doc.begin_erase();
+        // Along the row y = 1, from the third stroke to the fifth.
+        assert!(doc.erase_segment(85.0, 1.0, 170.0, 1.0, 3.0));
+        assert_eq!(doc.erasing_keys().len(), 3);
+        // Nothing new between rows.
+        assert!(!doc.erase_segment(85.0, 20.0, 170.0, 20.0, 3.0));
+        // A second gesture starts with fresh bounds.
+        doc.cancel_erase();
+        doc.begin_erase();
+        assert!(doc.erase_segment(0.0, 41.0, 5.0, 41.0, 3.0));
+        assert_eq!(doc.erasing_keys().len(), 1);
+        assert!(doc.end_erase());
+        assert_eq!(doc.item_count(), 99);
     }
 
     #[test]
