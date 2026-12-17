@@ -74,7 +74,7 @@ tap() {
       adb shell input tap $xy; return 0
     fi
   done
-  cp "$OUT/ui.xml" "$OUT/missing-$1.xml"
+  cp "$OUT/ui.xml" "$OUT/missing-${1//\//_}.xml"
   echo "UI element not found: $1"
   return 1
 }
@@ -85,7 +85,7 @@ press() {
     # shellcheck disable=SC2086
     adb shell input tap $xy
   else
-    cp "$OUT/ui.xml" "$OUT/missing-$1.xml"
+    cp "$OUT/ui.xml" "$OUT/missing-${1//\//_}.xml"
     echo "dialog button not found: $1"; return 1
   fi
 }
@@ -144,7 +144,15 @@ adb shell "input text 'x^2+1'"
 # Maths mode's keys: a fraction lands at the cursor with boxes to fill, Next box moves on, a
 # Greek letter, a bigger size; the editor must keep its field and keys on screen throughout.
 step "maths keys"; adb shell "input text '+'"; press "a/b"; adb shell "input text '1'"; press "Next box"; adb shell "input text 'n'"
-press "Greek"; press "π"; press "Bigger"; sleep 1; dump
+press "Greek"
+# On a phone π sits below the first rows of keys: scroll the keys up once and look again.
+if ! press "π"; then
+  if xy=$(python3 app/android/ci/ui.py "$OUT/ui.xml" "α"); then
+    read -r ax ay <<< "$xy"; adb shell input swipe "$ax" "$ay" "$ax" $((ay - H / 8)) 400; sleep 1
+  fi
+  press "π"
+fi
+press "Bigger"; sleep 1; dump
 step "maths source: $(python3 app/android/ci/ui.py "$OUT/ui.xml" --edit | tr '\n' ' ')"
 python3 app/android/ci/ui.py "$OUT/ui.xml" "Next box" >/dev/null || { echo "the maths keys went off screen"; false; }
 shot maths-editor 0; press "OK"; shot maths 5; alive "after OK on maths"

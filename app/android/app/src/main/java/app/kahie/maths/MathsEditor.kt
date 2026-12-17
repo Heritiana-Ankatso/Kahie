@@ -62,7 +62,7 @@ object MathsMode {
         if (onDelete != null) builder.setNeutralButton(R.string.maths_delete_block) { _, _ -> onDelete() }
         val dialog = builder.create()
         // The keys are the main way in: no keyboard until the keyboard key asks for it.
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         dialog.setOnShowListener { ui.start() }
         dialog.show()
         // Wide enough for a row of keys, narrower than a landscape tablet.
@@ -134,11 +134,28 @@ internal class MathsEditorView(
             addView(navKey("⌫", R.string.maths_backspace) {
                 apply(MathText.backspace(text(), input.selectionStart, input.selectionEnd))
             })
-            addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
+        }
+        val sizes = LinearLayout(ctx).apply {
+            gravity = Gravity.CENTER_VERTICAL
             addView(navKey("A−", R.string.maths_smaller) { changeSize(MathSizes.step(size, -1)) })
             addView(sizeLabel)
             addView(navKey("A+", R.string.maths_bigger) { changeSize(MathSizes.step(size, 1)) })
             addView(Ui.iconButton(ctx, R.drawable.ic_keyboard, ctx.getString(R.string.maths_keyboard)) { toggleKeyboard() })
+        }
+        // One row on a tablet; on a narrow screen the sizes go under the arrows so that none
+        // of them is cut off.
+        val touchDp = ctx.resources.getDimensionPixelSize(R.dimen.kahie_touch) / dp
+        val oneRow = dialogWidth(ctx) / dp - 2 * 16f >= 9 * touchDp + 64f + 8f
+        val navRows = LinearLayout(ctx).apply {
+            if (oneRow) {
+                addView(nav)
+                addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
+                addView(sizes)
+            } else {
+                orientation = LinearLayout.VERTICAL
+                addView(nav)
+                addView(sizes)
+            }
         }
         MathPalette.categories.forEachIndexed { i, c -> chips.addView(chip(c, i)) }
         val screenDp = ctx.resources.displayMetrics.let { minOf(it.widthPixels, it.heightPixels) / it.density }
@@ -152,7 +169,7 @@ internal class MathsEditorView(
             addView(previewScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (PreviewView.HEIGHT_DP * dp).toInt()))
             addView(status)
             addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            addView(nav)
+            addView(navRows, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; addView(chips) })
             addView(keysScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (keysHeight * dp).toInt()))
         }
@@ -171,6 +188,10 @@ internal class MathsEditorView(
 
     fun start() {
         input.requestFocus()
+        // A keyboard left open by the text box before would cover the keys.
+        input.post {
+            if (!keyboard) ctx.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(input.windowToken, 0)
+        }
         render()
     }
 

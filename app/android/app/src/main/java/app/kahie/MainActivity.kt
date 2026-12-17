@@ -1429,8 +1429,12 @@ class MainActivity : Activity() {
             R.string.cas_derivative to uniffi.nb_ffi.CasOp.DERIVATIVE, R.string.cas_antiderivative to uniffi.nb_ffi.CasOp.ANTIDERIVATIVE,
             R.string.cas_numeric to uniffi.nb_ffi.CasOp.NUMERIC,
         )
-        val row = LinearLayout(this)
-        for ((label, op) in ops) {
+        // Two rows, so that every operation shows on a phone too (one long row scrolled off).
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        for ((i, pair) in ops.withIndex()) {
+            val (label, op) = pair
+            if (i == 0 || i == 4) rows.addView(LinearLayout(this@MainActivity))
+            val row = rows.getChildAt(rows.childCount - 1) as LinearLayout
             row.addView(android.widget.Button(this, null, android.R.attr.buttonStyleSmall).apply {
                 text = getString(label)
                 isAllCaps = false
@@ -1449,7 +1453,7 @@ class MainActivity : Activity() {
                 }
             })
         }
-        return android.widget.HorizontalScrollView(this).apply { addView(row) }
+        return android.widget.HorizontalScrollView(this).apply { addView(rows) }
     }
 
     private fun penColor(): Int = ink.penColor
