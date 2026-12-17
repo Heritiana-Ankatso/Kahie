@@ -260,11 +260,9 @@ object PageRenderer {
         }
         for (m in d.mathBlocks()) {
             val r = math?.get(m.latex, m.size, opaque(m.color)) ?: continue
-            val pic = r.picture ?: continue
             canvas.save()
             canvas.translate(m.x, m.y)
-            canvas.scale(m.width / pic.width.coerceAtLeast(1), m.height / pic.height.coerceAtLeast(1))
-            canvas.drawPicture(pic)
+            app.kahie.maths.MathDraw.draw(canvas, r, m.latex, m.width, m.height)
             canvas.restore()
         }
     }

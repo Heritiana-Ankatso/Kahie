@@ -189,7 +189,13 @@ object SvgExport {
         }
         for (m in d.mathBlocks()) {
             val r = math?.get(m.latex, m.size, (m.color.toInt() and 0xFFFFFF) or (0xFF shl 24)) ?: continue
-            val svg = r.svg ?: continue
+            val svg = r.svg
+            if (r.error || svg == null) {
+                // Like on the page: the source after a ⚠, never a blank or an error box.
+                val fs = minOf(m.height.coerceAtLeast(12f) * 0.7f, 24f)
+                out.append("<text x=\"${n(m.x)}\" y=\"${n(m.y + m.height / 2f + fs * 0.35f)}\" font-size=\"${n(fs)}\" fill=\"#C0392B\">${esc(app.kahie.maths.MathDraw.sourceText(m.latex))}</text>\n")
+                continue
+            }
             out.append("<image x=\"${n(m.x)}\" y=\"${n(m.y)}\" width=\"${n(m.width)}\" height=\"${n(m.height)}\" preserveAspectRatio=\"none\" href=\"data:image/svg+xml;base64,${b64(svg.toByteArray())}\"/>\n")
         }
         out.append("</svg>\n")

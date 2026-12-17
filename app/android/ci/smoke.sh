@@ -139,8 +139,26 @@ if [[ $(cat "$OUT/cas.txt") != *"not in this build"* ]]; then
   sleep 3; alive "after keeping text with maths"; shot text-maths
 fi
 
-step maths; tool "Maths"; adb shell input tap $((W / 2)) $((H * 7 / 10)); sleep 2
-adb shell "input text 'x^2+1'"; press "OK"; shot maths 5
+step maths; tool "Maths"; mx=$((W / 2)); my=$((H * 7 / 10)); adb shell input tap "$mx" "$my"; sleep 2
+adb shell "input text 'x^2+1'"
+# Maths mode's keys: a fraction lands at the cursor with boxes to fill, Next box moves on, a
+# Greek letter, a bigger size; the editor must keep its field and keys on screen throughout.
+step "maths keys"; adb shell "input text '+'"; press "a/b"; adb shell "input text '1'"; press "Next box"; adb shell "input text 'n'"
+press "Greek"; press "π"; press "Bigger"; sleep 1; dump
+step "maths source: $(python3 app/android/ci/ui.py "$OUT/ui.xml" --edit | tr '\n' ' ')"
+python3 app/android/ci/ui.py "$OUT/ui.xml" "Next box" >/dev/null || { echo "the maths keys went off screen"; false; }
+shot maths-editor 0; press "OK"; shot maths 5; alive "after OK on maths"
+# The new formula is selected: drag it by its middle, then tap it to edit it again.
+step "maths move"; adb shell input swipe $((mx + 20)) $((my + 15)) $((mx + 20 - W / 8)) $((my + 15)) 600; sleep 2; alive "after moving maths"
+shot maths-moved 1
+adb shell input tap $((mx + 20 - W / 8)) $((my + 15)); sleep 2; dump
+if python3 app/android/ci/ui.py "$OUT/ui.xml" "Edit maths (empty to delete)" >/dev/null; then
+  step "maths editor reopened: $(python3 app/android/ci/ui.py "$OUT/ui.xml" --edit | tr '\n' ' ')"; press "Cancel"
+else
+  step "maths editor did not reopen on the moved formula: $(python3 app/android/ci/ui.py "$OUT/ui.xml" --labels | cut -c1-200)"
+  adb shell input keyevent 4
+fi
+sleep 2; alive "after editing maths"
 
 # Plot: the box's top-left is where the tool taps. Then a finger stroke (fingers still draw: no
 # stylus yet) over the plot must show: plots are drawn under the ink, so writing on them works.

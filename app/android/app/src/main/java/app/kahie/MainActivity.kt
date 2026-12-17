@@ -64,6 +64,12 @@ class MainActivity : Activity() {
     private lateinit var coach: Coach
 
     private val io = Executors.newSingleThreadExecutor()
+    /**
+     * The CAS on its own thread with a large stack: Giac recurses deeply (a long expression can
+     * overflow the 1 MB of an ordinary thread, which kills the app), and a slow computation must
+     * not hold up saving the page.
+     */
+    private val cas = Executors.newSingleThreadExecutor { r -> Thread(null, r, "kahie-cas", 64L shl 20).apply { isDaemon = true } }
     private val main = Handler(Looper.getMainLooper())
     private val saveRunnable = Runnable { saveAsync() }
     private val prefs by lazy { getSharedPreferences("kahie", Context.MODE_PRIVATE) }
@@ -85,6 +91,7 @@ class MainActivity : Activity() {
     private companion object {
         /** Body size of the last new text block, used for the next one ([TextSizes]). */
         const val PREF_TEXT_SIZE = "textSize"
+        const val PREF_MATH_SIZE = "mathSize"
         const val REQ_EXPORT = 41
         const val REQ_IMPORT = 42
         const val REQ_EXPORT_PDF = 43
@@ -1238,41 +1245,46 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Create a maths block at (x, y) or edit the one tapped (LaTeX, rendered by MathJax). */
+    /**
+     * Create a maths block at (x, y) or edit the one tapped, in Maths mode's editor
+     * ([app.kahie.maths.MathsMode]). The new or edited formula stays selected, so it can be moved
+     * or resized straight away with the selection handles.
+     */
     private fun editMath(x: Float, y: Float, blockId: String?) {
         val d = doc ?: return
         val renderer = mathRenderer ?: return
         val existing = blockId?.let { id -> d.mathBlocks().firstOrNull { it.id == id } }
-        val input = android.widget.EditText(this).apply {
-            setText(existing?.latex ?: "")
-            hint = "\\frac{a}{b} + \\sqrt{x}"
-            setSelection(text.length)
+        val color = existing?.color ?: (ink.penColor and 0xFFFFFF).toUInt()
+        val opaque = (color.toInt() and 0xFFFFFF) or (0xFF shl 24)
+        val startSize = existing?.size ?: prefs.getFloat(PREF_MATH_SIZE, app.kahie.maths.MathsMode.DEFAULT_SIZE)
+        fun changed(id: String?) {
+            ink.refresh()
+            ink.onChanged()
+            if (id != null) ink.select(listOf(id))
         }
-        val previewColor = ((existing?.color ?: (ink.penColor and 0xFFFFFF).toUInt()).toInt() and 0xFFFFFF) or (0xFF shl 24)
-        AlertDialog.Builder(this)
-            .setTitle(if (existing == null) R.string.add_math else R.string.edit_math)
-            .setView(MathEditor.view(this, input, renderer, existing?.size ?: 24f, previewColor))
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                val latex = input.text.toString().trim()
-                val size = existing?.size ?: 24f
-                val color = existing?.color ?: (ink.penColor and 0xFFFFFF).toUInt()
+        app.kahie.maths.MathsMode.edit(
+            this, renderer, existing?.latex ?: "", startSize, opaque, isNew = existing == null,
+            onDone = { latex, size ->
                 if (latex.isEmpty()) {
-                    if (existing != null) { d.setMath(existing.id, "", 0.0, 0.0); ink.refresh(); ink.onChanged() }
-                    return@setPositiveButton
+                    if (existing != null) { d.setMath(existing.id, "", 0.0, 0.0); ink.clearSelection(); changed(null) }
+                    return@edit
                 }
-                // Measure with the renderer first, so the block's bounds match what is drawn.
-                renderer.request(latex, size, (color.toInt() and 0xFFFFFF) or (0xFF shl 24)) { r ->
-                    if (r.error) toast(getString(R.string.math_error))
-                    val w = if (r.width > 0f) r.width else 60f
-                    val h = if (r.height > 0f) r.height else size * 1.4f
-                    if (existing != null) d.setMath(existing.id, latex, w.toDouble(), h.toDouble())
-                    else d.addMath(x.toDouble(), y.toDouble(), w.toDouble(), h.toDouble(), latex, size.toDouble(), color)
-                    ink.refresh()
-                    ink.onChanged()
+                prefs.edit().putFloat(PREF_MATH_SIZE, size).apply()
+                // Measure with the renderer first, so the block's bounds match what is drawn. A
+                // formula with an error is kept too: the page shows its source with a ⚠.
+                renderer.request(latex, size, opaque) { r ->
+                    val w = if (r.width > 0f && !r.error) r.width else maxOf(60f, latex.length * size * 0.5f)
+                    val h = if (r.height > 0f && !r.error) r.height else size * 1.4f
+                    if (existing != null) {
+                        d.setMathSized(existing.id, latex, size.toDouble(), w.toDouble(), h.toDouble())
+                        changed(existing.id)
+                    } else {
+                        changed(d.addMath(x.toDouble(), y.toDouble(), w.toDouble(), h.toDouble(), latex, size.toDouble(), color))
+                    }
                 }
-            }
-            .show()
+            },
+            onDelete = existing?.let { e -> { d.setMath(e.id, "", 0.0, 0.0); ink.clearSelection(); changed(null) } },
+        )
     }
 
     /** Replaces the ink `ids` with a maths block for [latex] where the ink was (handwriting recognition). */
@@ -1369,8 +1381,9 @@ class MainActivity : Activity() {
         val existing = blockId?.let { id -> d.textBlocks().firstOrNull { it.id == id } }
         // Evaluate the last line with the CAS and append "= result" to the text.
         val compute: ((String, (String) -> Unit) -> Unit)? = if (!casAvailable()) null else { line, append ->
-            io.execute {
-                val result = runCatching { casEval(line).text }
+            cas.execute {
+                // As typed, but with the tablet's ², ×, − in Giac's syntax.
+                val result = runCatching { casEval(uniffi.nb_ffi.casCommand(uniffi.nb_ffi.CasOp.AS_TYPED, line)).text }
                 main.post {
                     result.onSuccess { append(it) }
                         .onFailure { toast(getString(R.string.compute_failed, it.message ?: "")) }
@@ -1423,9 +1436,8 @@ class MainActivity : Activity() {
                 setOnClickListener {
                     val line = input.text.toString().trimEnd().lines().lastOrNull()?.trim().orEmpty()
                     if (line.isEmpty()) return@setOnClickListener
-                    val command = uniffi.nb_ffi.casCommand(op, line)
-                    io.execute {
-                        val result = runCatching { casEval(command).text }
+                    cas.execute {
+                        val result = runCatching { casEval(uniffi.nb_ffi.casCommand(op, line)).text }
                         main.post {
                             result.onSuccess { input.append("\n= $it"); input.setSelection(input.text.length) }
                                 .onFailure { toast(getString(R.string.compute_failed, it.message ?: "")) }

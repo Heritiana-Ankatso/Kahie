@@ -1513,6 +1513,12 @@ impl PageDoc {
 
     /// Replace a maths block's LaTeX and measured size. Empty LaTeX deletes the block.
     pub fn set_math(&self, id: String, latex: String, width: f64, height: f64) -> bool {
+        self.set_math_sized(id, latex, 0.0, width, height)
+    }
+
+    /// Replace a maths block's LaTeX, font size (page units; 0 keeps it) and measured size in
+    /// one undo step; the top-left corner stays. Empty LaTeX deletes the block.
+    pub fn set_math_sized(&self, id: String, latex: String, new_size: f64, width: f64, height: f64) -> bool {
         let mut st = self.state.lock().unwrap();
         let Some(old) = st.doc.page().items.iter().find(|i| i.id == id).cloned() else {
             return false;
@@ -1533,7 +1539,11 @@ impl PageDoc {
                     ..rect.clone()
                 },
                 latex,
-                size: *size,
+                size: if new_size.is_finite() && new_size > 0.0 {
+                    new_size
+                } else {
+                    *size
+                },
                 color: *color,
             },
         };
@@ -1884,6 +1894,17 @@ mod tests {
             vec![id.clone()],
             "maths can be selected"
         );
+        // A new font size with the new text, top-left corner kept; 0 keeps the size.
+        assert!(doc.set_math_sized(id.clone(), "x^2".into(), 32.0, 30.0, 20.0));
+        let m = &doc.math_blocks()[0];
+        assert_eq!(
+            (m.latex.as_str(), m.size, m.x, m.y, m.width),
+            ("x^2", 32.0, 50.0, 50.0, 30.0)
+        );
+        assert!(doc.set_math_sized(id.clone(), "x^3".into(), 0.0, 30.0, 20.0));
+        assert_eq!(doc.math_blocks()[0].size, 32.0);
+        assert!(doc.set_math_sized(id.clone(), "x^3".into(), f64::NAN, 30.0, 20.0));
+        assert_eq!(doc.math_blocks()[0].size, 32.0, "a bad size is ignored");
         assert!(doc.set_math(id, "".into(), 0.0, 0.0));
         assert!(doc.math_blocks().is_empty());
     }
