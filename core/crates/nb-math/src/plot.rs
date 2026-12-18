@@ -345,6 +345,7 @@ fn split_style(line: &str) -> (String, Result<Style, ParseError>) {
             "brown" | "marron" => 0xFF8B5A2B,
             _ => 0,
         };
+        let color = if color == 0 { hex_color(&w).unwrap_or(0) } else { color };
         match w.as_str() {
             _ if color != 0 => st.color = color,
             "thick" | "epais" | "épais" | "bold" => st.width = 3.5,
@@ -363,6 +364,81 @@ fn split_style(line: &str) -> (String, Result<Style, ParseError>) {
         }
     }
     (t[..open].trim_end().to_string(), Ok(st))
+}
+
+/// A style colour written `#rrggbb` (what [`recolor_lines`] writes), opaque.
+fn hex_color(w: &str) -> Option<u32> {
+    let h = w
+        .strip_prefix('#')
+        .filter(|h| h.len() == 6 && h.chars().all(|c| c.is_ascii_hexdigit()))?;
+    u32::from_str_radix(h, 16).ok().map(|rgb| 0xFF00_0000 | rgb)
+}
+
+/// Is `word` (one entry of a style suffix) a colour?
+fn is_color_word(word: &str) -> bool {
+    let w = word.trim().to_lowercase();
+    hex_color(&w).is_some()
+        || matches!(
+            w.as_str(),
+            "red"
+                | "rouge"
+                | "mena"
+                | "blue"
+                | "bleu"
+                | "manga"
+                | "green"
+                | "vert"
+                | "maitso"
+                | "black"
+                | "noir"
+                | "mainty"
+                | "orange"
+                | "volomboasary"
+                | "purple"
+                | "violet"
+                | "grey"
+                | "gray"
+                | "gris"
+                | "brown"
+                | "marron"
+        )
+}
+
+/// The lines of a plot with everything they draw in colour `rgb` (`0xRRGGBB`; any alpha is
+/// ignored): each line that draws something (curve, point, analysis, construction object) gets
+/// `#rrggbb` in its style suffix in place of any colour it had, keeping its other styles (`thick`,
+/// `dashed`, `hidden`). Settings (`axes off`, `background …`), constraints, blank lines and lines
+/// that do not parse are left as they are.
+pub fn recolor_lines(lines: &[String], rgb: u32) -> Vec<String> {
+    let hex = format!("#{:06x}", rgb & 0xFF_FFFF);
+    lines
+        .iter()
+        .enumerate()
+        .map(|(i, l)| {
+            if l.trim().is_empty() {
+                return l.clone();
+            }
+            let (body, style) = split_style(l);
+            if style.is_err() {
+                return l.clone();
+            }
+            match parse_line(&body, i) {
+                Ok(Line::AxesOff | Line::Background(_) | Line::Constraint(_)) | Err(_) => return l.clone(),
+                Ok(_) => {}
+            }
+            let (_, suffix) = split_style_suffix(l);
+            let inner = suffix.trim().trim_start_matches('[').trim_end_matches(']');
+            let mut words = vec![hex.clone()];
+            words.extend(
+                inner
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|w| !w.is_empty() && !is_color_word(w))
+                    .map(String::from),
+            );
+            format!("{} [{}]", body.trim_end(), words.join(", "))
+        })
+        .collect()
 }
 
 /// Sample a parametric curve, splitting at undefined points and jumps.
@@ -1167,5 +1243,47 @@ mod tests {
             "{}",
             out.errors[6]
         );
+    }
+
+    #[test]
+    fn recolor_keeps_other_styles_and_settings() {
+        let lines: Vec<String> = [
+            "y = x^2 [red, thick]",
+            "roots 1",
+            "axes off",
+            "background white",
+            "",
+            "(1, 2) [dashed]",
+            "A = (0, 0)",
+            "c = circle(A, 2) [blue]",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let out = recolor_lines(&lines, 0x12AB34);
+        assert_eq!(out[0], "y = x^2 [#12ab34, thick]");
+        assert_eq!(out[1], "roots 1 [#12ab34]");
+        assert_eq!(out[2], "axes off");
+        assert_eq!(out[3], "background white");
+        assert_eq!(out[4], "");
+        assert_eq!(out[5], "(1, 2) [#12ab34, dashed]");
+        assert_eq!(out[6], "A = (0, 0) [#12ab34]");
+        assert_eq!(out[7], "c = circle(A, 2) [#12ab34]");
+        // The colour is used when drawn, and recolouring again replaces it.
+        let w = Window {
+            x0: -3.0,
+            x1: 3.0,
+            y0: -3.0,
+            y1: 3.0,
+        };
+        let r = render(&out, &w);
+        assert_eq!((r.colors[0], r.widths[0]), (0xFF12AB34, 3.5));
+        assert!(
+            r.errors.iter().enumerate().all(|(i, e)| i == 4 || e.is_empty()),
+            "{:?}",
+            r.errors
+        );
+        let again = recolor_lines(&out, 0xFF0000);
+        assert_eq!(again[0], "y = x^2 [#ff0000, thick]");
     }
 }

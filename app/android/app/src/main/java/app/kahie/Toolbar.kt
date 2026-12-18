@@ -875,7 +875,8 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             if (hl) EditingUi.highlighterPalette else EditingUi.penPalette,
             a.getString(if (hl) R.string.highlighter_color else R.string.pen_color),
             onChange = { c ->
-                if (hl) ink.highlighterColor = c else ink.penColor = c
+                // A selection takes the colour once it is chosen ([done]), as one undo step.
+                if (ink.selection.isEmpty()) { if (hl) ink.highlighterColor = c else ink.penColor = c }
                 wheelBtn?.invalidate()
                 live()
                 for ((t, b) in toolButtons) if (t == InkView.Tool.PEN || t == InkView.Tool.HIGHLIGHTER) b.invalidate()
@@ -939,6 +940,8 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
     private val ctxWidths = ArrayList<Pair<Int, View>>()
 
     private fun chooseColor(c: Int, hl: Boolean) {
+        // With something selected, the colour goes to the selection (the pen keeps its own).
+        if (ink.recolorSelection(c)) { update(); return }
         if (hl) ink.highlighterColor = c
         else {
             ink.penColor = c
