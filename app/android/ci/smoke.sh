@@ -335,6 +335,13 @@ echo "smoke: page drag OK"
 step "customize toolbar"; press "More"; sleep 2; press "Customize toolbar"; sleep 2; dump
 has "Hide Pen from the bar" || { echo "customize toolbar dialog did not open"; false; }
 shot customize 0; press "Cancel"; sleep 2
+# The quick toolbox floats on the page; its customize dialog opens from More and closes.
+step "quick toolbox"; dump
+has "Quick toolbox: drag to move, tap to fold" || { echo "quick toolbox is not on the page"; false; }
+press "More"; sleep 2; press "Customize quick toolbox"; sleep 2; dump
+has "Suggest the tools I use most" || { echo "customize quick toolbox dialog did not open"; false; }
+press "Cancel"; sleep 2
+echo "smoke: quick toolbox OK"
 adb logcat -d > "$OUT/logcat.txt"
 if grep -E "FATAL EXCEPTION|AndroidRuntime: .*Exception" "$OUT/logcat.txt"; then
   echo "app crashed with the page panel"; crashlog; exit 1
