@@ -31,6 +31,7 @@ mod notebook;
 mod parts;
 mod pdf;
 mod raster;
+mod recolor;
 mod search;
 mod sync;
 mod tools;

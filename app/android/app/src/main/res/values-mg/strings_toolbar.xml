@@ -27,4 +27,24 @@
     <string name="tool_off_bar">%1$s, miafina</string>
     <string name="tool_move_up">Akarina</string>
     <string name="tool_move_down">Ampidinina</string>
+    <!-- Quick toolbox (2026-12-17). -->
+    <string name="quick_toolbox">Fitaovana haingana</string>
+    <string name="quick_toolbox_handle">Fitaovana haingana: tariho hamindrana, tsindrio hanakonana</string>
+    <string name="quick_toolbox_show">Asehoy ny fitaovana haingana</string>
+    <string name="quick_toolbox_folded">Voakona ny fitaovana haingana</string>
+    <string name="quick_toolbox_on">Asehoy eo amin\'ny pejy ny fitaovana haingana</string>
+    <string name="quick_customize">Amboary ny fitaovana haingana</string>
+    <string name="quick_hint">Mijanona foana ireo fitaovana voahombo. Ny toerana sisa dia omena ireo fitaovana ampiasainao indrindra, ianarana rehefa miasa ianao. Tariho ny tahony hamindrana azy, tsindrio hanakonana azy.</string>
+    <string name="quick_suggest">Atolory ireo fitaovana ampiasaiko indrindra</string>
+    <string name="quick_slots">Toerana ao anatiny: %1$d</string>
+    <string name="quick_slots_label">Isan\'ny toerana ao anatiny</string>
+    <string name="quick_pinned">Voahombo</string>
+    <string name="quick_pinned_none">Mbola tsy misy voahombo. Hombohy eto ambany ny fitaovana iray hitazomana azy.</string>
+    <string name="quick_pinned_state">voahombo</string>
+    <string name="quick_others">Fitaovana hafa</string>
+    <string name="quick_suggested_tag">Atolotra izao</string>
+    <string name="quick_pin">Hombohy %1$s</string>
+    <string name="quick_unpin">Esory ny hombo %1$s</string>
+    <string name="quick_pin_menu">Hombohy amin\'ny fitaovana haingana</string>
+    <string name="quick_unpin_menu">Esory amin\'ny fitaovana haingana</string>
 </resources>
