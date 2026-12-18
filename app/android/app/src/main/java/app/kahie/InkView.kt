@@ -273,6 +273,22 @@ class InkView(context: Context) : View(context) {
         selBounds = if (b == null || b.size < 4) null else RectF(b[0], b[1], b[0] + b[2], b[1] + b[3])
     }
 
+    /**
+     * A colour was tapped while something is selected: the selection takes [argb] (ink of any
+     * tool, text, maths, plots; highlighters stay see-through) as one undo step, and stays
+     * selected so another colour can be tried. False when nothing is selected (the colour is
+     * then the pen's, as before).
+     */
+    fun recolorSelection(argb: Int): Boolean {
+        val d = doc ?: return false
+        if (selection.isEmpty() || readOnly) return false
+        if (d.recolorItems(selection, (argb and 0xFFFFFF).toUInt()) > 0u) {
+            refresh()
+            onChanged()
+        }
+        return true
+    }
+
     /** After duplicate/delete from the UI: select `ids` (may be empty). */
     fun select(ids: List<String>) {
         selection = ids

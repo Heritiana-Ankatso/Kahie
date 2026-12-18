@@ -313,6 +313,96 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         return pill
     }
 
+    // ---------- quick toolbox ----------
+
+    /** The floating quick toolbox ([QuickToolbox]), once [quickToolbox] made it. */
+    var quickBox: QuickToolbox? = null
+        private set
+
+    /**
+     * The quick toolbox, built on the bar's own buttons and actions. Tools of an optional module
+     * that is not installed must not appear: [QuickToolbox.Host.available] is where that check goes.
+     */
+    fun quickToolbox(store: QuickToolStore): QuickToolbox {
+        val box = QuickToolbox(a, store, object : QuickToolbox.Host {
+            override fun look(t: QuickTool) = quickLook(t)
+            override fun active(t: QuickTool) = when (t) {
+                QuickTool.PEN -> ink.tool in PEN_FAMILY
+                QuickTool.SHAPES -> ink.autoShapes
+                else -> quickCurrent() == t
+            }
+            override fun dot(t: QuickTool) = when (t) {
+                QuickTool.PEN -> ink.penColor or OPAQUE
+                QuickTool.HIGHLIGHTER -> ink.highlighterColor or OPAQUE
+                else -> null
+            }
+            override fun choose(t: QuickTool, anchor: View) = quickChoose(t, anchor)
+            override fun current() = quickCurrent()
+            override fun configure(b: ImageButton, icon: Int, label: Int, onClick: (View) -> Unit) {
+                configure(b, icon, label, (44 * dp).toInt(), onClick)
+            }
+            override fun styleSelected(b: View, on: Boolean) = this@Toolbar.styleSelected(b, on)
+            override val leftHanded get() = this@Toolbar.leftHanded
+        })
+        quickBox = box
+        return box
+    }
+
+    /** Icon and spoken name of a quick toolbox tool. */
+    private fun quickLook(t: QuickTool): Pair<Int, Int> = when (t) {
+        QuickTool.PEN -> R.drawable.ic_pen to R.string.pen
+        QuickTool.HIGHLIGHTER -> R.drawable.ic_highlighter to R.string.highlighter
+        QuickTool.ERASER -> R.drawable.ic_eraser to R.string.eraser
+        QuickTool.LASSO -> R.drawable.ic_select to R.string.lasso_tool
+        QuickTool.SELECT -> R.drawable.ic_m_cursor to R.string.select_tool
+        QuickTool.TEXT -> R.drawable.ic_m_text to R.string.text_tool
+        QuickTool.MATH -> R.drawable.ic_m_math to R.string.math_tool
+        QuickTool.PLOT -> R.drawable.ic_m_plot to R.string.plot_tool
+        QuickTool.IMAGE -> R.drawable.ic_m_image to R.string.insert
+        QuickTool.INSTRUMENTS -> R.drawable.ic_m_ruler to R.string.instruments
+        QuickTool.SHAPES -> R.drawable.ic_m_shapes to R.string.shapes_title
+        QuickTool.SHAPE -> R.drawable.ic_s_triangle to R.string.shape_tool
+        QuickTool.LAYERS -> R.drawable.ic_m_layers to R.string.layers
+        QuickTool.PAPER -> R.drawable.ic_m_paper to R.string.paper
+    }
+
+    /** The page tool in use, as a quick toolbox tool. */
+    private fun quickCurrent(): QuickTool? = when (ink.tool) {
+        InkView.Tool.PEN, InkView.Tool.PENCIL, InkView.Tool.BRUSH -> QuickTool.PEN
+        InkView.Tool.HIGHLIGHTER -> QuickTool.HIGHLIGHTER
+        InkView.Tool.ERASER -> QuickTool.ERASER
+        InkView.Tool.SELECT -> if (ink.lasso) QuickTool.LASSO else QuickTool.SELECT
+        InkView.Tool.TEXT -> QuickTool.TEXT
+        InkView.Tool.MATH -> QuickTool.MATH
+        InkView.Tool.PLOT -> QuickTool.PLOT
+        InkView.Tool.SHAPE -> QuickTool.SHAPE
+    }
+
+    /** A tap in the quick toolbox: as on the bar (the selected pen, highlighter or eraser opens its settings). */
+    private fun quickChoose(t: QuickTool, v: View) {
+        when (t) {
+            QuickTool.PEN, QuickTool.HIGHLIGHTER, QuickTool.ERASER -> {
+                val tool = when (t) { QuickTool.PEN -> InkView.Tool.PEN; QuickTool.HIGHLIGHTER -> InkView.Tool.HIGHLIGHTER; else -> InkView.Tool.ERASER }
+                val again = ink.tool == tool || (tool == InkView.Tool.PEN && ink.tool in PEN_FAMILY)
+                ink.clearSelection()
+                if (!again) ink.tool = if (tool == InkView.Tool.PEN) lastNib else tool else showToolSettings(v)
+            }
+            QuickTool.LASSO -> act.lasso()
+            QuickTool.SELECT -> act.selectTool()
+            QuickTool.TEXT -> act.textTool()
+            QuickTool.MATH -> act.mathTool()
+            QuickTool.PLOT -> act.plotTool()
+            QuickTool.IMAGE -> act.image()
+            QuickTool.INSTRUMENTS -> act.instruments()
+            QuickTool.SHAPES -> act.toggleShapes()
+            QuickTool.SHAPE -> act.shapeTool()
+            QuickTool.LAYERS -> act.layers()
+            QuickTool.PAPER -> act.paper()
+        }
+        update()
+        act.toolChosen(ink.tool)
+    }
+
     /** ‹ n / m › + : page navigation (not a tool). On a side rail it is part of the rail. */
     private fun navViews(): List<View> {
         val nav = ArrayList<View>()
@@ -398,6 +488,8 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             (toolButtons[InkView.Tool.PEN] as? ToolButton)?.let { it.dot = ink.penColor or OPAQUE; it.invalidate() }
             (toolButtons[InkView.Tool.HIGHLIGHTER] as? ToolButton)?.let { it.dot = ink.highlighterColor or OPAQUE; it.invalidate() }
         }
+        // The quick toolbox shows the tool in use and learns from every change of tool.
+        quickBox?.refresh()
     }
 
     fun updateHistory(canUndo: Boolean, canRedo: Boolean) {
@@ -881,7 +973,8 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             if (hl) EditingUi.highlighterPalette else EditingUi.penPalette,
             a.getString(if (hl) R.string.highlighter_color else R.string.pen_color),
             onChange = { c ->
-                if (hl) ink.highlighterColor = c else ink.penColor = c
+                // A selection takes the colour once it is chosen ([done]), as one undo step.
+                if (ink.selection.isEmpty()) { if (hl) ink.highlighterColor = c else ink.penColor = c }
                 wheelBtn?.invalidate()
                 live()
                 for ((t, b) in toolButtons) if (t == InkView.Tool.PEN || t == InkView.Tool.HIGHLIGHTER) b.invalidate()
@@ -945,6 +1038,8 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
     private val ctxWidths = ArrayList<Pair<Int, View>>()
 
     private fun chooseColor(c: Int, hl: Boolean) {
+        // With something selected, the colour goes to the selection (the pen keeps its own).
+        if (ink.recolorSelection(c)) { update(); return }
         if (hl) ink.highlighterColor = c
         else {
             ink.penColor = c
@@ -1409,6 +1504,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         if (!advanced) drawing += MoreItem(R.drawable.ic_m_shapes, R.string.shapes_title, action = act.toggleShapes)
         drawing += MoreItem(R.drawable.ic_pen, R.string.menu_pen_touch, action = act.toolOptions)
         if (!advanced) drawing += MoreItem(R.drawable.ic_m_customize, R.string.customize_toolbar, action = { showCustomize() })
+        drawing += MoreItem(R.drawable.ic_m_toolbar, R.string.quick_customize, action = { quickBox?.showEditor() })
         groups += MoreGroup(R.string.more_tools, drawing)
         val page = ArrayList<MoreItem>()
         page += MoreItem(R.drawable.ic_fit, R.string.fit, action = act.fit)

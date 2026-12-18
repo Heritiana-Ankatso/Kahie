@@ -27,4 +27,24 @@
     <string name="tool_off_bar">%1$s, hidden</string>
     <string name="tool_move_up">Move up</string>
     <string name="tool_move_down">Move down</string>
+    <!-- Quick toolbox (2026-12-17). -->
+    <string name="quick_toolbox">Quick toolbox</string>
+    <string name="quick_toolbox_handle">Quick toolbox: drag to move, tap to fold</string>
+    <string name="quick_toolbox_show">Show the quick toolbox</string>
+    <string name="quick_toolbox_folded">Quick toolbox folded</string>
+    <string name="quick_toolbox_on">Show the quick toolbox on the page</string>
+    <string name="quick_customize">Customize quick toolbox</string>
+    <string name="quick_hint">Pinned tools always stay. The other places go to the tools you use most, learned as you work. Drag the handle to move the toolbox, tap it to fold it.</string>
+    <string name="quick_suggest">Suggest the tools I use most</string>
+    <string name="quick_slots">Places in the toolbox: %1$d</string>
+    <string name="quick_slots_label">Number of places in the toolbox</string>
+    <string name="quick_pinned">Pinned</string>
+    <string name="quick_pinned_none">Nothing pinned yet. Pin a tool below to keep it in the toolbox.</string>
+    <string name="quick_pinned_state">pinned</string>
+    <string name="quick_others">Other tools</string>
+    <string name="quick_suggested_tag">Suggested now</string>
+    <string name="quick_pin">Pin %1$s</string>
+    <string name="quick_unpin">Unpin %1$s</string>
+    <string name="quick_pin_menu">Pin to the quick toolbox</string>
+    <string name="quick_unpin_menu">Unpin from the quick toolbox</string>
 </resources>
