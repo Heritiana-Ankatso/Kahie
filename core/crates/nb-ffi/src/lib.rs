@@ -17,6 +17,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 uniffi::setup_scaffolding!();
 
 mod cas;
+#[cfg(test)]
+mod consistency;
 mod docexport;
 mod editing;
 mod guides;
@@ -29,6 +31,7 @@ mod notebook;
 mod parts;
 mod pdf;
 mod raster;
+mod recolor;
 mod search;
 mod sync;
 mod tools;
@@ -464,15 +467,25 @@ fn stroke_shape_points(s: &Stroke) -> Option<Vec<Point>> {
 fn item_key(item: &Item) -> String {
     let mut h = DefaultHasher::new();
     if let Content::Stroke(s) = &item.content {
+        // Everything the geometry depends on (the UI keeps one path per key, so a stroke whose
+        // look changes must get a new key or the old ink stays on screen): a sample of the
+        // points with the last one, colour, width, tool (nib and transparency) and the shape.
         s.points.len().hash(&mut h);
-        for p in s.points.iter().step_by(7) {
+        for p in s.points.iter().step_by(7).chain(s.points.last()) {
             p.x.to_bits().hash(&mut h);
             p.y.to_bits().hash(&mut h);
         }
         s.color.hash(&mut h);
         s.width.to_bits().hash(&mut h);
+        std::mem::discriminant(&s.tool).hash(&mut h);
         if let Some(i) = &s.interp {
             i.show.hash(&mut h);
+            if i.show {
+                for p in i.shape.points() {
+                    p.x.to_bits().hash(&mut h);
+                    p.y.to_bits().hash(&mut h);
+                }
+            }
         }
     } else {
         // Blocks: any change to content or position gives a new key.

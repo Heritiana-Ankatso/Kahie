@@ -3,7 +3,7 @@
 # the text (with the CAS), maths, plot and pages tools, with a screenshot after each; nothing may crash.
 # Ink written over a plot must show (plots lie under the ink).
 # Last, the stylus and finger defaults: a stylus stroke draws, a finger dragged over it erases it,
-# and a finger tap selects a stroke. On a tablet size: the page panel, the area eraser, dragging a page,
+# and a finger tap selects a stroke; tapping a colour then recolours it. On a tablet size: the page panel, the area eraser, dragging a page,
 # and focus mode. The customize-toolbar dialog opens from More.
 # Run from the repository root with an emulator attached (CI: android.yml, job "smoke").
 set -Eeuo pipefail
@@ -206,6 +206,15 @@ adb shell input swipe "$sx0" "$(((sy0 + sy1) / 2))" "$sx1" "$(((sy0 + sy1) / 2))
 sleep 2
 adb exec-out screencap -p > "$OUT/finger-erased.png"
 python3 app/android/ci/ink_check.py "$OUT/stylus-after.png" "$OUT/finger-erased.png" "$sx0" "$sy0" "$sx1" "$sy1" --gone
+# Touching the page again (a stylus dot and a finger tap away from it) must not bring the erased
+# ink back.
+adb shell input stylus tap "$((W * 2 / 10))" "$((H * 80 / 100))"
+sleep 2
+adb shell input tap "$((W * 3 / 10))" "$((H * 84 / 100))"
+sleep 2
+adb exec-out screencap -p > "$OUT/finger-erased-touched.png"
+python3 app/android/ci/ink_check.py "$OUT/stylus-after.png" "$OUT/finger-erased-touched.png" "$sx0" "$sy0" "$sx1" "$sy1" --gone \
+  || { echo "erased ink came back after touching the page"; false; }
 adb logcat -d > "$OUT/logcat.txt"
 if grep -E "FATAL EXCEPTION|AndroidRuntime: .*Exception" "$OUT/logcat.txt"; then
   echo "app crashed with stylus and finger input"; crashlog; exit 1
@@ -223,11 +232,31 @@ sleep 2
 dump
 python3 app/android/ci/ui.py "$OUT/ui.xml" "Selection actions" >/dev/null || { echo "a finger tap on a stroke did not select it"; false; }
 adb exec-out screencap -p > "$OUT/finger-selected.png"
+echo "smoke: finger tap selects OK"
+
+# ---- a colour tapped while something is selected recolours it ----
+# With the stroke still selected, tap the quick colour Red: the stroke turns red and stays selected.
+step "recolour selection"
+# On a phone the tool row is wider than the screen and scrolls: bring its colours into view by
+# swiping the row (not the page) from right to left.
+dump
+if ! python3 app/android/ci/ui.py "$OUT/ui.xml" "Red" >/dev/null; then
+  read -r _ ty < <(python3 app/android/ci/ui.py "$OUT/ui.xml" "Pen")
+  adb shell input swipe "$((W * 9 / 10))" "$ty" "$((W / 10))" "$ty" 400
+  sleep 1
+fi
+press "Red"
+sleep 2
+dump
+python3 app/android/ci/ui.py "$OUT/ui.xml" "Selection actions" >/dev/null || { echo "the selection was lost when a colour was tapped"; false; }
+adb exec-out screencap -p > "$OUT/recoloured.png"
+python3 app/android/ci/color_check.py "$OUT/finger-selected.png" "$OUT/recoloured.png" "$sx0" "$((sy0 - 12))" "$sx1" "$((sy0 + 12))"
+echo "smoke: recolour selection OK"
 adb shell input tap "$((W * 3 / 4))" "$((H * 72 / 100))"
 sleep 2
 dump
 if python3 app/android/ci/ui.py "$OUT/ui.xml" "Selection actions" >/dev/null; then echo "a finger tap on an empty spot did not clear the selection"; false; fi
-echo "smoke: finger tap selects OK"
+echo "smoke: tap on empty spot clears the selection OK"
 
 # ---- page panel (wide screens) ----
 # Pretend to be a tablet (800 dp wide) so the page panel docks at the left; hide it with its ‹
@@ -306,6 +335,13 @@ echo "smoke: page drag OK"
 step "customize toolbar"; press "More"; sleep 2; press "Customize toolbar"; sleep 2; dump
 has "Hide Pen from the bar" || { echo "customize toolbar dialog did not open"; false; }
 shot customize 0; press "Cancel"; sleep 2
+# The quick toolbox floats on the page; its customize dialog opens from More and closes.
+step "quick toolbox"; dump
+has "Quick toolbox: drag to move, tap to fold" || { echo "quick toolbox is not on the page"; false; }
+press "More"; sleep 2; press "Customize quick toolbox"; sleep 2; dump
+has "Suggest the tools I use most" || { echo "customize quick toolbox dialog did not open"; false; }
+press "Cancel"; sleep 2
+echo "smoke: quick toolbox OK"
 adb logcat -d > "$OUT/logcat.txt"
 if grep -E "FATAL EXCEPTION|AndroidRuntime: .*Exception" "$OUT/logcat.txt"; then
   echo "app crashed with the page panel"; crashlog; exit 1

@@ -67,6 +67,8 @@ class MainActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private val saveRunnable = Runnable { saveAsync() }
     private val prefs by lazy { getSharedPreferences("kahie", Context.MODE_PRIVATE) }
+    /** Pins and learned usage of the quick toolbox ([QuickToolbox]). */
+    private val quickStore by lazy { QuickToolStore(prefs) }
 
     /** One directory per notebook under `notebooks/`. */
     private val notebooksRoot by lazy { File(filesDir, "notebooks").apply { mkdirs() } }
@@ -151,8 +153,10 @@ class MainActivity : Activity() {
         aids.load()
         layersUi = LayersUi(this, ink, { doc }) { ink.refresh(); ink.onChanged() }
         ink.onTextTap = { x, y, blockId -> editText(x, y, blockId) }
-        ink.onUndoGesture = { if (doc?.undo() == true) { ink.refresh(); ink.onChanged() } }
-        ink.onRedoGesture = { if (doc?.redo() == true) { ink.refresh(); ink.onChanged() } }
+        // A two- or three-finger tap can come from a hand resting on the page: say what happened,
+        // so ink brought back by an undo is not taken for erased ink returning by itself.
+        ink.onUndoGesture = { if (doc?.undo() == true) { ink.refresh(); ink.onChanged(); toast(getString(R.string.gesture_undone)) } }
+        ink.onRedoGesture = { if (doc?.redo() == true) { ink.refresh(); ink.onChanged(); toast(getString(R.string.gesture_redone)) } }
         val renderer = MathRenderer(this) { ink.invalidate() }
         mathRenderer = renderer
         ink.math = renderer
@@ -265,6 +269,8 @@ class MainActivity : Activity() {
             val m = (12 * resources.displayMetrics.density).toInt()
             setMargins(m, m, m, m)
         })
+        // The quick toolbox: pinned and most used tools in a column on the edge of the page.
+        toolbar.quickToolbox(quickStore).attach(page)
         toolbar.onPageChanged = { pagePanel?.refresh() }
         if (toolbar.side && toolbar.leftHanded) root.addView(bar, barParams)
         root.setOnApplyWindowInsetsListener { v, insets ->
@@ -1967,8 +1973,8 @@ class MainActivity : Activity() {
         },
         selection = { showSelectionActions() },
         // Insert: photo (gallery or camera), clipboard, file attachment (P1-18/19).
-        image = { editing.showInsertMenu() },
-        paper = { choosePaper() },
+        image = { quickStore.note(QuickTool.IMAGE); editing.showInsertMenu() },
+        paper = { quickStore.note(QuickTool.PAPER); choosePaper() },
         notebooks = { showNotebooks() },
         pages = { showPages(); coach.event(Coach.Event.PAGES_OPENED) },
         fit = { ink.fit() },
@@ -1976,9 +1982,10 @@ class MainActivity : Activity() {
         prevPage = { goToPage(pageIndex - 1) },
         nextPage = { goToPage(pageIndex + 1) },
         addPage = { addPage() },
-        toggleShapes = { aids.showShapeOptions { updateToolbar() } },
-        instruments = { aids.showInstruments() },
-        layers = { layersUi.show() },
+        // Page tools are learned from the change of tool ([Toolbar.update]); these open a dialog, so each use counts.
+        toggleShapes = { quickStore.note(QuickTool.SHAPES); aids.showShapeOptions { updateToolbar() } },
+        instruments = { quickStore.note(QuickTool.INSTRUMENTS); aids.showInstruments() },
+        layers = { quickStore.note(QuickTool.LAYERS); layersUi.show() },
         pdfText = { showPdfText() },
         pdfSelect = { if (ink.pdfSelectStart()) toast(getString(R.string.pdf_select_hint)) else toast(getString(R.string.pdf_text_none)) },
         tutorials = { coach.chooseTutorial() },

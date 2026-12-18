@@ -269,6 +269,22 @@ class InkView(context: Context) : View(context) {
         selBounds = if (b == null || b.size < 4) null else RectF(b[0], b[1], b[0] + b[2], b[1] + b[3])
     }
 
+    /**
+     * A colour was tapped while something is selected: the selection takes [argb] (ink of any
+     * tool, text, maths, plots; highlighters stay see-through) as one undo step, and stays
+     * selected so another colour can be tried. False when nothing is selected (the colour is
+     * then the pen's, as before).
+     */
+    fun recolorSelection(argb: Int): Boolean {
+        val d = doc ?: return false
+        if (selection.isEmpty() || readOnly) return false
+        if (d.recolorItems(selection, (argb and 0xFFFFFF).toUInt()) > 0u) {
+            refresh()
+            onChanged()
+        }
+        return true
+    }
+
     /** After duplicate/delete from the UI: select `ids` (may be empty). */
     fun select(ids: List<String>) {
         selection = ids
@@ -387,6 +403,8 @@ class InkView(context: Context) : View(context) {
     }
     /** The stroke or erase in progress was started by the stylus (a palm must not cut it). */
     private var inkByStylus = false
+    /** When the pointer that writes or erases went down (`eventTime`), see [interruptInk]. */
+    private var inkDownAt = 0L
     /** The rest of this touch sequence is ignored (it started on a palm, or its owner left or was a palm). */
     private var ignoreRest = false
 
@@ -925,7 +943,7 @@ class InkView(context: Context) : View(context) {
         }
         // What a finger started turned out to be a palm's: undo it (stroke and erase are transactions).
         if ((drawing || erasing) && !inkByStylus && palm.kindOf(activePointer) == PointerKind.PALM) {
-            cancelInk(e)
+            interruptInk(e)
             ignoreRest = true
         }
         // The same for a finger that had not yet erased or selected, or that was moving the selection.
@@ -940,7 +958,7 @@ class InkView(context: Context) : View(context) {
         // A stylus landing while a palm (or a finger) is down: that hand is resting; write with the stylus.
         if (masked == MotionEvent.ACTION_POINTER_DOWN && isStylus) {
             if (turnIds != null) { turnIds = null; instruments.endTurn() }
-            if ((drawing || erasing) && !inkByStylus) cancelInk(e)
+            if ((drawing || erasing) && !inkByStylus) interruptInk(e)
             dropFinger()
             panning = false
             ignoreRest = true
@@ -959,7 +977,7 @@ class InkView(context: Context) : View(context) {
         }
         // The pointer that was writing or erasing lifted while others (palms) stay down.
         if (masked == MotionEvent.ACTION_POINTER_UP && id == activePointer && (drawing || erasing)) {
-            if (palm.kindOf(id) == PointerKind.PALM) cancelInk(e) else if (erasing) endErase() else endInk(e)
+            if (palm.kindOf(id) == PointerKind.PALM) interruptInk(e) else if (erasing) endErase() else endInk(e)
             ignoreRest = true
             return true
         }
@@ -1010,9 +1028,13 @@ class InkView(context: Context) : View(context) {
             return handleGesture(e)
         }
         if ((drawing || erasing) && !inkByStylus && fingers && e.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
-            // A second finger (not a palm) means the user is navigating: drop the finger's stroke.
-            cancelInk(e)
-            return handleGesture(e)
+            // A second finger (not a palm) means the user is navigating: drop the finger's stroke,
+            // or keep an erase that has gone on for a while ([interruptInk]). The two fingers are
+            // a tap (undo) only if the first one went down a moment ago, not when it was erasing.
+            interruptInk(e)
+            val handled = handleGesture(e)
+            tapStart = inkDownAt
+            return handled
         }
         if (panning) return handleGesture(e)
         if (pdfSelecting && !drawing && !erasing && e.pointerCount == 1) { handlePdfSelect(e); return true }
@@ -1071,7 +1093,7 @@ class InkView(context: Context) : View(context) {
                 }
                 else if (erasing) endErase() else if (drawing) endInk(e)
             }
-            MotionEvent.ACTION_CANCEL -> { dropFinger(); cancelInk(e) }
+            MotionEvent.ACTION_CANCEL -> { dropFinger(); interruptInk(e) }
         }
         return true
     }
@@ -1142,6 +1164,7 @@ class InkView(context: Context) : View(context) {
         requestUnbufferedDispatch(e)
         activePointer = e.getPointerId(0)
         inkByStylus = false
+        inkDownAt = e.eventTime
         if (selection.isNotEmpty() && !readOnly && selectionPart(toPageX(e.x), toPageY(e.y)) >= 0) {
             fingerMovesSelection = true
             handleSelect(e)
@@ -1191,6 +1214,7 @@ class InkView(context: Context) : View(context) {
         // Writing or erasing ends a selection made with a finger tap.
         if (selection.isNotEmpty()) clearSelection()
         activePointer = e.getPointerId(i)
+        inkDownAt = e.eventTime
         val toolType = e.getToolType(i)
         inkByStylus = isStylusTool(toolType)
         val x = e.getX(i)
@@ -1546,6 +1570,18 @@ class InkView(context: Context) : View(context) {
         erasePreview = emptyList()
         eraserCursor = null
         refresh()
+    }
+
+    /**
+     * Something cut the stroke or erase in progress (a second finger, a hand that turned out to
+     * be a palm, the stylus landing, Android cancelling the touch). A stroke is dropped. An erase
+     * that has gone on for a while is kept: what it took away has already vanished from the
+     * screen, and bringing it back (it used to be given up) looked like erased ink returning by
+     * itself. A very young erase is still given up, as the start of a pinch or a palm landing.
+     */
+    private fun interruptInk(e: MotionEvent?) {
+        val now = e?.eventTime ?: android.os.SystemClock.uptimeMillis()
+        if (erasing && InkInterrupt.keepErase(now - inkDownAt)) endErase() else cancelInk(e)
     }
 
     private fun startErase(sx: Float, sy: Float, partial: Boolean) {

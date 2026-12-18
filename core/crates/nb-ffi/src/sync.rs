@@ -572,6 +572,10 @@ mod tests {
     use crate::InkTool;
     use std::sync::atomic::AtomicUsize;
 
+    /// The quiet time a one-shot sync waits for, as the app uses it (`MainActivity`). A shorter one
+    /// lets a busy test machine end the sync before the relay has sent the backlog.
+    const ONE_SHOT_IDLE_MS: u32 = 1500;
+
     struct Counter(Arc<AtomicUsize>, Arc<Mutex<Vec<SyncStatus>>>);
     impl SyncListener for Counter {
         fn on_remote_change(&self) {
@@ -689,7 +693,7 @@ mod tests {
             "t".into(),
             "page1".into(),
             String::new(),
-            300,
+            ONE_SHOT_IDLE_MS,
         )
         .unwrap();
         assert!(
@@ -703,7 +707,7 @@ mod tests {
             "t".into(),
             "page1".into(),
             String::new(),
-            300,
+            ONE_SHOT_IDLE_MS,
         )
         .unwrap();
         sync_page_once(
@@ -712,7 +716,7 @@ mod tests {
             "t".into(),
             "page1".into(),
             String::new(),
-            300,
+            ONE_SHOT_IDLE_MS,
         )
         .unwrap();
         assert_eq!(pa.item_count(), 5, "one-shot sync uploads local edits");
@@ -778,7 +782,7 @@ mod tests {
             String::new(),
             doc.clone(),
             info.key.clone(),
-            300,
+            ONE_SHOT_IDLE_MS,
         )
         .unwrap();
         // The student (read-only code) receives the page; their own ink stays local.
@@ -789,7 +793,7 @@ mod tests {
             String::new(),
             doc.clone(),
             ro.key.clone(),
-            300,
+            ONE_SHOT_IDLE_MS,
         )
         .unwrap();
         assert_eq!((n, student.item_count()), (1, 2));
@@ -799,7 +803,7 @@ mod tests {
             String::new(),
             doc.clone(),
             info.key.clone(),
-            300,
+            ONE_SHOT_IDLE_MS,
         )
         .unwrap();
         assert_eq!(teacher.item_count(), 1, "nothing uploaded by a viewer");
