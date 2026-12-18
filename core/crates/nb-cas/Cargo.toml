@@ -20,3 +20,6 @@ nb-math = { path = "../nb-math" }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+nb-math = { path = "../nb-math", features = ["cas-plugin"] }

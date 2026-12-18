@@ -19,6 +19,11 @@ fn c_string(s: &str) -> *mut c_char {
 }
 
 fn eval(src: &str) -> Result<(String, String), String> {
+    // Same check as the built-in CAS, before the engine (Giac would "repair" such input).
+    nb_math::cas::check_brackets(src).map_err(|e| match e {
+        CasError::Eval(m) => m,
+        e => e.to_string(),
+    })?;
     #[cfg(feature = "giac")]
     let cas: Box<dyn CasBackend> = Box::new(nb_math::cas::giac::GiacCas);
     #[cfg(not(feature = "giac"))]
