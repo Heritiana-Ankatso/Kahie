@@ -27,6 +27,8 @@ class ShapeTool(private val ctx: Context, private val density: Float) {
     var sides = 5
     /** Advanced shapes (conics' foci, directrices, equations) are turned on. */
     var advanced = false
+    /** Line style of the next shape: `solid`, `dashed` or `dotted` (see [LineStyles]). */
+    var lineStyle = ToolSettings.SOLID
     /** The figure whose points show, and can be dragged. */
     var active: String? = null
         private set
@@ -95,6 +97,8 @@ class ShapeTool(private val ctx: Context, private val density: Float) {
      */
     fun touch(d: PageDoc, action: Int, x: Float, y: Float, s: Float, snap: Boolean, tool: InkTool, color: Int, width: Double): Boolean {
         val c = color.toUInt()
+        // The core reads the style for the previews and the shape added (a pen stroke sets its own).
+        d.setLineStyle(LineStyles.of(lineStyle))
         when (action) {
             MotionEvent.ACTION_DOWN -> {
                 downX = x; downY = y; lastX = x; lastY = y
@@ -193,6 +197,7 @@ class ShapeTool(private val ctx: Context, private val density: Float) {
         placed.clear()
         preview = null
         if (d == null || pts.isEmpty()) return
+        d.setLineStyle(LineStyles.of(lineStyle))
         val id = d.addShapePoints(kind, pts, false, 0.0, tool, color, width)
         if (id != null) { activate(d, id); onChanged() }
     }

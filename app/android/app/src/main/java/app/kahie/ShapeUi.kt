@@ -34,6 +34,7 @@ class ShapeUi(
         tool.kind = prefs.getString(PREF_KIND, "triangle") ?: "triangle"
         tool.sides = prefs.getInt(PREF_SIDES, 5).coerceIn(3, 24)
         tool.advanced = prefs.getBoolean(PREF_ADVANCED, false)
+        tool.lineStyle = LineStyles.entry(prefs.getString(PREF_LINE_STYLE, ToolSettings.SOLID) ?: ToolSettings.SOLID).name
         tool.onFigureTap = { showMeasures(it) }
         if (!tool.advanced && kindIsAdvanced(tool.kind)) tool.kind = "triangle"
     }
@@ -57,6 +58,10 @@ class ShapeUi(
                 if (k.key == "polygon") pickSides(onPicked)
             }
         }
+        val style = LineStyles.entry(tool.lineStyle)
+        entries += MenuEntry(style.icon, activity.getString(R.string.line_style) + "\n" + activity.getString(style.label)) {
+            pickLineStyle(onPicked)
+        }
         entries += MenuEntry(R.drawable.ic_m_shapes, activity.getString(R.string.shape_advanced) + "\n" + activity.getString(R.string.shape_advanced_hint)) {
             toggleAdvanced(onPicked)
         }
@@ -75,6 +80,22 @@ class ShapeUi(
         val hint = if (PointShape.byPoints(kind)) R.string.shape_points_hint else R.string.shape_tool_hint
         Toast.makeText(activity, hint, Toast.LENGTH_LONG).show()
         ink.invalidate()
+    }
+
+    /** Solid, dashed or dotted, for the shapes drawn next (the pen keeps its own style). */
+    private fun pickLineStyle(onPicked: () -> Unit) {
+        val entries = LineStyles.ENTRIES.map { e ->
+            MenuEntry(e.icon, activity.getString(e.label)) {
+                tool.lineStyle = e.name
+                prefs.edit().putString(PREF_LINE_STYLE, e.name).apply()
+                if (ink.tool != InkView.Tool.SHAPE) choose(tool.kind)
+                onPicked()
+            }
+        }
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.line_style)
+            .setAdapter(IconMenu.adapter(activity, entries, LineStyles.ENTRIES.indexOfFirst { it.name == tool.lineStyle })) { _, i -> entries[i].action() }
+            .show()
     }
 
     private fun pickSides(onPicked: () -> Unit) {
@@ -203,6 +224,8 @@ class ShapeUi(
         const val PREF_SIDES = "shapeSides"
         /** Advanced shapes switched on (off by default; to become a separate download). */
         const val PREF_ADVANCED = "advancedShapes"
+        /** Line style of the shapes drawn next (`solid`, `dashed`, `dotted`). */
+        const val PREF_LINE_STYLE = "shapeLineStyle"
 
         /** Each shape's icon and name. */
         private val KINDS: Map<String, Pair<Int, Int>> = mapOf(

@@ -56,4 +56,8 @@
     <string name="fig_segments">Segments</string>
     <string name="fig_p">Parameter p</string>
     <string name="fig_focal">Focal distance c</string>
+    <string name="line_style">Line style</string>
+    <string name="line_solid">Solid</string>
+    <string name="line_dashed">Dashed</string>
+    <string name="line_dotted">Dotted</string>
 </resources>

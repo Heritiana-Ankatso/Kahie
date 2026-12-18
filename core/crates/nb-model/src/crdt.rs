@@ -26,7 +26,7 @@
 //! after every change; decoded ink is cached per object id because ink never changes.
 
 use crate::{
-    inkcodec, normalize_spans, Content, Interp, Item, Layer, Linear, Op, Page, PdfSource, Stroke, TextSpan, Tool,
+    inkcodec, normalize_spans, Content, Dash, Interp, Item, Layer, Linear, Op, Page, PdfSource, Stroke, TextSpan, Tool,
     BASE_LAYER, IDENTITY,
 };
 use loro::event::{Diff, DiffEvent};
@@ -936,6 +936,9 @@ impl CrdtPage {
                 m.insert("tool", s.tool.name()).expect("insert");
                 m.insert("color", i64::from(s.color)).expect("insert");
                 m.insert("width", s.width).expect("insert");
+                if !s.dash.is_solid() {
+                    m.insert("dash", s.dash.name()).expect("insert");
+                }
                 m.insert("ink", LoroValue::Binary(inkcodec::encode(&s.points).into()))
                     .expect("insert");
                 m.insert("dx", 0.0).expect("insert");
@@ -1022,6 +1025,9 @@ impl CrdtPage {
                     if a.tool != b.tool {
                         m.insert("tool", b.tool.name()).expect("insert");
                     }
+                    if a.dash != b.dash {
+                        m.insert("dash", b.dash.name()).expect("insert");
+                    }
                     m.insert("interp", interp_value(&b.interp)).expect("insert");
                     return;
                 }
@@ -1047,6 +1053,9 @@ impl CrdtPage {
                 }
                 if a.tool != b.tool {
                     m.insert("tool", b.tool.name()).expect("insert");
+                }
+                if a.dash != b.dash {
+                    m.insert("dash", b.dash.name()).expect("insert");
                 }
                 if a.interp != b.interp {
                     m.insert("interp", interp_value(&b.interp)).expect("insert");
@@ -1245,6 +1254,7 @@ impl CrdtPage {
                         _ => 0,
                     },
                     width: num_v(field(fields, "width")),
+                    dash: Dash::from_name(str_field(fields, "dash").as_deref().unwrap_or("solid")),
                     points,
                     interp,
                     frame,

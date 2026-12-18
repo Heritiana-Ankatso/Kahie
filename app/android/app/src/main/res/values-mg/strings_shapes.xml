@@ -56,4 +56,8 @@
     <string name="fig_segments">Fizarana</string>
     <string name="fig_p">Paramètre p</string>
     <string name="fig_focal">Elanelana focale c</string>
+    <string name="line_style">Endrika tsipika</string>
+    <string name="line_solid">Feno</string>
+    <string name="line_dashed">Tsipika tapatapaka</string>
+    <string name="line_dotted">Teboka</string>
 </resources>

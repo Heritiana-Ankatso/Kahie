@@ -16,7 +16,7 @@ enum class ToolKey(val pref: String) {
 }
 
 /**
- * Size and colour of every ink tool, each on its own: changing the pen's width never changes the
+ * Size, colour and line style (solid, dashed, dotted) of every ink tool, each on its own: changing the pen's width never changes the
  * eraser's, the pencil's or the highlighter's (and the other way round). Sizes are in page units:
  * the line width for the ink tools, the radius for the erasers. Colours are ARGB (unused for the
  * erasers). Plain Kotlin, unit tested in `ToolSettingsTest`; saved by `EditingUi` as one string.
@@ -38,6 +38,10 @@ class ToolSettings {
             ToolKey.ERASER_STROKE, ToolKey.ERASER_AREA -> 9.0
         }
 
+        /** Line styles, as the core names them. */
+        const val SOLID = "solid"
+        val DASHES = listOf(SOLID, "dashed", "dotted")
+
         fun preset(k: ToolKey, i: Int): Double = base(k) * PRESETS[i.coerceIn(0, PRESETS.size - 1)]
 
         /**
@@ -52,6 +56,7 @@ class ToolSettings {
                 val k = ToolKey.fromPref(f.getOrNull(0) ?: continue) ?: continue
                 f.getOrNull(1)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }?.let { t.sizes[k] = it }
                 f.getOrNull(2)?.toLongOrNull(16)?.let { t.colors[k] = it.toInt() }
+                f.getOrNull(3)?.takeIf { it in DASHES && !k.eraser }?.let { t.dashes[k] = it }
             }
             return t
         }
@@ -77,6 +82,7 @@ class ToolSettings {
 
     private val sizes = HashMap<ToolKey, Double>()
     private val colors = HashMap<ToolKey, Int>()
+    private val dashes = HashMap<ToolKey, String>()
 
     /** Called after any change (the app saves the settings). */
     var onChanged: () -> Unit = {}
@@ -97,6 +103,15 @@ class ToolSettings {
         onChanged()
     }
 
+    /** Line style of [k]: `solid`, `dashed` or `dotted` (erasers are always solid). */
+    fun dash(k: ToolKey): String = if (k.eraser) SOLID else dashes[k] ?: SOLID
+
+    fun setDash(k: ToolKey, d: String) {
+        if (k.eraser || d !in DASHES || d == dash(k)) return
+        dashes[k] = d
+        onChanged()
+    }
+
     /** Apply thickness [i] of [PRESETS] to [k] only. */
     fun setPreset(k: ToolKey, i: Int) = setSize(k, preset(k, i))
 
@@ -105,6 +120,10 @@ class ToolSettings {
         PRESETS.indices.firstOrNull { kotlin.math.abs(size(k) - preset(k, it)) < 1e-6 } ?: -1
 
     fun encode(): String = ToolKey.entries.joinToString(";") { k ->
-        if (k.eraser) "${k.pref},${size(k)}" else "${k.pref},${size(k)},${Integer.toHexString(color(k))}"
+        when {
+            k.eraser -> "${k.pref},${size(k)}"
+            dash(k) == SOLID -> "${k.pref},${size(k)},${Integer.toHexString(color(k))}"
+            else -> "${k.pref},${size(k)},${Integer.toHexString(color(k))},${dash(k)}"
+        }
     }
 }

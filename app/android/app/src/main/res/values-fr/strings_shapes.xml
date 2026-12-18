@@ -56,4 +56,8 @@
     <string name="fig_segments">Segments</string>
     <string name="fig_p">Paramètre p</string>
     <string name="fig_focal">Demi-distance focale c</string>
+    <string name="line_style">Style de trait</string>
+    <string name="line_solid">Plein</string>
+    <string name="line_dashed">Tirets</string>
+    <string name="line_dotted">Pointillés</string>
 </resources>

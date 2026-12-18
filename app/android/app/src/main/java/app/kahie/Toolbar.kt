@@ -936,6 +936,39 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         return chips
     }
 
+    /**
+     * The line styles (solid, dashed, dotted) as three chips with their icons, the one in use
+     * ([current]) marked. [pick] gets the saved name of the style tapped. Returns the chips and a
+     * function that marks them again (when [current] changed elsewhere).
+     */
+    private fun lineStyleChips(current: () -> String, pick: (String) -> Unit): Pair<List<View>, () -> Unit> {
+        val chips = ArrayList<Pair<String, TextView>>()
+        fun paint() = chips.forEach { (name, v) ->
+            val on = name == current()
+            v.isSelected = on
+            v.setTextColor(color(if (on) R.color.kahie_accent else R.color.kahie_on_surface))
+            v.compoundDrawableTintList = ColorStateList.valueOf(color(if (on) R.color.kahie_accent else R.color.kahie_on_surface))
+            v.typeface = if (on) Ui.MEDIUM else android.graphics.Typeface.DEFAULT
+            v.stateDescription = if (on) a.getString(R.string.selected) else null
+        }
+        for (e in LineStyles.ENTRIES) {
+            chips += e.name to TextView(a).apply {
+                text = a.getString(e.label)
+                contentDescription = a.getString(R.string.line_style) + ": " + a.getString(e.label)
+                gravity = Gravity.CENTER
+                textSize = 13f
+                setPadding((6 * dp).toInt(), 0, (6 * dp).toInt(), 0)
+                chipIcon(this, e.icon, tall = true)
+                isClickable = true
+                isFocusable = true
+                background = pressable(10 * dp, (2 * dp).toInt())
+                setOnClickListener { pick(e.name); paint() }
+            }
+        }
+        paint()
+        return chips.map { it.second } to { paint() }
+    }
+
     /** Erase whole strokes (false) or only the area under the eraser (true), and remember it. */
     private fun setPartialEraser(partial: Boolean) {
         ink.partialEraser = partial
@@ -1247,6 +1280,16 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         }
         box.addView(widthRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (4 * dp).toInt() })
 
+        if (!eraser) {
+            // Solid, dashed or dotted: each pen nib and the highlighter keeps its own.
+            val styles = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val (chips, repaintStyles) = lineStyleChips({ ink.lineDash }) { ink.lineDash = it; preview.invalidate() }
+            for (v in chips) styles.addView(v, LinearLayout.LayoutParams(0, chipH, 1f))
+            box.addView(styles, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (4 * dp).toInt() })
+            val sync = syncTool
+            syncTool = { sync(); repaintStyles() }
+        }
+
         if (penFamily) {
             box.addView(android.widget.CheckBox(a).apply {
                 text = a.getString(R.string.pressure)
@@ -1288,6 +1331,27 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             val mid = height / 2f
             val amp = height * 0.22f
             val n = 80
+            val dash = ink.lineDash
+            if (dash != ToolSettings.SOLID) {
+                // Dashed or dotted: one even line, cut the way the core cuts it (see linestyle.rs).
+                val path = android.graphics.Path()
+                for (k in 0..n) {
+                    val t = k / n.toFloat()
+                    val x = left + (right - left) * t
+                    val y = mid - amp * kotlin.math.sin(t * 2 * Math.PI).toFloat()
+                    if (k == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                val w = base * 0.9f
+                val on = if (dash == "dotted") 0.01f else maxOf(3.5f * w, 4f * scale)
+                val off = if (dash == "dotted") maxOf(2f * w, 2.5f * scale) else maxOf(2.2f * w, 3f * scale)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = w
+                paint.strokeCap = Paint.Cap.ROUND
+                paint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(on, off), 0f)
+                cv.drawPath(path, paint)
+                paint.pathEffect = null
+                return
+            }
             var px = left
             var py = mid
             for (k in 1..n) {

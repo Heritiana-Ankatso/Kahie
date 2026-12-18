@@ -161,6 +161,10 @@ class InkView(context: Context) : View(context) {
     var penWidth: Double
         get() = toolSettings.size(keyOf(nib))
         set(v) = toolSettings.setSize(keyOf(nib), v)
+    /** Line style of the tool in use (pen family or highlighter): `solid`, `dashed` or `dotted`. */
+    var lineDash: String
+        get() = toolSettings.dash(keyOf(if (tool == Tool.HIGHLIGHTER) Tool.HIGHLIGHTER else nib))
+        set(v) = toolSettings.setDash(keyOf(if (tool == Tool.HIGHLIGHTER) Tool.HIGHLIGHTER else nib), v)
     var highlighterWidth: Double
         get() = toolSettings.size(ToolKey.HIGHLIGHTER)
         set(v) = toolSettings.setSize(ToolKey.HIGHLIGHTER, v)
@@ -1484,6 +1488,8 @@ class InkView(context: Context) : View(context) {
         wetTool = if (tool in listOf(Tool.PEN, Tool.PENCIL, Tool.BRUSH, Tool.HIGHLIGHTER)) tool else Tool.PEN
         val hl = wetTool == Tool.HIGHLIGHTER
         d.setInstrument(instruments.forStroke(s))
+        val dash = toolSettings.dash(keyOf(wetTool))
+        d.setLineStyle(LineStyles.of(dash))
         d.beginStrokeTilt(
             inkToolOf(wetTool),
             (colorFor(wetTool) and 0xFFFFFF).toUInt(),
@@ -1507,7 +1513,8 @@ class InkView(context: Context) : View(context) {
         drawing = true
         val color = if (hl) (highlighterColor and 0xFFFFFF) or (90 shl 24) else colorFor(wetTool)
         val sizePx = (widthFor(wetTool) * s).toFloat()
-        fastWet = if (guided || (!pressure && !hl)) false else wetInk?.start(e, activePointer, hl, color, sizePx) ?: false
+        // Dashed and dotted ink is drawn by the core (its live geometry is already cut into dashes).
+        fastWet = if (guided || (!pressure && !hl) || dash != ToolSettings.SOLID) false else wetInk?.start(e, activePointer, hl, color, sizePx) ?: false
         holdX = e.getX(i); holdY = e.getY(i)
         if (!guided) armHold()
         invalidate()

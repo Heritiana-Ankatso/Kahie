@@ -146,6 +146,7 @@
         "tool": { "enum": ["pen", "highlighter", "pencil", "brush"], "description": "Readers that do not know a tool draw it as a pen." },
         "color": { "$ref": "#/$defs/color" },
         "width": { "type": "number", "minimum": 0 },
+        "dash": { "enum": ["solid", "dashed", "dotted"], "default": "solid", "description": "Line style. Dashed and dotted strokes are drawn along their centre line (or their shape's outline) with an even width. Absent means solid; readers that do not know it draw the stroke solid." },
         "points": { "type": "array", "description": "Ink as displayed: the raw ink (never modified, ADR-0003) with any move, scale or rotation applied.", "items": { "$ref": "#/$defs/point" } },
         "interp": {
           "description": "Recognised shape; when show is true it is displayed instead of the raw ink.",

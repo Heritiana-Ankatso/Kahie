@@ -130,6 +130,10 @@ ICONS = {
     "ic_s_quadratic": "kahie-s-quadratic",
     "ic_s_parabola": "kahie-s-parabola",
     "ic_s_hyperbola": "kahie-s-hyperbola",
+    # Line styles (pen settings, shape menu, selection)
+    "ic_line_solid": "kahie-line-solid",
+    "ic_line_dashed": "kahie-line-dashed",
+    "ic_line_dotted": "kahie-line-dotted",
 }
 
 # Icons Lucide has no match for, drawn for Kahie on Lucide's grid (24 px, 2 px margin, round caps).
@@ -151,6 +155,10 @@ KAHIE = {
     "kahie-s-quadratic": '<path d="M3 20Q12 -4 21 20" />',
     "kahie-s-parabola": '<path d="M5 3C5 14 9 20 12 20s7-6 7-17" /><path d="M12 13v1" /><path d="M2 21h20" />',
     "kahie-s-hyperbola": '<path d="M3 3c5 4 5 14 0 18" /><path d="M21 3c-5 4-5 14 0 18" /><path d="M4 4l16 16" /><path d="M20 4 4 20" />',
+    # Line styles: a plain line, a dashed one and a dotted one.
+    "kahie-line-solid": '<path d="M3 12h18" />',
+    "kahie-line-dashed": '<path d="M3 12h4" /><path d="M10 12h4" /><path d="M17 12h4" />',
+    "kahie-line-dotted": '<path d="M3 12h.01" /><path d="M7.5 12h.01" /><path d="M12 12h.01" /><path d="M16.5 12h.01" /><path d="M21 12h.01" />',
     # A half-disc with its inner arc and a centre mark.
     "kahie-protractor": '<path d="M2 18a10 10 0 0 1 20 0z" /><path d="M7 18a5 5 0 0 1 10 0" /><path d="M12 8v2" />'
                         '<path d="M5.2 11.2l1.4 1.4" /><path d="M18.8 11.2l-1.4 1.4" />',
