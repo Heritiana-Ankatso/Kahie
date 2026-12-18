@@ -470,11 +470,12 @@
     <string name="module_unavailable">Tsy hita ho an’ity dikan’i Kahie ity i %1$s. Miaraka amin’ireo dika navoaka eo amin’ny GitHub ny modules: havaozy i Kahie, dia andramo indray.</string>
     <string name="module_looking">Mitady ilay module…</string>
     <string name="module_offer_title">Module azo atao na tsia i %1$s</string>
-    <string name="module_offer_message">%2$s
-
-Hampiana %1$s izao ve? Mikatona kely i Kahie mandritra ny fametrahan’i Android azy.</string>
+    <string name="module_offer_message">%2$s\n\nHampiana %1$s izao ve? Mikatona kely i Kahie mandritra ny fametrahan’i Android azy.</string>
     <string name="module_remove_title">Hesorina ve %1$s?</string>
     <string name="module_remove_message">Tazonin’ny naoty avokoa izay vitan’i %1$s. Azonao ampiana indray avy eto izy any aoriana.</string>
     <string name="module_added">Voampy i %1$s.</string>
     <string name="module_removed">Voaesotra i %1$s.</string>
+    <string name="modules_now_optional_title">Azo atao na tsia izao ny ampahany sasany amin’i Kahie</string>
+    <string name="modules_now_optional_message">Mba hijanonan’i Kahie ho maivana, module ampiana raha ampiasainao ihany ireto:\n%1$s\n\nHaverina izao ve? Azonao ampiana na esorina any aoriana ao amin’ny Fikirana > Modules.</string>
+    <string name="modules_add_all">Ampio</string>
 </resources>

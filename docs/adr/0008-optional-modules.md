@@ -1,6 +1,6 @@
 # ADR-0008: A basic Kahie with optional, separately downloaded modules
 
-- **Status:** Proposed (the owner picks an option; nothing is restructured before that)
+- **Status:** Accepted (2026-12-17: the owner chose option A, "Split APKs Kahie installs")
 - **Date:** 2026-12-16
 - **Related:** [ADR-0006](0006-pluggable-adapters.md) (engines behind interfaces), `Updates.kt` / `Delta.kt` (in-app updater), `.github/workflows/android-release.yml`
 
@@ -52,7 +52,7 @@ arm64-only release APK, strip the Rust library, drop `pdfjs` from Android assets
 
 ### Option A: modules as split APKs that Kahie installs itself (recommended)
 
-AGP `com.android.dynamic-feature` modules, built into an AAB; CI uses bundletool to get `base.apk` plus one split per module, all signed with the release key, and publishes them on the release with `update.json` listing them.
+AGP `com.android.dynamic-feature` modules; `assembleRelease` gives the base APK plus one split APK per module (the files Android Studio installs with `adb install-multiple`), all signed with the release key; the release publishes them with `update.json` listing them.
 
 - Size: the base about 20 MB, each module downloaded only if wanted (CAS ≈ 11 MB, recognition ≈ 13 MB).
 - Safety: Android itself checks the signature and version of every split; nothing outside the normal install path runs.
@@ -87,7 +87,23 @@ Would move the CAS out (11 MB) with a signed manifest, but not ML Kit or any Kot
 
 ## Decision
 
-Pending the owner's choice. Recommendation: **step 0 now, then option A**, built so that every module is also a switch (option C's Modules screen), which keeps the basic app simple even before the splits exist.
+Step 0 and option A (the owner's choice, 2026-12-17). The first two modules:
+
+| Module | Split | What moves out of the base | Base keeps |
+|---|---|---|---|
+| Maths tools (`cas`) | `split_cas.apk` | Giac, as `libkahie_cas.so` (crate `nb-cas`, C ABI `kahie_cas_abi` / `kahie_cas_eval2` / `kahie_cas_free`, `PLUGIN_ABI` 1) | `nb-ffi` without Giac; `nb_math::cas::plugin` loads the library with `dlopen` from the path the class loader gives for `kahie_cas` (`…/split_cas.apk!/lib/<abi>/libkahie_cas.so`) |
+| Handwriting to text (`recognition`) | `split_recognition.apk` | ML Kit digital ink, `MlKitReader` | the interface `HandwritingReader`; the class is loaded by name when the split is installed |
+
+How it is built and shipped:
+
+- `app/android/{cas,recognition}`: dynamic-feature modules, `dist:onDemand`, not fused. The base has no ABI, density or language splits, so it works alone. `cas` has no code (`android:hasCode="false"`). ML Kit's start-up provider is removed from the merged manifest (it would point at a class the base does not have); `MlKitReader` starts ML Kit itself.
+- CI (`android.yml`) builds the release twice from the same commit: arm64-v8a (published) and x86_64 (emulator test only). Each split must carry the release signer. `update-json.py --module NAME=DIR` copies each split beside the APK as `NAME.module` and lists it.
+- Release (`android-release.yml`): assets `kahie-android-<v>.apk` (base), `kahie-android-<v>-<module>.module`, and patches for both (`…-<module>-from-<versionCode>.patch`). Modules do not end in `.apk` because updaters from before the modules install the first `.apk` of a release.
+- `update.json` gains `"apk"` (the base asset's name) and `"modules": [{name, file, sha256, patches}]`.
+- Updater (`Updates.kt`): an update installs base + every installed module (new versions, patched where possible) in one `MODE_FULL_INSTALL` session (a full install of the base alone would drop the splits). Adding a module of the installed version is a `MODE_INHERIT_EXISTING` session with only that split; adding one when a newer Kahie is out offers the update with the module. Removing is `removeSplit` in an inherit session. Android checks signer and versionCode of every split.
+- The Modules screen (More menu, and *Settings → Modules*) lists each module with Add / Remove; features of a missing module offer to add it where they are used (Compute, convert to text). After an update from an all-in-one version, Kahie offers once to add all modules back.
+
+Not done yet: Maths mode's editor and advanced shapes as modules (they are being reworked in other branches; they move once those land), R8.
 
 ## Consequences (option A)
 

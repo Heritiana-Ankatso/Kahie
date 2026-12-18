@@ -469,11 +469,12 @@
     <string name="module_unavailable">%1$s est introuvable pour cette version de Kahie. Les modules accompagnent les versions publiées sur GitHub : mettez Kahie à jour, puis réessayez.</string>
     <string name="module_looking">Recherche du module…</string>
     <string name="module_offer_title">%1$s est un module facultatif</string>
-    <string name="module_offer_message">%2$s
-
-Ajouter %1$s maintenant ? Kahie se ferme un instant pendant qu’Android l’installe.</string>
+    <string name="module_offer_message">%2$s\n\nAjouter %1$s maintenant ? Kahie se ferme un instant pendant qu’Android l’installe.</string>
     <string name="module_remove_title">Retirer %1$s ?</string>
     <string name="module_remove_message">Les notes gardent tout ce que %1$s a produit. Vous pourrez l’ajouter de nouveau depuis cet écran.</string>
     <string name="module_added">%1$s ajouté.</string>
     <string name="module_removed">%1$s retiré.</string>
+    <string name="modules_now_optional_title">Certaines parties de Kahie sont désormais facultatives</string>
+    <string name="modules_now_optional_message">Pour que Kahie reste léger, ces parties sont des modules à ajouter seulement si vous vous en servez :\n%1$s\n\nLes remettre maintenant ? Vous pourrez les ajouter ou les retirer plus tard dans Réglages > Modules.</string>
+    <string name="modules_add_all">Les ajouter</string>
 </resources>

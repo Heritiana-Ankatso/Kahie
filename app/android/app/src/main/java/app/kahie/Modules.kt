@@ -67,15 +67,37 @@ object Modules {
         runCatching { uniffi.nb_ffi.casUseModule(path) }.onFailure { Log.w("Kahie", "CAS module: ${it.message}") }
     }
 
-    /** In `onCreate`: says which modules were added or removed since the last launch. */
+    /**
+     * In `onCreate`: says which modules were added or removed since the last launch. The first
+     * time a Kahie with modules runs after an update from one without (where all of them were
+     * built in), offers to add them all back.
+     */
     fun onLaunch(a: Activity, prefs: SharedPreferences) {
         val now = installed(a).filter { n -> ALL.any { it.name == n } }.toSet()
         val before = prefs.getStringSet(PREF_SEEN, null)
+        if (before == null && now.isEmpty() && updatedFromAllInOne(a)) offerAll(a)
         if (before != null && before != now) {
             for (n in now - before) Toast.makeText(a, a.getString(R.string.module_added, a.getString(info(n).title)), Toast.LENGTH_LONG).show()
             for (n in before - now) Toast.makeText(a, a.getString(R.string.module_removed, a.getString(info(n).title)), Toast.LENGTH_LONG).show()
         }
         if (before != now) prefs.edit().putStringSet(PREF_SEEN, now).apply()
+    }
+
+    /** Installed before (so updated rather than newly installed) and never run with modules. */
+    private fun updatedFromAllInOne(ctx: Context): Boolean {
+        val info = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0) }.getOrNull() ?: return false
+        return info.firstInstallTime < info.lastUpdateTime
+    }
+
+    private fun offerAll(a: Activity) {
+        val titles = ALL.map { a.getString(it.title) }
+        val all = titles.joinToString(" + ")
+        AlertDialog.Builder(a)
+            .setTitle(R.string.modules_now_optional_title)
+            .setMessage(a.getString(R.string.modules_now_optional_message, titles.joinToString("\n• ", prefix = "• ")))
+            .setNegativeButton(R.string.update_later, null)
+            .setPositiveButton(R.string.modules_add_all) { _, _ -> Updates.addModules(a, ALL.map { it.name }, all) }
+            .show()
     }
 
     /** A feature of module [name] was asked for while it is not installed: offer to add it. */

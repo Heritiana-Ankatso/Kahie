@@ -105,6 +105,9 @@ jobs:
             echo "Release key: not available (release APK not uploaded)" >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      # The base APK and one split APK per optional module (docs/adr/0008-optional-modules.md).
+      # Releases carry arm64-v8a code only (the tablets Kahie is for); an x86_64 build of the same
+      # code is made for the emulator test and is not published.
       - name: Build debug and release APKs
         working-directory: app/android
         env:
@@ -112,39 +115,73 @@ jobs:
           KAHIE_VERSION_CODE: ${{ github.run_number }}
           KAHIE_KEYSTORE_PASSWORD: ${{ secrets.KAHIE_KEYSTORE_PASSWORD }}
           KAHIE_KEY_ALIAS: ${{ secrets.KAHIE_KEY_ALIAS }}
-        run: ./gradlew --no-daemon assembleDebug assembleRelease testDebugUnitTest
+        run: |
+          # dist/<kind>: the app's APK, output-metadata.json and <module>/ build outputs.
+          collect() {
+            rm -rf "dist/$1"; mkdir -p "dist/$1"
+            cp app/build/outputs/apk/"$2"/* "dist/$1/"
+            for m in cas recognition; do cp -r "$m/build/outputs/apk/$2" "dist/$1/$m"; done
+            ls -l "dist/$1" dist/"$1"/*/ | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          ./gradlew --no-daemon assembleDebug testDebugUnitTest
+          collect debug debug
+          for abi in arm64-v8a x86_64; do
+            ./gradlew --no-daemon -Pkahie.abis=$abi assembleRelease
+            collect release-$abi release
+          done
 
-      - name: Check the release signature
+      # Android installs a module only if it has the app's signer: check every split.
+      - name: Check the release signatures
         if: steps.key.outputs.signed == 'true'
         run: |
-          apk=app/android/app/build/outputs/apk/release/app-release.apk
-          "$ANDROID_HOME"/build-tools/35.0.0/apksigner verify --print-certs "$apk" | tee -a "$GITHUB_STEP_SUMMARY"
+          apksigner="$ANDROID_HOME"/build-tools/35.0.0/apksigner
+          digest() { "$apksigner" verify --print-certs "$1" | grep -E 'certificate SHA-256 digest:' | grep -v 'Source Stamp' | grep -oE '[0-9a-f]{64}' | sort -u; }
+          want=$(cat app/android/signing.sha256)
+          for f in app/android/dist/release-*/*.apk app/android/dist/release-*/*/*.apk; do
+            got=$(digest "$f") || { echo "::error::$f is not signed"; exit 1; }
+            [ "$got" = "$want" ] || { echo "::error::$f is signed with $got, expected $want"; exit 1; }
+            echo "$f: $(du -h "$f" | cut -f1), signed by the release key" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
           echo "versionCode: ${{ github.run_number }}" >> "$GITHUB_STEP_SUMMARY"
           rm -f "$RUNNER_TEMP/kahie-release.jks"
 
-      # The release asset the app's new-version check reads (Updates.kt); see
-      # app/android/README.md, "Publishing a release".
+      # The release asset the app's new-version check reads (Updates.kt), with the modules
+      # copied beside the APK as <module>.module; see app/android/README.md, "Publishing a release".
       - name: Write update.json
-        if: steps.key.outputs.signed == 'true'
         run: |
           python3 app/android/ci/test_update_json.py
           python3 app/android/ci/test_delta.py
-          python3 app/android/ci/update-json.py app/android/app/build/outputs/apk/release \
-            --expect-version-code "${{ github.run_number }}" | tee -a "$GITHUB_STEP_SUMMARY"
+          for d in app/android/dist/*/; do
+            python3 app/android/ci/update-json.py "$d" --expect-version-code "${{ github.run_number }}" \
+              --module "cas=$d/cas" --module "recognition=$d/recognition" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
 
       - uses: actions/upload-artifact@v4
         with:
           name: kahie-debug-apk
-          path: app/android/app/build/outputs/apk/debug/*.apk
+          path: |
+            app/android/dist/debug/*.apk
+            app/android/dist/debug/*.module
 
-      # The APK to hand to testers: stable key, so each build installs as an update.
+      # The APK and modules to hand to testers: stable key, so each build installs as an update.
       - uses: actions/upload-artifact@v4
         if: steps.key.outputs.signed == 'true'
         with:
           name: kahie-release-apk
           path: |
-            app/android/app/build/outputs/apk/release/*.apk
-            app/android/app/build/outputs/apk/release/update.json
+            app/android/dist/release-arm64-v8a/*.apk
+            app/android/dist/release-arm64-v8a/*.module
+            app/android/dist/release-arm64-v8a/update.json
+
+      # The same release build for x86_64, for the emulator test only.
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.signed == 'true'
+        with:
+          name: kahie-emulator-apk
+          retention-days: 7
+          path: |
+            app/android/dist/release-x86_64/*.apk
+            app/android/dist/release-x86_64/*.module
 
   # Installs the APK on an emulator, draws two strokes and checks they appear (app/android/ci/smoke.sh).
   smoke:
@@ -153,12 +190,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      # Test the APK testers get: the release one when it was signed, the debug one otherwise.
+      # Test the release build when it was signed (its x86_64 twin), the debug one otherwise.
       - uses: actions/download-artifact@v4
         with:
-          name: ${{ needs.apk.outputs.signed == 'true' && 'kahie-release-apk' || 'kahie-debug-apk' }}
+          name: ${{ needs.apk.outputs.signed == 'true' && 'kahie-emulator-apk' || 'kahie-debug-apk' }}
           path: smoke-apk
-      - run: echo "APK=$(ls smoke-apk/*.apk | head -1)" >> "$GITHUB_ENV"
+      - run: |
+          echo "APK=$(ls smoke-apk/*.apk | head -1)" >> "$GITHUB_ENV"
+          echo "MODULES=$PWD/smoke-apk" >> "$GITHUB_ENV"
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

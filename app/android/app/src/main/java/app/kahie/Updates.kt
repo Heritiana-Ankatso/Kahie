@@ -48,6 +48,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - **Install** with Android's package installer: one confirmation, notes kept. The first
  *   time, Android needs the user to let Kahie install apps; Kahie explains, opens that
  *   setting and carries on when the user comes back.
+ * - **Modules** (docs/adr/0008-optional-modules.md): an update installs the new base APK and
+ *   the new version of every installed module together; [addModule] adds a module's split to
+ *   the installed Kahie (or offers the update that comes with it), [removeModule] takes one out.
  */
 object Updates {
     const val PREF_AUTO = "updateCheck"
@@ -194,7 +197,7 @@ object Updates {
     }
 
     private fun offer(a: Activity, prefs: SharedPreferences, r: Release, installed: Long) {
-        val parts = parts(a, r, installed, add = null)
+        val parts = parts(a, r, installed, add = emptyList())
         val size = parts?.sumOf { it.downloadSize(installed) } ?: r.apkSize
         val sizeText = if (size > 0) a.getString(R.string.update_size, Formatter.formatShortFileSize(a, size)) else ""
         val notes = r.notes.ifBlank { a.getString(R.string.update_no_notes) }
@@ -243,7 +246,7 @@ object Updates {
      * module that [r] has (a module it no longer has is removed with the update), plus [add].
      * Null when [r] has no APK digest (an old release), or [add] is not in [r].
      */
-    private fun parts(ctx: Context, r: Release, installed: Long, add: String?): List<Part>? {
+    private fun parts(ctx: Context, r: Release, installed: Long, add: Collection<String>): List<Part>? {
         val url = r.apkUrl ?: return null
         val digest = r.sha256 ?: return null
         val out = arrayListOf(Part(null, url, r.apkSize, digest, { r.patchFrom(it) }, File(ctx.applicationInfo.sourceDir)))
@@ -252,9 +255,10 @@ object Updates {
             val m = r.module(name) ?: continue
             out += Part(name, m.url, m.size, m.sha256, { m.patchFrom(it) }, file)
         }
-        if (add != null && add !in splits) {
-            val m = r.module(add) ?: return null
-            out += Part(add, m.url, m.size, m.sha256, { null }, null)
+        for (name in add) {
+            if (name in splits) continue
+            val m = r.module(name) ?: return null
+            out += Part(name, m.url, m.size, m.sha256, { null }, null)
         }
         return out
     }
@@ -443,8 +447,15 @@ object Updates {
      * update when a newer Kahie is out (a module must have the same version as Kahie). [title]
      * is the module's name for the dialogs.
      */
-    fun addModule(a: Activity, name: String, title: String) {
-        if (busy) return
+    fun addModule(a: Activity, name: String, title: String) = addModules(a, listOf(name), title)
+
+    /**
+     * Adds the modules [names] ([title] names them for the dialogs). With a newer Kahie out, offers
+     * to update and add them in one install (modules come with their own version of Kahie);
+     * otherwise downloads only the modules and adds them to the installed Kahie.
+     */
+    fun addModules(a: Activity, names: List<String>, title: String) {
+        if (busy || names.isEmpty()) return
         busy = true
         Toast.makeText(a, R.string.module_looking, Toast.LENGTH_SHORT).show()
         val installed = installedVersionCode(a)
@@ -458,9 +469,9 @@ object Updates {
                 }
                 val update = newest?.takeIf { it.versionCode > installed }
                 val r = update ?: same
-                val parts = r?.let { parts(a, it, installed, add = name) }
+                val parts = r?.let { parts(a, it, installed, add = names) }
                 when {
-                    r == null || parts == null || r.module(name) == null ->
+                    r == null || parts == null || names.any { r.module(it) == null } ->
                         failed(a, null, null, a.getString(R.string.module_unavailable, title))
                     update != null -> {
                         val size = Formatter.formatShortFileSize(a, parts.sumOf { it.downloadSize(installed) })
@@ -474,8 +485,8 @@ object Updates {
                             .show()
                     }
                     else -> {
-                        // Only the new module: added to the installed Kahie.
-                        val only = parts.filter { it.split == name }
+                        // Only the new modules: added to the installed Kahie.
+                        val only = parts.filter { it.split in names }
                         download(a, r, installed, only, full = false, title = a.getString(R.string.module_add_title, title))
                     }
                 }

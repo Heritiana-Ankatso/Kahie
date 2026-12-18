@@ -3,8 +3,18 @@ use nb_math::cas::{plugin::PluginCas, CasBackend, CasError};
 
 fn library() -> std::path::PathBuf {
     // Integration tests run from target/<profile>/deps; the cdylib is in target/<profile>.
-    let dir = std::env::current_exe().unwrap().parent().unwrap().parent().unwrap().to_path_buf();
-    dir.join(if cfg!(target_os = "macos") { "libkahie_cas.dylib" } else { "libkahie_cas.so" })
+    let dir = std::env::current_exe()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    dir.join(if cfg!(target_os = "macos") {
+        "libkahie_cas.dylib"
+    } else {
+        "libkahie_cas.so"
+    })
 }
 
 #[test]

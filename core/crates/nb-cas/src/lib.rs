@@ -82,7 +82,11 @@ mod tests {
         // SAFETY: valid pointers; the strings are freed once below.
         unsafe {
             let code = kahie_cas_eval2(s.as_ptr(), &mut t, &mut l);
-            let out = (code, CStr::from_ptr(t).to_string_lossy().into_owned(), CStr::from_ptr(l).to_string_lossy().into_owned());
+            let out = (
+                code,
+                CStr::from_ptr(t).to_string_lossy().into_owned(),
+                CStr::from_ptr(l).to_string_lossy().into_owned(),
+            );
             kahie_cas_free(t);
             kahie_cas_free(l);
             out

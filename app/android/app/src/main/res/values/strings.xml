@@ -471,11 +471,12 @@
     <string name="module_unavailable">%1$s could not be found for this version of Kahie. Modules come with the versions published on GitHub: update Kahie, then try again.</string>
     <string name="module_looking">Looking for the module…</string>
     <string name="module_offer_title">%1$s is an optional module</string>
-    <string name="module_offer_message">%2$s
-
-Add %1$s now? Kahie closes for a moment while Android installs it.</string>
+    <string name="module_offer_message">%2$s\n\nAdd %1$s now? Kahie closes for a moment while Android installs it.</string>
     <string name="module_remove_title">Remove %1$s?</string>
     <string name="module_remove_message">Notes keep everything %1$s made. You can add it again later from this screen.</string>
     <string name="module_added">%1$s added.</string>
     <string name="module_removed">%1$s removed.</string>
+    <string name="modules_now_optional_title">Some parts of Kahie are now optional</string>
+    <string name="modules_now_optional_message">To keep Kahie small, these come as modules you add only if you use them:\n%1$s\n\nAdd them back now? You can add or remove them later in Settings > Modules.</string>
+    <string name="modules_add_all">Add them</string>
 </resources>
