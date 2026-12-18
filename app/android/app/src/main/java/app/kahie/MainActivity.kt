@@ -141,6 +141,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CrashReports.install(this) // records nothing unless the user opted in (D8)
+        Modules.start(this) // the CAS of "Maths tools", when that module is installed
         TypesetFont.init(this, prefs)
         // Debug builds only (CI smoke test): `--ei tileCacheMin 0` forces the ink tile cache on.
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 && intent.hasExtra("tileCacheMin")) {
@@ -296,6 +297,7 @@ class MainActivity : Activity() {
         }
         updateToolbar()
         Updates.onLaunch(this, prefs, firstRun)
+        Modules.onLaunch(this, prefs)
         if (savedInstanceState == null) {
             if (intent?.action == Updates.ACTION_INSTALL_STATUS) Updates.onInstallStatus(this, intent)
             else handleIncoming(intent)
@@ -1408,7 +1410,14 @@ class MainActivity : Activity() {
      * applies to the last line and appends "= result" (exact unless "≈" is chosen).
      */
     private fun casOpsRow(input: android.widget.EditText): android.view.View? {
-        if (!casAvailable()) return null
+        if (!casAvailable()) {
+            // Computing is the optional module "Maths tools": offer it where it would be used.
+            return android.widget.Button(this, null, android.R.attr.buttonStyleSmall).apply {
+                text = getString(R.string.module_cas_offer)
+                isAllCaps = false
+                setOnClickListener { Modules.offer(this@MainActivity, Modules.CAS) }
+            }
+        }
         val ops = listOf(
             R.string.cas_solve to uniffi.nb_ffi.CasOp.SOLVE, R.string.cas_factor to uniffi.nb_ffi.CasOp.FACTOR,
             R.string.cas_expand to uniffi.nb_ffi.CasOp.EXPAND, R.string.cas_simplify to uniffi.nb_ffi.CasOp.SIMPLIFY,
@@ -1972,6 +1981,7 @@ class MainActivity : Activity() {
         settings = { Settings.show(this, prefs, ::recreate) },
         relayout = { saveNow(); recreate() },
         report = { reportProblem() },
+        modules = { Modules.show(this) },
         syncStatus = { toast(syncState ?: getString(R.string.sync_online)) },
         lasso = {
             ink.lasso = !(ink.tool == InkView.Tool.SELECT && ink.lasso)

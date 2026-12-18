@@ -716,6 +716,7 @@ class EditingUi(
      */
     private fun convertToText(ids: List<String>) {
         val d = doc() ?: return
+        if (!TextRecognition.available(activity)) { Modules.offer(activity, Modules.RECOGNITION); return }
         val strokes = d.selectionStrokes(ids)
         val lines = uniffi.nb_ffi.splitTextLines(strokes)
         if (lines.isEmpty()) { toast(activity.getString(R.string.convert_none)); return }
@@ -789,7 +790,12 @@ class EditingUi(
         numbering: String,
         auto: Boolean = false,
     ) {
-        TextRecognition.ensureModel(lang, { toast(activity.getString(R.string.convert_downloading)) }) { err ->
+        if (!TextRecognition.available(activity)) {
+            // The basic app cannot read handwriting: offer the module once (never while writing).
+            if (!auto) Modules.offer(activity, Modules.RECOGNITION)
+            return
+        }
+        TextRecognition.ensureModel(activity, lang, { toast(activity.getString(R.string.convert_downloading)) }) { err ->
             if (err != null) {
                 if (!auto || !autoErrorShown) toast(activity.getString(R.string.convert_failed, err))
                 if (auto) autoErrorShown = true
@@ -797,7 +803,7 @@ class EditingUi(
             }
             val perLine = lines.map { l -> l.strokes.map { strokes[it.toInt()] } }
             val sizes = lines.map { it.w.toFloat() to it.h.toFloat() }
-            TextRecognition.recogniseLines(lang, perLine, sizes) { texts, error ->
+            TextRecognition.recogniseLines(activity, lang, perLine, sizes) { texts, error ->
                 val d = doc() ?: return@recogniseLines
                 if (texts == null) {
                     if (!auto || !autoErrorShown) toast(activity.getString(R.string.convert_failed, error ?: ""))
