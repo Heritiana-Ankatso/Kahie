@@ -271,7 +271,7 @@ echo "smoke: tap on empty spot clears the selection OK"
 step "home (phone)"
 press "Back to notebooks"; sleep 3; dump
 has "Open the menu" || { echo "no menu button on the home screen (phone)"; false; }
-inside "Home" "$W" "$H" 150 || { echo "home title missing or squeezed"; false; }
+inside "Home" "$W" "$H" $((W / 3)) || { echo "home title missing or squeezed"; false; }
 inside "New notebook" "$W" "$H" || { echo "New notebook button cut off (phone)"; false; }
 inside "Library options" "$W" "$H"; inside "Search" "$W" "$H"
 if has "Settings"; then echo "the menu shows as a sidebar on a phone"; false; fi
