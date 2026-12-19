@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Maths editor (app.kahie.maths). -->
+<resources>
+    <string name="maths_cat_structures">Structures</string>
+    <string name="maths_cat_operators">Operators</string>
+    <string name="maths_cat_greek">Greek</string>
+    <string name="maths_cat_sets">Sets and logic</string>
+    <string name="maths_cat_analysis">Analysis</string>
+    <string name="maths_cat_functions">Functions</string>
+    <string name="maths_cat_vectors">Vectors and geometry</string>
+    <string name="maths_cat_matrices">Matrices and systems</string>
+    <string name="maths_cat_probability">Probability</string>
+    <string name="maths_cat_arrows">Arrows</string>
+    <string name="maths_left">Move left</string>
+    <string name="maths_right">Move right</string>
+    <string name="maths_next_slot">Next box</string>
+    <string name="maths_prev_slot">Previous box</string>
+    <string name="maths_backspace">Delete</string>
+    <string name="maths_smaller">Smaller</string>
+    <string name="maths_bigger">Bigger</string>
+    <string name="maths_size">Size %1$d</string>
+    <string name="maths_keyboard">Keyboard</string>
+    <string name="maths_delete_block">Delete formula</string>
+    <string name="maths_source">LaTeX source</string>
+    <string name="maths_error_shown">⚠ This formula has an error, so its source is shown</string>
+</resources>

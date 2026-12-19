@@ -76,7 +76,7 @@ tap() {
       adb shell input tap $xy; return 0
     fi
   done
-  cp "$OUT/ui.xml" "$OUT/missing-$1.xml"
+  cp "$OUT/ui.xml" "$OUT/missing-${1//\//_}.xml"
   echo "UI element not found: $1"
   return 1
 }
@@ -87,7 +87,7 @@ press() {
     # shellcheck disable=SC2086
     adb shell input tap $xy
   else
-    cp "$OUT/ui.xml" "$OUT/missing-$1.xml"
+    cp "$OUT/ui.xml" "$OUT/missing-${1//\//_}.xml"
     echo "dialog button not found: $1"; return 1
   fi
 }
@@ -117,8 +117,13 @@ adb shell "input text '2^100'"
 step "typed 2^100"
 if press "Compute"; then
   step "compute pressed"
-  sleep 5; dump
-  cas=$(python3 app/android/ci/ui.py "$OUT/ui.xml" --edit | tr '\n' ' ') || { echo "no text field after Compute (dialog gone: crash?)"; false; }
+  # The first computation also starts the maths engine: wait up to 30 s for "= …" to appear.
+  for _ in 1 2 3 4 5 6; do
+    sleep 5; dump
+    cas=$(python3 app/android/ci/ui.py "$OUT/ui.xml" --edit | tr '\n' ' ') || { echo "no text field after Compute (dialog gone: crash?)"; false; }
+    [[ $cas == *=* ]] && break
+  done
+  [[ $cas == *=* ]] || { echo "no result after 30 s"; adb logcat -d | grep -iE "kahie|giac|AndroidRuntime" | tail -40; }
   echo "CAS: $cas" | tee "$OUT/cas.txt"; step "cas read: $cas"
   [[ $cas == *1267650600228229401496703205376* ]] || { echo "CAS gave a wrong answer"; exit 1; }
 else
@@ -126,8 +131,56 @@ else
 fi
 shot text-dialog 0; step "text dialog OK"; press "OK"; shot text
 
-step maths; tool "Maths"; adb shell input tap $((W / 2)) $((H * 7 / 10)); sleep 2
-adb shell "input text 'x^2+1'"; press "OK"; shot maths 5
+# Text with maths: every CAS operation on a polynomial, then keep it and edit it again. Each
+# press must leave the app running (a crash with maths in a text box was reported on 2026-12-16).
+alive() { adb shell pidof app.kahie >/dev/null || { echo "app died: $1"; crashlog; exit 1; }; }
+if [[ $(cat "$OUT/cas.txt") != *"not in this build"* ]]; then
+  step "text with maths"; adb shell input tap $((W / 2)) $((H * 3 / 8)); sleep 2
+  adb shell "input text 'x^2-5x+6'"; sleep 1
+  for op in Solve Factor Expand Simplify "d/dx" "∫ dx" "≈"; do
+    if press "$op"; then
+      sleep 4; alive "after $op"; dump; step "op $op: $(python3 app/android/ci/ui.py "$OUT/ui.xml" --edit | tr '\n' ' ')"
+    else
+      step "op $op not visible"
+    fi
+  done
+  press "Compute"; sleep 4; alive "after Compute"
+  shot text-maths-dialog 0; press "OK"; sleep 3; alive "after OK on text with maths"
+  # Edit it again (the Text tool is still on) and keep it.
+  adb shell input tap $((W / 2)) $((H * 3 / 8 + 10)); sleep 3; alive "reopening text with maths"
+  dump; step "reopened: $(python3 app/android/ci/ui.py "$OUT/ui.xml" --labels | cut -c1-200)"
+  press "OK" || adb shell input keyevent 4
+  sleep 3; alive "after keeping text with maths"; shot text-maths
+fi
+
+step maths; tool "Maths"; mx=$((W / 2)); my=$((H * 7 / 10)); adb shell input tap "$mx" "$my"; sleep 2
+adb shell "input text 'x^2+1'"
+# Maths mode's keys: a fraction lands at the cursor with boxes to fill, Next box moves on, a
+# Greek letter, a bigger size; the editor must keep its field and keys on screen throughout.
+step "maths keys"; adb shell "input text '+'"; press "a/b"; adb shell "input text '1'"; press "Next box"; adb shell "input text 'n'"
+press "Greek"
+# On a phone π sits below the first rows of keys: scroll the keys up once and look again.
+if ! press "π"; then
+  if xy=$(python3 app/android/ci/ui.py "$OUT/ui.xml" "α"); then
+    read -r ax ay <<< "$xy"; adb shell input swipe "$ax" "$ay" "$ax" $((ay - H / 8)) 400; sleep 1
+  fi
+  press "π"
+fi
+press "Bigger"; sleep 1; dump
+step "maths source: $(python3 app/android/ci/ui.py "$OUT/ui.xml" --edit | tr '\n' ' ')"
+python3 app/android/ci/ui.py "$OUT/ui.xml" "Next box" >/dev/null || { echo "the maths keys went off screen"; false; }
+shot maths-editor 0; press "OK"; shot maths 5; alive "after OK on maths"
+# The new formula is selected: drag it by its middle, then tap it to edit it again.
+step "maths move"; adb shell input swipe $((mx + 20)) $((my + 15)) $((mx + 20 - W / 8)) $((my + 15)) 600; sleep 2; alive "after moving maths"
+shot maths-moved 1
+adb shell input tap $((mx + 20 - W / 8)) $((my + 15)); sleep 2; dump
+if python3 app/android/ci/ui.py "$OUT/ui.xml" "Edit maths (empty to delete)" >/dev/null; then
+  step "maths editor reopened: $(python3 app/android/ci/ui.py "$OUT/ui.xml" --edit | tr '\n' ' ')"; press "Cancel"
+else
+  step "maths editor did not reopen on the moved formula: $(python3 app/android/ci/ui.py "$OUT/ui.xml" --labels | cut -c1-200)"
+  adb shell input keyevent 4
+fi
+sleep 2; alive "after editing maths"
 
 # Plot: the box's top-left is where the tool taps. Then a finger stroke (fingers still draw: no
 # stylus yet) over the plot must show: plots are drawn under the ink, so writing on them works.
