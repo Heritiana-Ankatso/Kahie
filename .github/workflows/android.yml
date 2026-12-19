@@ -130,6 +130,15 @@ jobs:
             collect release-$abi release
           done
 
+      # What the modules add to the base APK's manifest (AGP merges their manifests into it):
+      # a component whose class lives in a module that is not installed must never start.
+      - name: Base manifest components
+        run: |
+          aapt2="$ANDROID_HOME"/build-tools/35.0.0/aapt2
+          "$aapt2" dump xmltree --file AndroidManifest.xml app/android/dist/release-x86_64/app-release.apk \
+            | grep -E "E: (provider|service|receiver|activity|meta-data)|A: (android:name|android:splitName|android:authorities|android:value)" \
+            | sed -E 's/\(Raw: [^)]*\)//' | head -150
+
       # Android installs a module only if it has the app's signer: check every split.
       - name: Check the release signatures
         if: steps.key.outputs.signed == 'true'

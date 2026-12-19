@@ -16,7 +16,13 @@ adb install -r "$APK"
 # The base APK alone must start: modules are optional.
 adb shell am start -W -n app.kahie/.MainActivity
 sleep 5
-adb shell pidof app.kahie >/dev/null || { echo "the base APK alone does not start"; adb logcat -d | tail -40; exit 1; }
+if ! adb shell pidof app.kahie >/dev/null; then
+  echo "the base APK alone does not start"
+  adb logcat -d -b crash > "$OUT/crash.txt" || true
+  adb logcat -d | grep -E -A25 "FATAL EXCEPTION|E AndroidRuntime" | head -80 || true
+  tail -60 "$OUT/crash.txt" || true
+  exit 1
+fi
 echo "base alone: running" | tee "$OUT/modules.txt"
 if [[ -n $MODULES ]]; then
   # Add the modules to the installed app as Kahie does (adb takes only .apk names).
