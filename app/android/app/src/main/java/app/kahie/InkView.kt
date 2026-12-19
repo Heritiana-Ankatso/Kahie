@@ -757,12 +757,7 @@ class InkView(context: Context) : View(context) {
             if (moving && m.id in selection) canvas.concat(selMatrix)
             canvas.translate(m.x, m.y)
             val r = math?.get(m.latex, m.size, (m.color.toInt() and 0xFFFFFF) or (0xFF shl 24))
-            val pic = r?.picture
-            if (pic != null && r.width > 0f && r.height > 0f) {
-                canvas.scale(m.width / r.width, m.height / r.height)
-                canvas.scale(r.width / pic.width.coerceAtLeast(1), r.height / pic.height.coerceAtLeast(1))
-                canvas.drawPicture(pic)
-            } else {
+            if (!app.kahie.maths.MathDraw.draw(canvas, r, m.latex, m.width, m.height)) {
                 mathPlaceholder.strokeWidth = 1f / s * density
                 canvas.drawRect(0f, 0f, m.width, m.height, mathPlaceholder)
             }
@@ -787,7 +782,7 @@ class InkView(context: Context) : View(context) {
             canvas.save()
             canvas.concat(selMatrix)
             canvas.drawRect(it.left - pad, it.top - pad, it.right + pad, it.bottom + pad, bandPaint)
-            if ((tool == Tool.SELECT || tool in INK_TOOLS) && !readOnly) {
+            if ((tool == Tool.SELECT || tool == Tool.MATH || tool in INK_TOOLS) && !readOnly) {
                 // Handles: scale at the bottom-right corner, rotate above the top edge.
                 val r = 7f / s * density
                 canvas.drawRect(it.right + pad - r, it.bottom + pad - r, it.right + pad + r, it.bottom + pad + r, handlePaint)
@@ -1089,11 +1084,7 @@ class InkView(context: Context) : View(context) {
             return true
         }
         if (tool == Tool.MATH && !drawing && !erasing) {
-            if (e.actionMasked == MotionEvent.ACTION_UP) {
-                val x = toPageX(e.x)
-                val y = toPageY(e.y)
-                onMathTap(x, y, doc?.mathAt(x.toDouble(), y.toDouble()))
-            }
+            if (e.pointerCount == 1) handleMath(e)
             return true
         }
         if (tool == Tool.TEXT && !drawing && !erasing) {
@@ -1271,11 +1262,78 @@ class InkView(context: Context) : View(context) {
         }
     }
 
-    private fun handleSelect(e: MotionEvent) {
+    /** Maths tool gesture: 0 none, 1 undecided (tap or drag), 2 moving or resizing the selection. */
+    private var mathGesture = 0
+    private var mathDown: FloatArray? = null
+    private var mathDownId: String? = null
+    private val mathSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+
+    /**
+     * The Maths tool: a tap on a formula edits it, a tap elsewhere writes a new one; a drag on a
+     * formula moves it, and the selection handles of the formula resize or turn it, as with the
+     * select tool.
+     */
+    private fun handleMath(e: MotionEvent) {
         val d = doc ?: return
         val x = toPageX(e.x)
         val y = toPageY(e.y)
         when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                // A move cut short by a pinch is dropped, not left half done.
+                if (dragFrom != null) endDrag()
+                mathDown = floatArrayOf(e.x, e.y, x, y)
+                mathDownId = d.mathAt(x.toDouble(), y.toDouble())
+                val part = if (selection.isNotEmpty()) selectionPart(x, y) else -1
+                if (part == 1 || part == 2) {
+                    mathGesture = 2
+                    selectAction(MotionEvent.ACTION_DOWN, x, y)
+                } else {
+                    mathGesture = 1
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val from = mathDown ?: return
+                if (mathGesture == 1 && hypot(e.x - from[0], e.y - from[1]) > mathSlop) {
+                    val id = mathDownId
+                    val onSelection = selection.isNotEmpty() && selectionPart(from[2], from[3]) == 0
+                    if (id != null || onSelection) {
+                        if (id != null && id !in selection) select(listOf(id))
+                        mathGesture = 2
+                        selectAction(MotionEvent.ACTION_DOWN, from[2], from[3])
+                    } else {
+                        mathGesture = 0 // a drag on the empty page does nothing
+                    }
+                }
+                if (mathGesture == 2) selectAction(MotionEvent.ACTION_MOVE, x, y)
+            }
+            MotionEvent.ACTION_UP -> {
+                when (mathGesture) {
+                    2 -> selectAction(MotionEvent.ACTION_UP, x, y)
+                    1 -> {
+                        val from = mathDown
+                        val id = mathDownId
+                        if (id == null) clearSelection()
+                        if (from != null) onMathTap(from[2], from[3], id)
+                    }
+                }
+                mathGesture = 0
+                mathDown = null
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                if (mathGesture == 2) selectAction(MotionEvent.ACTION_CANCEL, x, y)
+                mathGesture = 0
+                mathDown = null
+            }
+        }
+        invalidate()
+    }
+
+    private fun handleSelect(e: MotionEvent) = selectAction(e.actionMasked, toPageX(e.x), toPageY(e.y))
+
+    /** The select tool's gesture at page point (x, y) for `action` (DOWN, MOVE, UP, CANCEL). */
+    private fun selectAction(action: Int, x: Float, y: Float) {
+        val d = doc ?: return
+        when (action) {
             MotionEvent.ACTION_DOWN -> {
                 handle = 0
                 tfScale = 1f
