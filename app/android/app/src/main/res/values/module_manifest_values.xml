@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Values that the Handwriting to text module's libraries (WorkManager and Google Play services,
+  pulled in by ML Kit) use in their manifest entries. AGP merges every module's manifest into the
+  base APK's, so the base must define them even though the libraries live in ../recognition.
+  The values are the libraries' own for API 23 and later (minSdk is 31).
+-->
+<resources>
+    <bool name="enable_system_alarm_service_default">false</bool>
+    <bool name="enable_system_job_service_default">true</bool>
+    <bool name="enable_system_foreground_service_default">true</bool>
+    <integer name="google_play_services_version">12451000</integer>
+</resources>
