@@ -9,8 +9,10 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
 import android.view.DragEvent
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Toast
@@ -23,7 +25,8 @@ import uniffi.nb_ffi.PageDoc
  * The page list (P1-03): sections and pages with thumbnails. Tap a page to open it, a section
  * for its actions; long-press a page or a section and drag it to reorder (drop on the top half
  * of a row to put it before, the bottom half to put it after, the middle of a section to put
- * it inside).
+ * it inside). The list keeps scrolling while the finger rests near its top or bottom, and
+ * *Undo* puts a moved page or section back.
  */
 class PagesScreen(
     activity: Activity,
@@ -44,6 +47,24 @@ class PagesScreen(
     }
 
     private enum class Zone { BEFORE, INTO, AFTER }
+
+    /** The row being dragged (faded while it moves). */
+    private var dragRow: View? = null
+    /** The finger's height in the list's window, for scrolling near its ends. */
+    private var fingerY = 0f
+    private var scrollStep = 0
+    private val autoScroll = object : Runnable {
+        override fun run() {
+            scrollStep = LibraryDrop.edgeScroll(fingerY, scroll.height.toFloat(), px(72).toFloat(), px(22).toFloat())
+            if (scrollStep == 0 || dragRow == null || !scroll.canScrollVertically(if (scrollStep < 0) -1 else 1)) {
+                scrollStep = 0
+                return
+            }
+            scroll.scrollBy(0, scrollStep)
+            scroll.postOnAnimation(this)
+        }
+    }
+    private val undoBar by lazy { UndoBar(dialog.findViewById<FrameLayout>(android.R.id.content)!!) }
 
     init {
         titleView.text = activity.getString(R.string.pages)
@@ -71,7 +92,12 @@ class PagesScreen(
             val row = if (e.kind == OutlineKind.PAGE) pageRow(e, ++number) else sectionRow(entries, i)
             row.tag = e.pageId ?: e.node
             row.setOnLongClickListener { v ->
-                v.startDragAndDrop(ClipData.newPlainText("kahie-node", e.node), View.DragShadowBuilder(v), e.node, 0)
+                undoBar.hide()
+                if (v.startDragAndDrop(ClipData.newPlainText("kahie-node", e.node), View.DragShadowBuilder(v), e.node, 0)) {
+                    dragRow = v
+                    v.alpha = 0.35f
+                    v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                }
                 true
             }
             row.setOnDragListener { v, ev -> onDrag(v, ev, e) }
@@ -135,15 +161,21 @@ class PagesScreen(
             DragEvent.ACTION_DRAG_STARTED -> return true
             DragEvent.ACTION_DRAG_LOCATION -> {
                 v.foreground = if (dragged == target.node) null else Mark(zone(v, ev.y, target))
-                // Scroll when the finger nears the top or bottom of the list.
-                val inView = v.top + ev.y - scroll.scrollY
-                if (inView < px(64)) scroll.smoothScrollBy(0, -px(24))
-                if (inView > scroll.height - px(64)) scroll.smoothScrollBy(0, px(24))
+                // Keep scrolling while the finger stays near the top or bottom of the list.
+                fingerY = v.top + body.top + ev.y - scroll.scrollY
+                if (scrollStep == 0) autoScroll.run()
             }
-            DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> v.foreground = null
+            DragEvent.ACTION_DRAG_EXITED -> v.foreground = null
+            DragEvent.ACTION_DRAG_ENDED -> {
+                v.foreground = null
+                endDrag()
+            }
             DragEvent.ACTION_DROP -> {
                 v.foreground = null
+                endDrag()
                 if (dragged == target.node) return false
+                val before = notebook.outline()
+                val was = OutlineUndo.placeOf(before, dragged)
                 val ok = when (zone(v, ev.y, target)) {
                     Zone.INTO -> notebook.moveNode(dragged, target.node, 0u)
                     Zone.BEFORE -> notebook.moveNextTo(dragged, target.node, false)
@@ -151,11 +183,29 @@ class PagesScreen(
                 }
                 if (!ok) Toast.makeText(activity, R.string.pages_cannot_move, Toast.LENGTH_SHORT).show()
                 host.reordered()
-                v.post { render() }
+                v.post {
+                    render()
+                    if (ok && was != null) undoBar.show(activity.getString(R.string.pages_moved)) { putBack(dragged, was, before) }
+                }
                 return ok
             }
         }
         return true
+    }
+
+    private fun endDrag() {
+        scroll.removeCallbacks(autoScroll)
+        scrollStep = 0
+        dragRow?.alpha = 1f
+        dragRow = null
+    }
+
+    /** Undo a drag: put [node] back at [was] in the outline as it was ([before]). */
+    private fun putBack(node: String, was: OutlinePlace, before: List<OutlineEntry>) {
+        if (OutlineUndo.putBack(notebook, node, was, before)) {
+            host.reordered()
+            render()
+        }
     }
 
     /** Where a drop would land: a line above or below the row, or the whole row (into a section). */

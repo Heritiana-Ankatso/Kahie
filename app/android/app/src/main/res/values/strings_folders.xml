@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drag to move in the library and the page lists; folder colours and icons. -->
+<resources>
+    <string name="lib_order">Order of notebooks</string>
+    <string name="lib_order_recent">Most recent first</string>
+    <string name="lib_order_own">Your own order (drag to arrange)</string>
+    <string name="lib_order_hint">To arrange notebooks by dragging, choose Your own order in Order of notebooks.</string>
+    <string name="lib_moved">Moved</string>
+    <string name="lib_moved_to">Moved to %1$s</string>
+    <string name="lib_actions">Actions</string>
+    <string name="lib_move_earlier">Move earlier</string>
+    <string name="lib_move_later">Move later</string>
+    <string name="page_moved">Page moved to place %1$d</string>
+    <string name="pages_moved">Moved</string>
+    <string name="folder_style">Colour and icon</string>
+    <string name="folder_style_save">Save</string>
+    <string name="folder_color">Colour</string>
+    <string name="folder_color_default">Default colour</string>
+    <string name="folder_color_n">Colour %1$d</string>
+    <string name="folder_color_custom">Other colour…</string>
+    <string name="folder_icon">Icon</string>
+    <string name="folder_no_icon">No icon</string>
+    <string name="folder_choose_icon">Choose an icon</string>
+    <string name="folder_remove_icon">Remove the icon</string>
+    <string name="icons_choose">Choose an icon</string>
+    <string name="icons_search_hint">Search icons (book, maths, music…)</string>
+    <string name="icons_all">All</string>
+    <string name="icons_none_found">No icon matches. Try another word.</string>
+    <plurals name="icons_count">
+        <item quantity="one">%d icon</item>
+        <item quantity="other">%d icons</item>
+    </plurals>
+    <string name="icons_cat_actions">Actions</string>
+    <string name="icons_cat_activities">Activities</string>
+    <string name="icons_cat_android">Android</string>
+    <string name="icons_cat_audio_video">Audio and video</string>
+    <string name="icons_cat_business">Business</string>
+    <string name="icons_cat_communicate">Communication</string>
+    <string name="icons_cat_hardware">Devices</string>
+    <string name="icons_cat_home">Home</string>
+    <string name="icons_cat_household">Household</string>
+    <string name="icons_cat_images">Images</string>
+    <string name="icons_cat_maps">Maps</string>
+    <string name="icons_cat_privacy">Privacy</string>
+    <string name="icons_cat_social">Social</string>
+    <string name="icons_cat_text">Text</string>
+    <string name="icons_cat_transit">Transport</string>
+    <string name="icons_cat_travel">Travel</string>
+    <string name="icons_cat_ui">Interface</string>
+    <string name="icons_cat_other">Other</string>
+</resources>
