@@ -92,6 +92,36 @@ object Ui {
             setOnClickListener(onClick)
         }
 
+    /**
+     * An extended floating action button: accent fill, icon and label, 56 dp high, 16 dp
+     * corners, lifted with a shadow. One per screen, for its main action.
+     */
+    fun fab(ctx: Context, label: String, icon: Int = 0, onClick: (View) -> Unit): TextView =
+        TextView(ctx).apply {
+            text = label
+            medium(15f)
+            gravity = Gravity.CENTER
+            maxLines = 1
+            setPadding(px(ctx, if (icon != 0) 16f else 20f), 0, px(ctx, 20f), 0)
+            minHeight = px(ctx, 56f)
+            minWidth = px(ctx, 56f)
+            val fg = color(ctx, R.color.kahie_on_accent)
+            setTextColor(fg)
+            background = ripple(ctx, 16f, rounded(ctx, 16f, color(ctx, R.color.kahie_accent)))
+            elevation = 6 * dp(ctx)
+            if (icon != 0) {
+                val d = ctx.getDrawable(icon)?.mutate()
+                d?.setTint(fg)
+                d?.setBounds(0, 0, px(ctx, 24f), px(ctx, 24f))
+                setCompoundDrawablesRelative(d, null, null, null)
+                compoundDrawablePadding = px(ctx, 12f)
+            }
+            isClickable = true
+            isFocusable = true
+            contentDescription = label
+            setOnClickListener(onClick)
+        }
+
     /** A 48 dp icon button with its spoken label and tooltip. */
     fun iconButton(ctx: Context, icon: Int, label: String, tint: Int = color(ctx, R.color.kahie_on_surface), onClick: (View) -> Unit): ImageButton =
         ImageButton(ctx).apply {
