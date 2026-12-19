@@ -16,6 +16,7 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -188,11 +189,21 @@ internal class MathsEditorView(
 
     fun start() {
         input.requestFocus()
-        // A keyboard left open by the text box before would cover the keys.
-        input.post {
-            if (!keyboard) ctx.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(input.windowToken, 0)
+        // A keyboard left open by the text box before, or one the system brings back when the
+        // field takes focus, would squeeze the keys out of the dialog: hide it whenever it shows
+        // while the keyboard key is off.
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            if (!keyboard && insets.isVisible(WindowInsets.Type.ime())) v.post { hideKeyboard() }
+            v.onApplyWindowInsets(insets)
         }
+        input.post { if (!keyboard) hideKeyboard() }
+        main.postDelayed({ if (!keyboard) hideKeyboard() }, 400)
         render()
+    }
+
+    private fun hideKeyboard() {
+        input.windowInsetsController?.hide(WindowInsets.Type.ime())
+        ctx.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(input.windowToken, 0)
     }
 
     private fun text() = input.text.toString()

@@ -333,8 +333,9 @@ object RichText {
             setPadding(pad, pad / 2, pad, 0)
             addView(HorizontalScrollView(activity).apply { addView(bar); isHorizontalScrollBarEnabled = false })
             addView(sizeRow)
-            addView(input)
+            // The operations sit above the text, so that results added below never push them away.
             extra?.invoke(input)?.let { addView(it) }
+            addView(input)
         }
         val builder = AlertDialog.Builder(activity)
             .setTitle(title)
