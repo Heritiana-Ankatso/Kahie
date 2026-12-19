@@ -33,6 +33,11 @@ int giacshim_eval2(const char *src, char **text, char **latex) {
     *text = dup_str(e.what());
     *latex = dup_str("");
     return 1;
+  } catch (...) {
+    // Anything else thrown through here would abort the whole app.
+    *text = dup_str("the computation failed");
+    *latex = dup_str("");
+    return 1;
   }
 }
 
@@ -45,6 +50,8 @@ char *giacshim_eval(const char *src) {
     out = r.print(ctx);
   } catch (std::exception &e) {
     out = std::string("ERROR: ") + e.what();
+  } catch (...) {
+    out = "ERROR: the computation failed";
   }
   char *s = (char *)malloc(out.size() + 1);
   memcpy(s, out.c_str(), out.size() + 1);

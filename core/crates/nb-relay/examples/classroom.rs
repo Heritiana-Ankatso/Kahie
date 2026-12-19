@@ -56,6 +56,7 @@ fn stroke(id: String, r: &mut Rng) -> Item {
             tool: Tool::Pen,
             color: 0x1d1d1f,
             width: 3.0,
+            dash: Default::default(),
             points: (0..150)
                 .map(|_| {
                     a += (r.f() - 0.5) * 0.4;

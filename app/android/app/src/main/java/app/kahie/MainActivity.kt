@@ -43,6 +43,7 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
     private lateinit var ink: InkView
     private lateinit var aids: DrawingAidsUi
+    private lateinit var shapeUi: ShapeUi
     private lateinit var layersUi: LayersUi
     /** Page toolbar (Toolbar.kt): simple/advanced, top/side, left-handed (P1-38, P1-41). */
     private lateinit var toolbar: Toolbar
@@ -64,6 +65,12 @@ class MainActivity : Activity() {
     private lateinit var coach: Coach
 
     private val io = Executors.newSingleThreadExecutor()
+    /**
+     * The CAS on its own thread with a large stack: Giac recurses deeply (a long expression can
+     * overflow the 1 MB of an ordinary thread, which kills the app), and a slow computation must
+     * not hold up saving the page.
+     */
+    private val cas = Executors.newSingleThreadExecutor { r -> Thread(null, r, "kahie-cas", 64L shl 20).apply { isDaemon = true } }
     private val main = Handler(Looper.getMainLooper())
     private val saveRunnable = Runnable { saveAsync() }
     private val prefs by lazy { getSharedPreferences("kahie", Context.MODE_PRIVATE) }
@@ -87,6 +94,7 @@ class MainActivity : Activity() {
     private companion object {
         /** Body size of the last new text block, used for the next one ([TextSizes]). */
         const val PREF_TEXT_SIZE = "textSize"
+        const val PREF_MATH_SIZE = "mathSize"
         const val REQ_EXPORT = 41
         const val REQ_IMPORT = 42
         const val REQ_EXPORT_PDF = 43
@@ -97,6 +105,7 @@ class MainActivity : Activity() {
         const val REQ_EXPORT_SVG = 48
         const val REQ_EXPORT_MD = 49
         const val REQ_EXPORT_TEX = 50
+        const val REQ_NEW_FROM_PDF = 51
         const val BACKUP_EVERY_MS = 24 * 3600 * 1000L
     }
 
@@ -152,6 +161,8 @@ class MainActivity : Activity() {
         ink = InkView(this)
         aids = DrawingAidsUi(this, ink, prefs, { doc }) { ink.refresh(); ink.onChanged() }
         aids.load()
+        shapeUi = ShapeUi(this, ink, prefs, { doc }) { ink.onChanged() }
+        shapeUi.load()
         layersUi = LayersUi(this, ink, { doc }) { ink.refresh(); ink.onChanged() }
         ink.onTextTap = { x, y, blockId -> editText(x, y, blockId) }
         // A two- or three-finger tap can come from a hand resting on the page: say what happened,
@@ -164,6 +175,7 @@ class MainActivity : Activity() {
         ink.onMathTap = { x, y, blockId -> editMath(x, y, blockId) }
         ink.onPlotTap = { x, y, blockId -> editPlot(x, y, blockId) }
         editing = EditingUi(this, ink, { doc }, io)
+        editing.importPdf = { startPdfImport() }
         ink.onStrokeEnded = { editing.strokeEnded() }
         editing.restore()
         ink.onAttachmentTap = { editing.openAttachment(it) }
@@ -424,11 +436,23 @@ class MainActivity : Activity() {
                 if (notebookDir?.name !in dirs) return
                 openNotebook(libraryFirst() ?: File(notebooksRoot, nextNotebookName()))
             }
+            override fun importPdf(folder: String?) {
+                pdfFolder = folder
+                startActivityForResult(
+                    android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                        .setType("application/pdf"),
+                    REQ_NEW_FROM_PDF,
+                )
+            }
             override fun more() = showNotebookActions()
             override fun search() = showSearch()
         }).show()
         io.execute { runCatching { library.refreshTitles() } }
     }
+
+    /** Library folder for the notebook made from the PDF being picked ([REQ_NEW_FROM_PDF]). */
+    private var pdfFolder: String? = null
 
     private fun setNotebookTitle(title: String) {
         notebook.setTitle(title)
@@ -777,31 +801,64 @@ class MainActivity : Activity() {
     private fun exportPdf(uri: android.net.Uri) =
         exportPdf({ contentResolver.openOutputStream(uri)!! }, pdfPages) { toast(getString(R.string.exported)) }
 
-    /** Vector PDF of every page (or of the pages `only`), each at its size, after all formulas are rendered. */
-    private fun exportPdf(open: () -> java.io.OutputStream, only: List<Int>? = null, done: () -> Unit) {
+    /**
+     * Vector PDF of every page (or of the pages `only`), each at its size, after all formulas are
+     * rendered. An imported PDF page goes under its page's writing as the original page itself
+     * (sharp text, small file, fast on big PDFs), put in by the core ([pdfAddUnderlays]); if that
+     * fails, the export is made again with the PDF pages drawn as pictures (`raster`).
+     */
+    private fun exportPdf(open: () -> java.io.OutputStream, only: List<Int>? = null, raster: Boolean = false, done: () -> Unit) {
         val renderer = mathRenderer
         val currentId = pageIds.getOrNull(pageIndex)
         val ids = only?.mapNotNull { pageIds.getOrNull(it) } ?: pageIds
         val pages = ids.map { id -> if (id == currentId && doc != null) doc!! else PageDoc.open(notebook.pagePath(id)) }
         val requests = pages.flatMap { PageRenderer.mathRequests(it) }.distinct()
         var remaining = requests.size
+        val dir = notebookDir?.path
         fun write() {
             val pdf = android.graphics.pdf.PdfDocument()
+            val underlays = ArrayList<uniffi.nb_ffi.PdfUnderlay>()
             pages.forEachIndexed { i, p ->
                 // Page units are 1/96 in; PDF points are 1/72 in.
                 val area = PageRenderer.exportArea(p) // the paper, or an infinite canvas's content
                 val w = (area.width() * 0.75f).toInt().coerceAtLeast(1)
                 val h = (area.height() * 0.75f).toInt().coerceAtLeast(1)
+                val src = p.pdfSource()
+                val under = if (raster || src == null || p.isInfinite() || dir == null) null else uniffi.nb_ffi.pdfFile(dir, src.asset)
+                if (under != null) {
+                    underlays += uniffi.nb_ffi.PdfUnderlay(i.toUInt(), under, src!!.pageIndex, 0.0, 0.0, w.toDouble(), h.toDouble())
+                }
                 val page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(w, h, i + 1).create())
                 page.canvas.scale(w / area.width(), h / area.height())
                 page.canvas.translate(-area.left, -area.top)
-                PageRenderer.drawPage(page.canvas, p, renderer)
+                PageRenderer.drawPage(page.canvas, p, renderer, pdfUnder = under != null)
                 pdf.finishPage(page)
             }
             io.execute {
-                val result = runCatching { open().use { pdf.writeTo(it) } }
+                val drawing = File(cacheDir, "export-drawing.pdf")
+                val annotated = File(cacheDir, "export-annotated.pdf")
+                var fallback = false
+                val result = runCatching {
+                    if (underlays.isEmpty()) {
+                        open().use { pdf.writeTo(it) }
+                    } else {
+                        drawing.outputStream().use { pdf.writeTo(it) }
+                        try {
+                            uniffi.nb_ffi.pdfAddUnderlays(drawing.path, annotated.path, underlays)
+                            annotated.inputStream().use { input -> open().use { input.copyTo(it) } }
+                            // The smoke test (smoke.sh) looks for this line.
+                            android.util.Log.i("Kahie", "PDF export: ${underlays.size} of ${pages.size} pages kept as the original PDF")
+                        } catch (e: uniffi.nb_ffi.CoreException) {
+                            android.util.Log.w("Kahie", "PDF export: pages as pictures instead", e)
+                            fallback = true
+                        }
+                    }
+                }
                 pdf.close()
+                drawing.delete()
+                annotated.delete()
                 main.post {
+                    if (fallback) { exportPdf(open, only, raster = true, done = done); return@post }
                     result.onSuccess { done() }
                         .onFailure { toast(getString(R.string.transfer_failed, it.message ?: "")) }
                 }
@@ -1003,19 +1060,28 @@ class MainActivity : Activity() {
         setIntent(android.content.Intent()) // handle once, not again after rotation
         val mime = i.type ?: contentResolver.getType(uri) ?: ""
         if (mime == "application/pdf" || uri.path.orEmpty().endsWith(".pdf", ignoreCase = true)) {
-            val name = displayName(uri)?.substringBeforeLast('.') ?: getString(R.string.untitled)
-            val next = (notebookDirs().mapNotNull { it.name.removePrefix("nb-").toIntOrNull() }.maxOrNull() ?: 0) + 1
-            openNotebook(File(notebooksRoot, "nb-%04d".format(next)))
-            notebook.setTitle(name)
-            // The new notebook's first page is blank: drop it once the PDF pages are in.
-            val blank = notebook.outline().firstOrNull()?.node
-            importPdf(uri) { if (blank != null && pageIds.size > 1) {
+            newNotebookFromPdf(uri)
+        } else {
+            importKahieUri(uri)
+        }
+    }
+
+    /**
+     * A new notebook (in library folder `folder`) holding the PDF at `uri`, one page per PDF
+     * page, named after the file: open it and write on it.
+     */
+    private fun newNotebookFromPdf(uri: android.net.Uri, folder: String? = null) {
+        val name = displayName(uri)?.substringBeforeLast('.')?.ifBlank { null } ?: getString(R.string.untitled)
+        openNotebook(File(notebooksRoot, nextNotebookName()), folder = folder)
+        setNotebookTitle(name)
+        // The new notebook's first page is blank: drop it once the PDF pages are in.
+        val blank = notebook.outline().firstOrNull()?.node
+        importPdf(uri) {
+            if (blank != null && pageIds.size > 1) {
                 notebook.deleteNode(blank)
                 pageIds = notebook.pageIds()
                 goToPage(0)
-            } }
-        } else {
-            importKahieUri(uri)
+            }
         }
     }
 
@@ -1123,14 +1189,14 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Each PDF page becomes a new page showing that PDF page under its content (annotate on
-     * top). The PDF is kept once per notebook and rendered on demand ([PdfPages], P1-21); the
-     * core also stores each page's text layer (P1-23).
+     * Each PDF page becomes a new page, after the page shown, showing that PDF page under its
+     * content (annotate on top). The PDF is kept once per notebook and rendered on demand
+     * ([PdfPages], P1-21); the core also stores each page's text layer (P1-23).
      */
     private fun importPdf(uri: android.net.Uri, onDone: () -> Unit = {}) {
         saveNow()
         toast(getString(R.string.importing_pdf))
-        val after = pageIds.lastOrNull()
+        val after = pageIds.getOrNull(pageIndex) ?: pageIds.lastOrNull()
         val nb = notebook
         io.execute {
             val tmp = File(cacheDir, "import.pdf")
@@ -1209,6 +1275,7 @@ class MainActivity : Activity() {
         if (requestCode == REQ_EXPORT_SVG) { exportSvg(uri); return }
         if (requestCode == REQ_IMAGE) { insertImage(uri); return }
         if (requestCode == REQ_IMPORT_PDF) { importPdf(uri); return }
+        if (requestCode == REQ_NEW_FROM_PDF) { newNotebookFromPdf(uri, pdfFolder); pdfFolder = null; return }
         if (requestCode == REQ_BACKUP_DIR) {
             contentResolver.takePersistableUriPermission(
                 uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
@@ -1244,41 +1311,46 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Create a maths block at (x, y) or edit the one tapped (LaTeX, rendered by MathJax). */
+    /**
+     * Create a maths block at (x, y) or edit the one tapped, in Maths mode's editor
+     * ([app.kahie.maths.MathsMode]). The new or edited formula stays selected, so it can be moved
+     * or resized straight away with the selection handles.
+     */
     private fun editMath(x: Float, y: Float, blockId: String?) {
         val d = doc ?: return
         val renderer = mathRenderer ?: return
         val existing = blockId?.let { id -> d.mathBlocks().firstOrNull { it.id == id } }
-        val input = android.widget.EditText(this).apply {
-            setText(existing?.latex ?: "")
-            hint = "\\frac{a}{b} + \\sqrt{x}"
-            setSelection(text.length)
+        val color = existing?.color ?: (ink.penColor and 0xFFFFFF).toUInt()
+        val opaque = (color.toInt() and 0xFFFFFF) or (0xFF shl 24)
+        val startSize = existing?.size ?: prefs.getFloat(PREF_MATH_SIZE, app.kahie.maths.MathsMode.DEFAULT_SIZE)
+        fun changed(id: String?) {
+            ink.refresh()
+            ink.onChanged()
+            if (id != null) ink.select(listOf(id))
         }
-        val previewColor = ((existing?.color ?: (ink.penColor and 0xFFFFFF).toUInt()).toInt() and 0xFFFFFF) or (0xFF shl 24)
-        AlertDialog.Builder(this)
-            .setTitle(if (existing == null) R.string.add_math else R.string.edit_math)
-            .setView(MathEditor.view(this, input, renderer, existing?.size ?: 24f, previewColor))
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                val latex = input.text.toString().trim()
-                val size = existing?.size ?: 24f
-                val color = existing?.color ?: (ink.penColor and 0xFFFFFF).toUInt()
+        app.kahie.maths.MathsMode.edit(
+            this, renderer, existing?.latex ?: "", startSize, opaque, isNew = existing == null,
+            onDone = { latex, size ->
                 if (latex.isEmpty()) {
-                    if (existing != null) { d.setMath(existing.id, "", 0.0, 0.0); ink.refresh(); ink.onChanged() }
-                    return@setPositiveButton
+                    if (existing != null) { d.setMath(existing.id, "", 0.0, 0.0); ink.clearSelection(); changed(null) }
+                    return@edit
                 }
-                // Measure with the renderer first, so the block's bounds match what is drawn.
-                renderer.request(latex, size, (color.toInt() and 0xFFFFFF) or (0xFF shl 24)) { r ->
-                    if (r.error) toast(getString(R.string.math_error))
-                    val w = if (r.width > 0f) r.width else 60f
-                    val h = if (r.height > 0f) r.height else size * 1.4f
-                    if (existing != null) d.setMath(existing.id, latex, w.toDouble(), h.toDouble())
-                    else d.addMath(x.toDouble(), y.toDouble(), w.toDouble(), h.toDouble(), latex, size.toDouble(), color)
-                    ink.refresh()
-                    ink.onChanged()
+                prefs.edit().putFloat(PREF_MATH_SIZE, size).apply()
+                // Measure with the renderer first, so the block's bounds match what is drawn. A
+                // formula with an error is kept too: the page shows its source with a ⚠.
+                renderer.request(latex, size, opaque) { r ->
+                    val w = if (r.width > 0f && !r.error) r.width else maxOf(60f, latex.length * size * 0.5f)
+                    val h = if (r.height > 0f && !r.error) r.height else size * 1.4f
+                    if (existing != null) {
+                        d.setMathSized(existing.id, latex, size.toDouble(), w.toDouble(), h.toDouble())
+                        changed(existing.id)
+                    } else {
+                        changed(d.addMath(x.toDouble(), y.toDouble(), w.toDouble(), h.toDouble(), latex, size.toDouble(), color))
+                    }
                 }
-            }
-            .show()
+            },
+            onDelete = existing?.let { e -> { d.setMath(e.id, "", 0.0, 0.0); ink.clearSelection(); changed(null) } },
+        )
     }
 
     /** Replaces the ink `ids` with a maths block for [latex] where the ink was (handwriting recognition). */
@@ -1340,7 +1412,7 @@ class MainActivity : Activity() {
                 .show()
             return
         }
-        val extras = editing.selectionExtras(sel) + aids.selectionExtras(sel) + layersUi.selectionExtras(sel)
+        val extras = editing.selectionExtras(sel) + aids.selectionExtras(sel) + layersUi.selectionExtras(sel) + lineStyleExtras(sel)
         AlertDialog.Builder(this)
             .setTitle(resources.getQuantityString(R.plurals.selected_items, sel.size, sel.size))
             .setAdapter(IconMenu.adapter(this, listOf(
@@ -1369,14 +1441,39 @@ class MainActivity : Activity() {
             .show()
     }
 
+    /**
+     * *Line style* in the selection menu, when the selection holds ink or drawn shapes: solid,
+     * dashed or dotted for all of them at once (one undo step). The style shown is theirs when
+     * they share one.
+     */
+    private fun lineStyleExtras(sel: List<String>): List<MenuEntry> {
+        val d = doc ?: return emptyList()
+        if (d.itemsStrokeCount(sel) == 0u) return emptyList()
+        val shared = d.itemsLineStyle(sel)
+        val icon = shared?.let { LineStyles.entry(LineStyles.name(it)).icon }
+            ?: R.drawable.ic_line_dashed // decorative: the entry's label is R.string.line_style
+        return listOf(MenuEntry(icon, getString(R.string.line_style)) {
+            val entries = LineStyles.ENTRIES.map { e ->
+                MenuEntry(e.icon, getString(e.label)) {
+                    if (d.setItemsLineStyle(sel, e.style) > 0u) { ink.refresh(); ink.onChanged() }
+                }
+            }
+            AlertDialog.Builder(this)
+                .setTitle(R.string.line_style)
+                .setAdapter(IconMenu.adapter(this, entries, LineStyles.ENTRIES.indexOfFirst { it.style == shared })) { _, i -> entries[i].action() }
+                .show()
+        })
+    }
+
     /** Create a text block at (x, y) or edit the one tapped. */
     private fun editText(x: Float, y: Float, blockId: String?) {
         val d = doc ?: return
         val existing = blockId?.let { id -> d.textBlocks().firstOrNull { it.id == id } }
         // Evaluate the last line with the CAS and append "= result" to the text.
         val compute: ((String, (String) -> Unit) -> Unit)? = if (!casAvailable()) null else { line, append ->
-            io.execute {
-                val result = runCatching { casEval(line).text }
+            cas.execute {
+                // As typed, but with the tablet's ², ×, − in Giac's syntax.
+                val result = runCatching { casEval(uniffi.nb_ffi.casCommand(uniffi.nb_ffi.CasOp.AS_TYPED, line)).text }
                 main.post {
                     result.onSuccess { append(it) }
                         .onFailure { toast(getString(R.string.compute_failed, it.message ?: "")) }
@@ -1411,7 +1508,8 @@ class MainActivity : Activity() {
 
     /**
      * A row of CAS operations (E2.3) under the text field, when this build has the CAS: each
-     * applies to the last line and appends "= result" (exact unless "≈" is chosen).
+     * applies to the last expression line (skipping "= result" lines) and appends "= result"
+     * (exact unless "≈" is chosen).
      */
     private fun casOpsRow(input: android.widget.EditText): android.view.View? {
         if (!casAvailable()) {
@@ -1428,17 +1526,22 @@ class MainActivity : Activity() {
             R.string.cas_derivative to uniffi.nb_ffi.CasOp.DERIVATIVE, R.string.cas_antiderivative to uniffi.nb_ffi.CasOp.ANTIDERIVATIVE,
             R.string.cas_numeric to uniffi.nb_ffi.CasOp.NUMERIC,
         )
-        val row = LinearLayout(this)
-        for ((label, op) in ops) {
+        // Two rows, so that every operation shows on a phone too (one long row scrolled off).
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        for ((i, pair) in ops.withIndex()) {
+            val (label, op) = pair
+            if (i == 0 || i == 4) rows.addView(LinearLayout(this@MainActivity))
+            val row = rows.getChildAt(rows.childCount - 1) as LinearLayout
             row.addView(android.widget.Button(this, null, android.R.attr.buttonStyleSmall).apply {
                 text = getString(label)
                 isAllCaps = false
                 setOnClickListener {
-                    val line = input.text.toString().trimEnd().lines().lastOrNull()?.trim().orEmpty()
+                    // The last expression typed, not a "= result" line added by an earlier op.
+                    val line = input.text.toString().lines().map { it.trim() }
+                        .lastOrNull { it.isNotEmpty() && !it.startsWith("=") }.orEmpty()
                     if (line.isEmpty()) return@setOnClickListener
-                    val command = uniffi.nb_ffi.casCommand(op, line)
-                    io.execute {
-                        val result = runCatching { casEval(command).text }
+                    cas.execute {
+                        val result = runCatching { casEval(uniffi.nb_ffi.casCommand(op, line)).text }
                         main.post {
                             result.onSuccess { input.append("\n= $it"); input.setSelection(input.text.length) }
                                 .onFailure { toast(getString(R.string.compute_failed, it.message ?: "")) }
@@ -1447,7 +1550,7 @@ class MainActivity : Activity() {
                 }
             })
         }
-        return android.widget.HorizontalScrollView(this).apply { addView(row) }
+        return android.widget.HorizontalScrollView(this).apply { addView(rows) }
     }
 
     private fun penColor(): Int = ink.penColor
@@ -1599,11 +1702,26 @@ class MainActivity : Activity() {
         fun node(i: Int) = pageIds.getOrNull(i)?.let { id -> outline.firstOrNull { it.pageId == id }?.node }
         val moving = node(from) ?: return
         val target = node(at) ?: return
-        val current = pageIds.getOrNull(pageIndex)
+        val movedId = pageIds[from]
+        val was = OutlineUndo.placeOf(outline, moving)
         if (!notebook.moveNextTo(moving, target, after)) {
             toast(getString(R.string.pages_cannot_move))
             return
         }
+        pagesReordered()
+        // Undo puts the page back where it was, in its own section.
+        if (was != null) {
+            pageUndoBar.show(getString(R.string.page_moved, pageIds.indexOf(movedId) + 1)) {
+                if (OutlineUndo.putBack(notebook, moving, was, outline)) pagesReordered()
+            }
+        }
+    }
+
+    private val pageUndoBar by lazy { UndoBar(findViewById<android.widget.FrameLayout>(android.R.id.content)!!) }
+
+    /** The page order changed: keep the open page open, and refresh the panel. */
+    private fun pagesReordered() {
+        val current = pageIds.getOrNull(pageIndex)
         pageIds = notebook.pageIds()
         pageIndex = pageIds.indexOf(current).coerceAtLeast(0)
         pageLabel.text = getString(R.string.page_count, pageIndex + 1, pageIds.size)
@@ -1958,6 +2076,7 @@ class MainActivity : Activity() {
         textTool = { toggleTool(InkView.Tool.TEXT, R.string.text_tool_hint) },
         mathTool = { ink.clearSelection(); toggleTool(InkView.Tool.MATH, R.string.math_tool_hint) },
         plotTool = { ink.clearSelection(); toggleTool(InkView.Tool.PLOT, R.string.plot_tool_hint) },
+        shapeTool = { ink.clearSelection(); shapeUi.pick { updateToolbar() } },
         selectTool = {
             ink.lasso = false
             ink.tool = if (ink.tool == InkView.Tool.SELECT) InkView.Tool.PEN else InkView.Tool.SELECT

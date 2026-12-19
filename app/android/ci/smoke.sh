@@ -4,7 +4,8 @@
 # Ink written over a plot must show (plots lie under the ink).
 # Last, the stylus and finger defaults: a stylus stroke draws, a finger dragged over it erases it,
 # and a finger tap selects a stroke; tapping a colour then recolours it. On a tablet size: the page panel, the area eraser, dragging a page,
-# and focus mode. The customize-toolbar dialog opens from More.
+# and focus mode. The customize-toolbar dialog opens from More. Last, writing on an imported PDF
+# survives a restart and the PDF export keeps the PDF page under the writing.
 # Run from the repository root with an emulator attached (CI: android.yml, job "smoke").
 set -Eeuo pipefail
 APK=${APK:-app/android/app/build/outputs/apk/debug/app-debug.apk}
@@ -103,7 +104,7 @@ tap() {
       adb shell input tap $xy; return 0
     fi
   done
-  cp "$OUT/ui.xml" "$OUT/missing-$1.xml"
+  cp "$OUT/ui.xml" "$OUT/missing-${1//\//_}.xml"
   echo "UI element not found: $1"
   return 1
 }
@@ -114,7 +115,7 @@ press() {
     # shellcheck disable=SC2086
     adb shell input tap $xy
   else
-    cp "$OUT/ui.xml" "$OUT/missing-$1.xml"
+    cp "$OUT/ui.xml" "$OUT/missing-${1//\//_}.xml"
     echo "dialog button not found: $1"; return 1
   fi
 }
@@ -137,8 +138,13 @@ adb shell "input text '2^100'"
 step "typed 2^100"
 if press "Compute"; then
   step "compute pressed"
-  sleep 5; dump
-  cas=$(python3 app/android/ci/ui.py "$OUT/ui.xml" --edit | tr '\n' ' ') || { echo "no text field after Compute (dialog gone: crash?)"; false; }
+  # The first computation also starts the maths engine: wait up to 30 s for "= …" to appear.
+  for _ in 1 2 3 4 5 6; do
+    sleep 5; dump
+    cas=$(python3 app/android/ci/ui.py "$OUT/ui.xml" --edit | tr '\n' ' ') || { echo "no text field after Compute (dialog gone: crash?)"; false; }
+    [[ $cas == *=* ]] && break
+  done
+  [[ $cas == *=* ]] || { echo "no result after 30 s"; adb logcat -d | grep -iE "kahie|giac|AndroidRuntime" | tail -40; }
   echo "CAS: $cas" | tee "$OUT/cas.txt"; step "cas read: $cas"
   [[ $cas == *1267650600228229401496703205376* ]] || { echo "CAS gave a wrong answer"; exit 1; }
 elif [[ -f $MODULES/cas.module ]]; then
@@ -148,8 +154,56 @@ else
 fi
 shot text-dialog 0; step "text dialog OK"; press "OK"; shot text
 
-step maths; tool "Maths"; adb shell input tap $((W / 2)) $((H * 7 / 10)); sleep 2
-adb shell "input text 'x^2+1'"; press "OK"; shot maths 5
+# Text with maths: every CAS operation on a polynomial, then keep it and edit it again. Each
+# press must leave the app running (a crash with maths in a text box was reported on 2026-12-16).
+alive() { adb shell pidof app.kahie >/dev/null || { echo "app died: $1"; crashlog; exit 1; }; }
+if [[ $(cat "$OUT/cas.txt") != *"not in this build"* ]]; then
+  step "text with maths"; adb shell input tap $((W / 2)) $((H * 3 / 8)); sleep 2
+  adb shell "input text 'x^2-5x+6'"; sleep 1
+  for op in Solve Factor Expand Simplify "d/dx" "∫ dx" "≈"; do
+    if press "$op"; then
+      sleep 4; alive "after $op"; dump; step "op $op: $(python3 app/android/ci/ui.py "$OUT/ui.xml" --edit | tr '\n' ' ')"
+    else
+      step "op $op not visible"
+    fi
+  done
+  press "Compute"; sleep 4; alive "after Compute"
+  shot text-maths-dialog 0; press "OK"; sleep 3; alive "after OK on text with maths"
+  # Edit it again (the Text tool is still on) and keep it.
+  adb shell input tap $((W / 2)) $((H * 3 / 8 + 10)); sleep 3; alive "reopening text with maths"
+  dump; step "reopened: $(python3 app/android/ci/ui.py "$OUT/ui.xml" --labels | cut -c1-200)"
+  press "OK" || adb shell input keyevent 4
+  sleep 3; alive "after keeping text with maths"; shot text-maths
+fi
+
+step maths; tool "Maths"; mx=$((W / 2)); my=$((H * 7 / 10)); adb shell input tap "$mx" "$my"; sleep 2
+adb shell "input text 'x^2+1'"
+# Maths mode's keys: a fraction lands at the cursor with boxes to fill, Next box moves on, a
+# Greek letter, a bigger size; the editor must keep its field and keys on screen throughout.
+step "maths keys"; adb shell "input text '+'"; press "a/b"; adb shell "input text '1'"; press "Next box"; adb shell "input text 'n'"
+press "Greek"
+# On a phone π sits below the first rows of keys: scroll the keys up once and look again.
+if ! press "π"; then
+  if xy=$(python3 app/android/ci/ui.py "$OUT/ui.xml" "α"); then
+    read -r ax ay <<< "$xy"; adb shell input swipe "$ax" "$ay" "$ax" $((ay - H / 8)) 400; sleep 1
+  fi
+  press "π"
+fi
+press "Bigger"; sleep 1; dump
+step "maths source: $(python3 app/android/ci/ui.py "$OUT/ui.xml" --edit | tr '\n' ' ')"
+python3 app/android/ci/ui.py "$OUT/ui.xml" "Next box" >/dev/null || { echo "the maths keys went off screen"; false; }
+shot maths-editor 0; press "OK"; shot maths 5; alive "after OK on maths"
+# The new formula is selected: drag it by its middle, then tap it to edit it again.
+step "maths move"; adb shell input swipe $((mx + 20)) $((my + 15)) $((mx + 20 - W / 8)) $((my + 15)) 600; sleep 2; alive "after moving maths"
+shot maths-moved 1
+adb shell input tap $((mx + 20 - W / 8)) $((my + 15)); sleep 2; dump
+if python3 app/android/ci/ui.py "$OUT/ui.xml" "Edit maths (empty to delete)" >/dev/null; then
+  step "maths editor reopened: $(python3 app/android/ci/ui.py "$OUT/ui.xml" --edit | tr '\n' ' ')"; press "Cancel"
+else
+  step "maths editor did not reopen on the moved formula: $(python3 app/android/ci/ui.py "$OUT/ui.xml" --labels | cut -c1-200)"
+  adb shell input keyevent 4
+fi
+sleep 2; alive "after editing maths"
 
 # Plot: the box's top-left is where the tool taps. Then a finger stroke (fingers still draw: no
 # stylus yet) over the plot must show: plots are drawn under the ink, so writing on them works.
@@ -409,3 +463,60 @@ if grep -E "FATAL EXCEPTION|AndroidRuntime: .*Exception" "$OUT/logcat.txt"; then
   echo "app crashed in focus mode"; crashlog; exit 1
 fi
 echo "smoke: focus mode OK"
+
+# ---- write on an imported PDF ----
+# The PDF tutorial's sample worksheet is imported after the page shown (the system file picker of
+# Import a PDF cannot be driven reliably with adb). A stylus stroke shows on top of the PDF page and
+# is still there after a restart; Send as PDF keeps the PDF page itself under the writing (the app
+# logs "kept as the original PDF"; it logs "pages as pictures instead" when it falls back).
+step "write on a PDF"
+# Press $1 in the open menu, scrolling it up when it is below the screen's edge.
+menu_press() {
+  local i
+  for i in 1 2 3 4; do
+    if press "$1" >/dev/null 2>&1; then return 0; fi
+    adb shell input swipe $((W / 2)) $((H * 85 / 100)) $((W / 2)) $((H * 45 / 100)) 400; sleep 1
+  done
+  echo "menu item not found: $1"; return 1
+}
+adb logcat -c
+tap "More"; sleep 2
+menu_press "Tutorials"; sleep 2
+press "Annotate a PDF"; sleep 2
+press "Sample worksheet"; sleep 6
+press "Stop" || true; sleep 2
+adb shell pidof app.kahie >/dev/null || { echo "app is not running after importing a PDF"; crashlog; exit 1; }
+px0=$((W * 2 / 10)); px1=$((W * 8 / 10)); py0=$((H * 40 / 100)); py1=$((H * 46 / 100))
+adb exec-out screencap -p > "$OUT/pdf-before.png"
+adb shell input stylus swipe "$px0" "$py0" "$px1" "$py1" 700
+adb shell input stylus swipe "$px0" "$py1" "$px1" "$py0" 700
+sleep 3
+adb exec-out screencap -p > "$OUT/pdf-ink.png"
+python3 app/android/ci/ink_check.py "$OUT/pdf-before.png" "$OUT/pdf-ink.png" "$px0" "$py0" "$px1" "$py1" \
+  || { echo "ink did not show on the PDF page"; false; }
+# Restart (the page is saved on pause): the writing is still on the PDF page.
+adb shell input keyevent 3; sleep 2
+adb shell am force-stop app.kahie
+adb shell am start -W -n app.kahie/.MainActivity
+sleep 6
+adb exec-out screencap -p > "$OUT/pdf-restarted.png"
+python3 app/android/ci/ink_check.py "$OUT/pdf-before.png" "$OUT/pdf-restarted.png" "$px0" "$py0" "$px1" "$py1" \
+  || { echo "the writing on the PDF page was gone after a restart"; false; }
+# The Notebooks screen offers Import a PDF; its More menu has Send as PDF.
+tap "More"; sleep 2; press "Notebooks"; sleep 3; dump
+# The header's actions scroll sideways when they don't fit; slide them once if needed.
+if ! has "Import a PDF" && xy=$(python3 app/android/ci/ui.py "$OUT/ui.xml" "Trash"); then
+  read -r hx hy <<<"$xy"; adb shell input swipe "$hx" "$hy" $(( hx - 600 )) "$hy" 300; sleep 1; dump
+fi
+has "Import a PDF" || { echo "no Import a PDF on the Notebooks screen"; python3 app/android/ci/ui.py "$OUT/ui.xml" --labels; false; }
+[ -z "${hx:-}" ] || { adb shell input swipe $(( hx - 600 )) "$hy" "$hx" "$hy" 300; sleep 1; }
+press "More"; sleep 2
+menu_press "Send as PDF…"; sleep 8
+adb shell input keyevent 4; sleep 2
+adb logcat -d > "$OUT/logcat.txt"
+grep -E "PDF export: [1-9][0-9]* of [0-9]+ pages kept as the original PDF" "$OUT/logcat.txt" \
+  || { grep -E "PDF export" "$OUT/logcat.txt" || true; echo "the PDF export did not keep the PDF page"; false; }
+if grep -E "FATAL EXCEPTION|AndroidRuntime: .*Exception" "$OUT/logcat.txt"; then
+  echo "app crashed with a PDF"; crashlog; exit 1
+fi
+echo "smoke: write on a PDF OK"

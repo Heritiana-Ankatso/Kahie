@@ -115,10 +115,67 @@ pub fn main_variable(expr: &str) -> String {
     letters.first().map_or("x".into(), |c| c.to_string())
 }
 
+/// What a teacher types on a tablet keyboard, in Giac's syntax: superscript digits become
+/// powers (`x²` → `x^2`, `x⁻¹` → `x^(-1)`), and `×`, `÷`, `·`, `−`, `≤`, `≥`, `≠`, `∞` their
+/// ASCII forms. Without this Giac reads `x²` as an unknown name (`xmicro^2`) and answers nonsense.
+pub fn normalize_input(input: &str) -> String {
+    fn sup(c: char) -> Option<char> {
+        Some(match c {
+            '⁰' => '0',
+            '¹' => '1',
+            '²' => '2',
+            '³' => '3',
+            '⁴' => '4',
+            '⁵' => '5',
+            '⁶' => '6',
+            '⁷' => '7',
+            '⁸' => '8',
+            '⁹' => '9',
+            '⁻' => '-',
+            '⁺' => '+',
+            'ⁿ' => 'n',
+            _ => return None,
+        })
+    }
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(c) = chars.next() {
+        if let Some(first) = sup(c) {
+            let mut run = String::from(first);
+            while let Some(n) = chars.peek().and_then(|&n| sup(n)) {
+                run.push(n);
+                chars.next();
+            }
+            if run.chars().count() == 1 && run != "-" && run != "+" {
+                out.push('^');
+                out.push_str(&run);
+            } else {
+                out.push_str("^(");
+                out.push_str(&run);
+                out.push(')');
+            }
+            continue;
+        }
+        match c {
+            '×' | '·' | '⋅' | '∙' => out.push('*'),
+            '÷' | '∕' => out.push('/'),
+            '−' | '–' => out.push('-'),
+            '≤' | '⩽' => out.push_str("<="),
+            '≥' | '⩾' => out.push_str(">="),
+            '≠' => out.push_str("!="),
+            '∞' => out.push_str("inf"),
+            '\u{00A0}' | '\u{202F}' => out.push(' '),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
 /// The Giac command for `op` applied to `input` (one line, as typed), e.g.
 /// `Solve` on `x^2 = 2` → `solve(x^2 = 2, x)`.
 #[uniffi::export]
 pub fn cas_command(op: CasOp, input: String) -> String {
+    let input = normalize_input(&input);
     let e = input.trim().trim_start_matches('=').trim();
     let v = main_variable(e);
     match op {
@@ -167,5 +224,23 @@ mod tests {
         assert_eq!(main_variable("e^x + pi"), "x");
         assert_eq!(main_variable("exp(n)"), "n");
         assert_eq!(main_variable("3"), "x");
+    }
+
+    #[test]
+    fn tablet_maths_characters_become_giac_syntax() {
+        assert_eq!(normalize_input("x²−5x+6"), "x^2-5x+6");
+        assert_eq!(normalize_input("2x³ × 4 ÷ 2"), "2x^3 * 4 / 2");
+        assert_eq!(normalize_input("x⁻¹ + y¹⁰"), "x^(-1) + y^(10)");
+        assert_eq!(normalize_input("a ≤ b ≥ c ≠ ∞"), "a <= b >= c != inf");
+        assert_eq!(cas_command(CasOp::Factor, "x²−5x+6".into()), "factor(x^2-5x+6)");
+        assert_eq!(cas_command(CasOp::Solve, "x² = 2".into()), "solve(x^2 = 2, x)");
+        assert_eq!(cas_command(CasOp::AsTyped, "3×4".into()), "3*4");
+        if cas_available() {
+            let r = cas_eval(cas_command(CasOp::Factor, "x²−5x+6".into()))
+                .unwrap()
+                .text
+                .replace(' ', "");
+            assert!(r == "(x-2)*(x-3)" || r == "(x-3)*(x-2)", "{r}");
+        }
     }
 }

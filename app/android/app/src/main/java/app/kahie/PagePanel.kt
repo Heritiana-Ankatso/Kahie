@@ -126,6 +126,24 @@ class PagePanel(private val a: Activity, private val host: Host) {
     /** The accent line that shows where the dragged page will go. */
     private val marker = GradientDrawable().apply { cornerRadius = 2 * dp; setColor(a.getColor(R.color.kahie_accent)) }
 
+    /** The finger's height in the panel's window while dragging, for scrolling near its ends. */
+    private var fingerY = 0f
+    private var scrollStep = 0
+    private val autoScroll = object : Runnable {
+        override fun run() {
+            scrollStep = LibraryDrop.edgeScroll(fingerY, scroll.height.toFloat(), px(64).toFloat(), px(20).toFloat())
+            if (scrollStep == 0 || dragFrom < 0 || !scroll.canScrollVertically(if (scrollStep < 0) -1 else 1)) {
+                scrollStep = 0
+                return
+            }
+            scroll.scrollBy(0, scrollStep)
+            // The finger rests while the list moves under it: move the drop line along.
+            val gap = gapAt(fingerY + scroll.scrollY)
+            showMarker(if (PageDrop.moves(dragFrom, gap)) gap else null)
+            scroll.postOnAnimation(this)
+        }
+    }
+
     init {
         list.setOnDragListener { _, ev -> onDrag(ev) }
     }
@@ -173,14 +191,15 @@ class PagePanel(private val a: Activity, private val host: Host) {
                 val moves = PageDrop.moves(from, gap)
                 if (moves) dragMoved = true
                 showMarker(if (moves) gap else null)
-                // Scroll when the finger nears the top or bottom of the panel.
-                val inView = ev.y - scroll.scrollY
-                if (inView < px(56)) scroll.smoothScrollBy(0, -px(24))
-                if (inView > scroll.height - px(56)) scroll.smoothScrollBy(0, px(24))
+                // Keep scrolling while the finger stays near the top or bottom of the panel.
+                fingerY = ev.y - scroll.scrollY
+                if (scrollStep == 0) autoScroll.run()
             }
             android.view.DragEvent.ACTION_DRAG_EXITED -> { showMarker(null); dragMoved = true }
             android.view.DragEvent.ACTION_DROP -> {
                 showMarker(null)
+                scroll.removeCallbacks(autoScroll)
+                scrollStep = 0
                 val gap = gapAt(ev.y)
                 if (!PageDrop.moves(from, gap)) return false
                 dragFrom = -1
@@ -190,6 +209,8 @@ class PagePanel(private val a: Activity, private val host: Host) {
             }
             android.view.DragEvent.ACTION_DRAG_ENDED -> {
                 showMarker(null)
+                scroll.removeCallbacks(autoScroll)
+                scrollStep = 0
                 cards.getOrNull(from)?.alpha = 1f
                 // Let go where it was: the page's actions, as a long press gave before.
                 if (dragFrom == from && !dragMoved) list.post { host.open(from); host.pageActions(from) }

@@ -27,6 +27,7 @@
     <string name="last_page">A notebook keeps at least one page.</string>
     <string name="notebooks">Notebooks</string>
     <string name="new_notebook">New notebook</string>
+    <string name="lib_import_pdf">Import a PDF</string>
     <string name="rename">Rename</string>
     <string name="untitled">Untitled notebook</string>
     <string name="more">More</string>
@@ -63,7 +64,7 @@
         <item quantity="other">%d items selected</item>
     </plurals>
     <string name="math_tool">Maths</string>
-    <string name="math_tool_hint">Tap the page to write maths in LaTeX, or a formula to edit it</string>
+    <string name="math_tool_hint">Tap the page to write a formula, tap a formula to edit it, drag it to move it; its corner handle resizes it</string>
     <string name="add_math">Maths (LaTeX)</string>
     <string name="edit_math">Edit maths (empty to delete)</string>
     <string name="math_error">The LaTeX has an error; check the formula</string>
@@ -256,6 +257,7 @@
     <string name="insert_camera">Photo from the camera</string>
     <string name="insert_clipboard">Text or image from the clipboard</string>
     <string name="insert_file">File (attachment)</string>
+    <string name="insert_pdf">PDF pages (write on them)</string>
     <string name="clipboard_empty">The clipboard is empty</string>
     <string name="image_unsupported">This image format is not supported. Use JPEG, PNG, WebP, GIF, HEIC, AVIF, BMP, TIFF or SVG.</string>
     <string name="no_camera">No camera app found</string>
@@ -348,7 +350,7 @@
     <string name="tut_org_2">Open the list of pages: More → Pages.</string>
     <string name="tut_org_3">Create a notebook: More → Notebooks → New notebook.</string>
     <string name="tut_pdf_title">Annotate a PDF</string>
-    <string name="tut_pdf_1">Open a PDF: More → Notebooks → More → Import a PDF, or try a sample worksheet.</string>
+    <string name="tut_pdf_1">Open a PDF: More → Notebooks → Import a PDF, or try a sample worksheet.</string>
     <string name="tut_pdf_2">Choose the highlighter and draw over a line of text.</string>
     <string name="tut_pdf_3">Choose the pen and write an answer on the PDF.</string>
     <string name="tut_pdf_4">Need room? Add a blank page after this one with +.</string>

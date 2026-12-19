@@ -232,6 +232,7 @@ impl PageDoc {
                 tool: cur.tool.model(),
                 color: cur.color,
                 width: cur.width,
+                dash: cur.dash,
                 points,
                 interp: shape.map(|shape| Interp { shape, show }),
                 frame: IDENTITY,

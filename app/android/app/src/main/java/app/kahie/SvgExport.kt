@@ -59,6 +59,11 @@ object SvgExport {
     }
 
     private fun polyline(out: StringBuilder, c: FloatArray, color: String, width: Float, extra: String = "") {
+        if (c.any { it.isNaN() }) {
+            // A figure in pieces: one polyline per piece.
+            for (r in Coords.pieces(c.asList())) polyline(out, c.copyOfRange(r.first, r.last + 1), color, width, extra)
+            return
+        }
         if (c.size < 4) return
         out.append("<polyline fill=\"none\" stroke=\"$color\" stroke-width=\"${n(width)}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"$extra points=\"")
         var i = 0
@@ -189,7 +194,13 @@ object SvgExport {
         }
         for (m in d.mathBlocks()) {
             val r = math?.get(m.latex, m.size, (m.color.toInt() and 0xFFFFFF) or (0xFF shl 24)) ?: continue
-            val svg = r.svg ?: continue
+            val svg = r.svg
+            if (r.error || svg == null) {
+                // Like on the page: the source after a ⚠, never a blank or an error box.
+                val fs = minOf(m.height.coerceAtLeast(12f) * 0.7f, 24f)
+                out.append("<text x=\"${n(m.x)}\" y=\"${n(m.y + m.height / 2f + fs * 0.35f)}\" font-size=\"${n(fs)}\" fill=\"#C0392B\">${esc(app.kahie.maths.MathDraw.sourceText(m.latex))}</text>\n")
+                continue
+            }
             out.append("<image x=\"${n(m.x)}\" y=\"${n(m.y)}\" width=\"${n(m.width)}\" height=\"${n(m.height)}\" preserveAspectRatio=\"none\" href=\"data:image/svg+xml;base64,${b64(svg.toByteArray())}\"/>\n")
         }
         out.append("</svg>\n")

@@ -39,12 +39,7 @@ object PageRenderer {
     fun inkPath(g: RenderItem): Path {
         val c = g.coords
         val path = Path()
-        if (c.size >= 2) {
-            path.moveTo(c[0], c[1])
-            var i = 2
-            while (i + 1 < c.size) { path.lineTo(c[i], c[i + 1]); i += 2 }
-            if (g.closed) path.close()
-        }
+        Coords.addTo(path, c, g.closed)
         return path
     }
 
@@ -232,8 +227,17 @@ object PageRenderer {
         return android.graphics.RectF(0f, 0f, dims[0], dims[1])
     }
 
-    /** Draw page `d` (white paper, background, images and plots, ink, then the rest) in page units. */
-    fun drawPage(canvas: Canvas, d: PageDoc, math: MathRenderer?, paper: Boolean = true) {
+    /**
+     * Draw page `d` (white paper, background, images and plots, ink, then the rest) in page units.
+     * With `pdfUnder`, the PDF page's area is left empty, for [MainActivity] to put the PDF page
+     * itself under it.
+     */
+    fun drawPage(canvas: Canvas, d: PageDoc, math: MathRenderer?, paper: Boolean = true, pdfUnder: Boolean = false) {
+        // pdfUnder: the PDF page goes under this drawing later, as vector (sharp, searchable), so
+        // leave its area empty here, with no white or paper over it.
+        val hole = if (pdfUnder) PdfPages.pageRect(d) else null
+        canvas.save()
+        if (hole != null) canvas.clipOutRect(hole)
         canvas.drawColor(Color.WHITE)
         if (paper) {
             // Paper over the exported area (an infinite canvas has no fixed sheet).
@@ -243,7 +247,8 @@ object PageRenderer {
             drawPaper(canvas, d.template(), 0.75f, a.width(), a.height())
             canvas.restore()
         }
-        drawBackground(canvas, d)
+        canvas.restore()
+        if (hole == null) drawBackground(canvas, d)
         for (img in d.imageBlocks()) drawImage(canvas, d, img) // under the ink
         for (p in d.plotBlocks()) drawPlot(canvas, p, 0.75f) // under the ink too, so it can be written on
         for (key in d.layout()) {
@@ -260,11 +265,9 @@ object PageRenderer {
         }
         for (m in d.mathBlocks()) {
             val r = math?.get(m.latex, m.size, opaque(m.color)) ?: continue
-            val pic = r.picture ?: continue
             canvas.save()
             canvas.translate(m.x, m.y)
-            canvas.scale(m.width / pic.width.coerceAtLeast(1), m.height / pic.height.coerceAtLeast(1))
-            canvas.drawPicture(pic)
+            app.kahie.maths.MathDraw.draw(canvas, r, m.latex, m.width, m.height)
             canvas.restore()
         }
     }

@@ -23,7 +23,7 @@ import kotlin.math.min
 
 /** Page canvas: stylus/touch/mouse input, pan and zoom, and drawing of the core's geometry. */
 class InkView(context: Context) : View(context) {
-    enum class Tool { PEN, PENCIL, BRUSH, HIGHLIGHTER, ERASER, TEXT, SELECT, MATH, PLOT }
+    enum class Tool { PEN, PENCIL, BRUSH, HIGHLIGHTER, ERASER, TEXT, SELECT, MATH, PLOT, SHAPE }
 
     private companion object {
         /** Tools that write or erase with a stroke. */
@@ -55,6 +55,7 @@ class InkView(context: Context) : View(context) {
             paths.clear()
             tiles.clear()
             stopPdfSelect()
+            shapes.reset()
             Diagnostics.note("page opened")
             fitted = false
             refresh()
@@ -68,7 +69,10 @@ class InkView(context: Context) : View(context) {
             if (hadSelection) onSelectionChanged(0)
         }
     var tool = Tool.PEN
-        set(v) { field = v; if (v in PEN_NIBS) nib = v; stopPdfSelect() }
+        set(v) {
+            if (field == Tool.SHAPE && v != Tool.SHAPE) leaveShapes()
+            field = v; if (v in PEN_NIBS) nib = v; stopPdfSelect()
+        }
     /** The pen, pencil or brush in use, or last used (its colour is [penColor], its width [penWidth]). */
     var nib = Tool.PEN
         private set
@@ -157,6 +161,10 @@ class InkView(context: Context) : View(context) {
     var penWidth: Double
         get() = toolSettings.size(keyOf(nib))
         set(v) = toolSettings.setSize(keyOf(nib), v)
+    /** Line style of the tool in use (pen family or highlighter): `solid`, `dashed` or `dotted`. */
+    var lineDash: String
+        get() = toolSettings.dash(keyOf(if (tool == Tool.HIGHLIGHTER) Tool.HIGHLIGHTER else nib))
+        set(v) = toolSettings.setDash(keyOf(if (tool == Tool.HIGHLIGHTER) Tool.HIGHLIGHTER else nib), v)
     var highlighterWidth: Double
         get() = toolSettings.size(ToolKey.HIGHLIGHTER)
         set(v) = toolSettings.setSize(ToolKey.HIGHLIGHTER, v)
@@ -319,6 +327,33 @@ class InkView(context: Context) : View(context) {
         return null
     }
 
+    /** The shape tool: one pointer draws, reshapes or picks a figure (other pointers are ignored). */
+    private fun handleShape(e: MotionEvent) {
+        val d = doc ?: return
+        if (e.pointerCount > 1 && e.actionMasked != MotionEvent.ACTION_CANCEL) return
+        val i = e.actionIndex
+        val changed = shapes.touch(d, e.actionMasked, toPageX(e.getX(i)), toPageY(e.getY(i)), s, snapping,
+            inkToolOf(nib), colorFor(nib), widthFor(nib))
+        val hide = shapes.hiddenKey
+        val want = if (hide == null) emptySet() else setOf(hide)
+        if (want != hidden && !erasing) hidden = want
+        if (changed) invalidate()
+    }
+
+    /** Leaving the shape tool: a polygon being placed is added as it is. */
+    private fun leaveShapes() {
+        shapes.finish(doc, inkToolOf(nib), colorFor(nib).toUInt(), widthFor(nib))
+        shapes.reset()
+        if (!erasing) hidden = emptySet()
+        invalidate()
+    }
+
+    /** Finish the free polygon or polyline being placed (the bar's Finish). */
+    fun finishShape() {
+        shapes.finish(doc, inkToolOf(nib), colorFor(nib).toUInt(), widthFor(nib))
+        invalidate()
+    }
+
     private fun handlePlot(e: MotionEvent) {
         val x = toPageX(e.x)
         val y = toPageY(e.y)
@@ -385,6 +420,9 @@ class InkView(context: Context) : View(context) {
     /** Infinite canvas page (P1-06): no paper edges, zoom 5 %–3 200 %. */
     private var infinite = false
     private val density = resources.displayMetrics.density
+
+    /** The shape tool (figures with draggable points); see [ShapeTool]. */
+    val shapes = ShapeTool(context, density)
 
     // View transform: screen = page * s + (ox, oy)
     private var s = 1f
@@ -471,6 +509,7 @@ class InkView(context: Context) : View(context) {
     })
 
     init {
+        shapes.onChanged = { refresh(); onChanged() }
         isFocusable = true
         setBackgroundColor(context.getColor(R.color.kahie_desk))
         // TalkBack: what this area is (P1-46); writing itself needs a stylus or a finger.
@@ -494,6 +533,7 @@ class InkView(context: Context) : View(context) {
             if (width > 0) fit()
         }
         attachments = d.attachmentBlocks()
+        if (tool == Tool.SHAPE) shapes.sync(d)
         val before = order
         order = d.layout()
         val live = order.toHashSet()
@@ -539,12 +579,7 @@ class InkView(context: Context) : View(context) {
     private fun toPath(g: RenderItem): CachedPath {
         val c = g.coords
         val path = Path()
-        if (c.size >= 2) {
-            path.moveTo(c[0], c[1])
-            var i = 2
-            while (i + 1 < c.size) { path.lineTo(c[i], c[i + 1]); i += 2 }
-            if (g.closed) path.close()
-        }
+        Coords.addTo(path, c, g.closed)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = (g.color.toInt() and 0xFFFFFF) or (0xFF shl 24)
             alpha = (g.alpha * 255).toInt()
@@ -722,12 +757,7 @@ class InkView(context: Context) : View(context) {
             if (moving && m.id in selection) canvas.concat(selMatrix)
             canvas.translate(m.x, m.y)
             val r = math?.get(m.latex, m.size, (m.color.toInt() and 0xFFFFFF) or (0xFF shl 24))
-            val pic = r?.picture
-            if (pic != null && r.width > 0f && r.height > 0f) {
-                canvas.scale(m.width / r.width, m.height / r.height)
-                canvas.scale(r.width / pic.width.coerceAtLeast(1), r.height / pic.height.coerceAtLeast(1))
-                canvas.drawPicture(pic)
-            } else {
+            if (!app.kahie.maths.MathDraw.draw(canvas, r, m.latex, m.width, m.height)) {
                 mathPlaceholder.strokeWidth = 1f / s * density
                 canvas.drawRect(0f, 0f, m.width, m.height, mathPlaceholder)
             }
@@ -735,6 +765,7 @@ class InkView(context: Context) : View(context) {
         }
         drawPdfSelection(canvas)
         drawWet(canvas)
+        if (tool == Tool.SHAPE) shapes.draw(canvas, s)
         bandPaint.strokeWidth = 1.5f * density / s
         band?.let { canvas.drawRect(it, bandPaint) }
         lassoPts?.let { pts ->
@@ -751,7 +782,7 @@ class InkView(context: Context) : View(context) {
             canvas.save()
             canvas.concat(selMatrix)
             canvas.drawRect(it.left - pad, it.top - pad, it.right + pad, it.bottom + pad, bandPaint)
-            if ((tool == Tool.SELECT || tool in INK_TOOLS) && !readOnly) {
+            if ((tool == Tool.SELECT || tool == Tool.MATH || tool in INK_TOOLS) && !readOnly) {
                 // Handles: scale at the bottom-right corner, rotate above the top edge.
                 val r = 7f / s * density
                 canvas.drawRect(it.right + pad - r, it.bottom + pad - r, it.right + pad + r, it.bottom + pad + r, handlePaint)
@@ -1048,12 +1079,12 @@ class InkView(context: Context) : View(context) {
             handlePlot(e)
             return true
         }
+        if (tool == Tool.SHAPE && !drawing && !erasing) {
+            handleShape(e)
+            return true
+        }
         if (tool == Tool.MATH && !drawing && !erasing) {
-            if (e.actionMasked == MotionEvent.ACTION_UP) {
-                val x = toPageX(e.x)
-                val y = toPageY(e.y)
-                onMathTap(x, y, doc?.mathAt(x.toDouble(), y.toDouble()))
-            }
+            if (e.pointerCount == 1) handleMath(e)
             return true
         }
         if (tool == Tool.TEXT && !drawing && !erasing) {
@@ -1231,11 +1262,78 @@ class InkView(context: Context) : View(context) {
         }
     }
 
-    private fun handleSelect(e: MotionEvent) {
+    /** Maths tool gesture: 0 none, 1 undecided (tap or drag), 2 moving or resizing the selection. */
+    private var mathGesture = 0
+    private var mathDown: FloatArray? = null
+    private var mathDownId: String? = null
+    private val mathSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+
+    /**
+     * The Maths tool: a tap on a formula edits it, a tap elsewhere writes a new one; a drag on a
+     * formula moves it, and the selection handles of the formula resize or turn it, as with the
+     * select tool.
+     */
+    private fun handleMath(e: MotionEvent) {
         val d = doc ?: return
         val x = toPageX(e.x)
         val y = toPageY(e.y)
         when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                // A move cut short by a pinch is dropped, not left half done.
+                if (dragFrom != null) endDrag()
+                mathDown = floatArrayOf(e.x, e.y, x, y)
+                mathDownId = d.mathAt(x.toDouble(), y.toDouble())
+                val part = if (selection.isNotEmpty()) selectionPart(x, y) else -1
+                if (part == 1 || part == 2) {
+                    mathGesture = 2
+                    selectAction(MotionEvent.ACTION_DOWN, x, y)
+                } else {
+                    mathGesture = 1
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val from = mathDown ?: return
+                if (mathGesture == 1 && hypot(e.x - from[0], e.y - from[1]) > mathSlop) {
+                    val id = mathDownId
+                    val onSelection = selection.isNotEmpty() && selectionPart(from[2], from[3]) == 0
+                    if (id != null || onSelection) {
+                        if (id != null && id !in selection) select(listOf(id))
+                        mathGesture = 2
+                        selectAction(MotionEvent.ACTION_DOWN, from[2], from[3])
+                    } else {
+                        mathGesture = 0 // a drag on the empty page does nothing
+                    }
+                }
+                if (mathGesture == 2) selectAction(MotionEvent.ACTION_MOVE, x, y)
+            }
+            MotionEvent.ACTION_UP -> {
+                when (mathGesture) {
+                    2 -> selectAction(MotionEvent.ACTION_UP, x, y)
+                    1 -> {
+                        val from = mathDown
+                        val id = mathDownId
+                        if (id == null) clearSelection()
+                        if (from != null) onMathTap(from[2], from[3], id)
+                    }
+                }
+                mathGesture = 0
+                mathDown = null
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                if (mathGesture == 2) selectAction(MotionEvent.ACTION_CANCEL, x, y)
+                mathGesture = 0
+                mathDown = null
+            }
+        }
+        invalidate()
+    }
+
+    private fun handleSelect(e: MotionEvent) = selectAction(e.actionMasked, toPageX(e.x), toPageY(e.y))
+
+    /** The select tool's gesture at page point (x, y) for `action` (DOWN, MOVE, UP, CANCEL). */
+    private fun selectAction(action: Int, x: Float, y: Float) {
+        val d = doc ?: return
+        when (action) {
             MotionEvent.ACTION_DOWN -> {
                 handle = 0
                 tfScale = 1f
@@ -1448,6 +1546,8 @@ class InkView(context: Context) : View(context) {
         wetTool = if (tool in listOf(Tool.PEN, Tool.PENCIL, Tool.BRUSH, Tool.HIGHLIGHTER)) tool else Tool.PEN
         val hl = wetTool == Tool.HIGHLIGHTER
         d.setInstrument(instruments.forStroke(s))
+        val dash = toolSettings.dash(keyOf(wetTool))
+        d.setLineStyle(LineStyles.of(dash))
         d.beginStrokeTilt(
             inkToolOf(wetTool),
             (colorFor(wetTool) and 0xFFFFFF).toUInt(),
@@ -1471,7 +1571,8 @@ class InkView(context: Context) : View(context) {
         drawing = true
         val color = if (hl) (highlighterColor and 0xFFFFFF) or (90 shl 24) else colorFor(wetTool)
         val sizePx = (widthFor(wetTool) * s).toFloat()
-        fastWet = if (guided || (!pressure && !hl)) false else wetInk?.start(e, activePointer, hl, color, sizePx) ?: false
+        // Dashed and dotted ink is drawn by the core (its live geometry is already cut into dashes).
+        fastWet = if (guided || (!pressure && !hl) || dash != ToolSettings.SOLID) false else wetInk?.start(e, activePointer, hl, color, sizePx) ?: false
         holdX = e.getX(i); holdY = e.getY(i)
         if (!guided) armHold()
         invalidate()

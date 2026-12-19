@@ -371,12 +371,16 @@ class EditingUi(
 
     // ---------- insert (P1-18, P1-19) ----------
 
+    /** Insert → PDF: import a PDF's pages after the page shown, to write on them. */
+    var importPdf: () -> Unit = {}
+
     fun showInsertMenu() {
         val items = listOf(
             MenuEntry(R.drawable.ic_m_gallery, activity.getString(R.string.insert_photo_gallery)),
             MenuEntry(R.drawable.ic_m_camera, activity.getString(R.string.insert_camera)),
             MenuEntry(R.drawable.ic_m_paste, activity.getString(R.string.insert_clipboard)),
             MenuEntry(R.drawable.ic_m_attach, activity.getString(R.string.insert_file)),
+            MenuEntry(R.drawable.ic_m_import_pdf, activity.getString(R.string.insert_pdf)),
         )
         AlertDialog.Builder(activity)
             .setTitle(R.string.insert)
@@ -387,9 +391,10 @@ class EditingUi(
                     )
                     1 -> takePhoto()
                     2 -> if (!pasteFromSystem(forceSystem = true)) toast(activity.getString(R.string.clipboard_empty))
-                    else -> activity.startActivityForResult(
+                    3 -> activity.startActivityForResult(
                         Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_ATTACH,
                     )
+                    else -> importPdf()
                 }
             }
             .show()

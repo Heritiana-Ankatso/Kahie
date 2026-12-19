@@ -94,4 +94,22 @@ class ToolSettingsTest {
         assertEquals(1, n)
         assertTrue(t.encode().contains("pen,4.0"))
     }
+
+    @Test
+    fun lineStylesArePerToolAndSurviveEncoding() {
+        val t = ToolSettings()
+        assertEquals("solid", t.dash(ToolKey.PEN))
+        t.setDash(ToolKey.PEN, "dashed")
+        t.setDash(ToolKey.HIGHLIGHTER, "dotted")
+        t.setDash(ToolKey.ERASER_AREA, "dashed")
+        t.setDash(ToolKey.PENCIL, "wavy")
+        assertEquals("solid", t.dash(ToolKey.PENCIL))
+        assertEquals("solid", t.dash(ToolKey.ERASER_AREA))
+        val u = ToolSettings.decode(t.encode())
+        assertEquals("dashed", u.dash(ToolKey.PEN))
+        assertEquals("dotted", u.dash(ToolKey.HIGHLIGHTER))
+        assertEquals("solid", u.dash(ToolKey.BRUSH))
+        // Settings saved before line styles existed still read.
+        assertEquals("solid", ToolSettings.decode("pen,5.0,ff000000").dash(ToolKey.PEN))
+    }
 }

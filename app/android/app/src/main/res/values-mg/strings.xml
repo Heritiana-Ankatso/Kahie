@@ -26,6 +26,7 @@
     <string name="last_page">Tsy maintsy manana pejy iray farafahakeliny ny kahie.</string>
     <string name="notebooks">Kahie</string>
     <string name="new_notebook">Kahie vaovao</string>
+    <string name="lib_import_pdf">Hampiditra PDF</string>
     <string name="rename">Hanova anarana</string>
     <string name="untitled">Kahie tsy misy anarana</string>
     <string name="more">Hafa</string>
@@ -62,7 +63,7 @@
         <item quantity="other">Zavatra %d voafidy</item>
     </plurals>
     <string name="math_tool">Matematika</string>
-    <string name="math_tool_hint">Tsindrio ny pejy hanoratana matematika amin’ny LaTeX, na formula iray hanovana azy</string>
+    <string name="math_tool_hint">Tsindrio ny pejy hanoratana formula, ny formula hanovana azy, tariho hamindrana azy; ny tahony eo an-joro manova ny habeny</string>
     <string name="add_math">Matematika (LaTeX)</string>
     <string name="edit_math">Hanova ny matematika (avelao ho foana raha hamafa)</string>
     <string name="math_error">Misy diso ny LaTeX; jereo ny formula</string>
@@ -255,6 +256,7 @@
     <string name="insert_camera">Sary avy amin\'ny fakan-tsary</string>
     <string name="insert_clipboard">Soratra na sary avy amin\'ny presse-papiers</string>
     <string name="insert_file">Rakitra (fanampiny)</string>
+    <string name="insert_pdf">Pejy PDF (hanoratana eo amboniny)</string>
     <string name="clipboard_empty">Foana ny presse-papiers</string>
     <string name="image_unsupported">Tsy azo ampiasaina io karazana sary io. Ampiasao JPEG, PNG, WebP, GIF, HEIC, AVIF, BMP, TIFF na SVG.</string>
     <string name="no_camera">Tsy misy rindrankajy fakan-tsary</string>
@@ -347,7 +349,7 @@
     <string name="tut_org_2">Sokafy ny lisitry ny pejy: Hafa → Pejy.</string>
     <string name="tut_org_3">Mamorona kahie: Hafa → Kahie → Kahie vaovao.</string>
     <string name="tut_pdf_title">Manamarika PDF</string>
-    <string name="tut_pdf_1">Sokafy PDF iray: Hafa → Kahie → Hafa → Hampiditra PDF, na andramo ny ohatra.</string>
+    <string name="tut_pdf_1">Sokafy PDF iray: Hafa → Kahie → Hampiditra PDF, na andramo ny ohatra.</string>
     <string name="tut_pdf_2">Safidio ny fanamarihana dia tariho eo ambonin\'ny andalana iray.</string>
     <string name="tut_pdf_3">Safidio ny penina dia manorata valiny eo amin\'ny PDF.</string>
     <string name="tut_pdf_4">Mila toerana? Manampia pejy fotsy aorian\'ity amin\'ny +.</string>
