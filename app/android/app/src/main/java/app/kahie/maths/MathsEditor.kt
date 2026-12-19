@@ -16,6 +16,7 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
@@ -64,6 +65,10 @@ object MathsMode {
         val dialog = builder.create()
         // The keys are the main way in: no keyboard until the keyboard key asks for it.
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        // Some keyboards show themselves again when a field takes focus; with this flag the window
+        // keeps the keyboard away until the keyboard key clears it (typing on a hardware keyboard still works).
+        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+        ui.window = dialog.window
         dialog.setOnShowListener { ui.start() }
         dialog.show()
         // Wide enough for a row of keys, narrower than a landscape tablet.
@@ -90,6 +95,8 @@ internal class MathsEditorView(
     private val main = Handler(Looper.getMainLooper())
     private var generation = 0
     private var keyboard = false
+    /** The dialog's window, to let the keyboard in only while the keyboard key is on. */
+    var window: Window? = null
 
     private val preview = PreviewView(ctx)
     private val previewScroll = HorizontalScrollView(ctx).apply {
@@ -189,13 +196,7 @@ internal class MathsEditorView(
 
     fun start() {
         input.requestFocus()
-        // A keyboard left open by the text box before, or one the system brings back when the
-        // field takes focus, would squeeze the keys out of the dialog: hide it whenever it shows
-        // while the keyboard key is off.
-        root.setOnApplyWindowInsetsListener { v, insets ->
-            if (!keyboard && insets.isVisible(WindowInsets.Type.ime())) v.post { hideKeyboard() }
-            v.onApplyWindowInsets(insets)
-        }
+        // A keyboard left open by the text box before would squeeze the keys out of the dialog.
         input.post { if (!keyboard) hideKeyboard() }
         main.postDelayed({ if (!keyboard) hideKeyboard() }, 400)
         render()
@@ -238,11 +239,14 @@ internal class MathsEditorView(
     private fun toggleKeyboard() {
         keyboard = !keyboard
         input.showSoftInputOnFocus = keyboard
+        if (keyboard) window?.clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+        else window?.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
         val imm = ctx.getSystemService(InputMethodManager::class.java)
         input.requestFocus()
         // With the keyboard up, it takes the keys' place.
         keysScroll.visibility = if (keyboard) View.GONE else View.VISIBLE
-        if (keyboard) imm?.showSoftInput(input, 0) else imm?.hideSoftInputFromWindow(input.windowToken, 0)
+        if (keyboard) input.post { imm?.restartInput(input); imm?.showSoftInput(input, 0) }
+        else imm?.hideSoftInputFromWindow(input.windowToken, 0)
     }
 
     private val renderSoon = Runnable { render() }
