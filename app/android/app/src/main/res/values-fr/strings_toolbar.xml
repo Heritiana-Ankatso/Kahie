@@ -26,4 +26,24 @@
     <string name="tool_off_bar">%1$s, masqué</string>
     <string name="tool_move_up">Monter</string>
     <string name="tool_move_down">Descendre</string>
+    <!-- Quick toolbox (2026-12-17). -->
+    <string name="quick_toolbox">Boîte à outils rapide</string>
+    <string name="quick_toolbox_handle">Boîte à outils rapide : glisser pour déplacer, toucher pour replier</string>
+    <string name="quick_toolbox_show">Afficher la boîte à outils rapide</string>
+    <string name="quick_toolbox_folded">Boîte à outils rapide repliée</string>
+    <string name="quick_toolbox_on">Afficher la boîte à outils rapide sur la page</string>
+    <string name="quick_customize">Personnaliser la boîte à outils rapide</string>
+    <string name="quick_hint">Les outils épinglés restent toujours. Les autres places vont aux outils que vous utilisez le plus, appris au fil du travail. Faites glisser la poignée pour déplacer la boîte, touchez-la pour la replier.</string>
+    <string name="quick_suggest">Suggérer les outils que j\'utilise le plus</string>
+    <string name="quick_slots">Places dans la boîte : %1$d</string>
+    <string name="quick_slots_label">Nombre de places dans la boîte</string>
+    <string name="quick_pinned">Épinglés</string>
+    <string name="quick_pinned_none">Rien n\'est épinglé. Épinglez un outil ci-dessous pour le garder dans la boîte.</string>
+    <string name="quick_pinned_state">épinglé</string>
+    <string name="quick_others">Autres outils</string>
+    <string name="quick_suggested_tag">Suggéré en ce moment</string>
+    <string name="quick_pin">Épingler %1$s</string>
+    <string name="quick_unpin">Désépingler %1$s</string>
+    <string name="quick_pin_menu">Épingler dans la boîte rapide</string>
+    <string name="quick_unpin_menu">Retirer de la boîte rapide</string>
 </resources>
