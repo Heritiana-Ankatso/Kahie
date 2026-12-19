@@ -70,7 +70,8 @@ class PagesScreen(
         titleView.text = activity.getString(R.string.pages)
         iconAction(R.drawable.ic_search, activity.getString(R.string.search)) { dismiss(); host.search() }
         iconAction(R.drawable.ic_more, activity.getString(R.string.more)) { dismiss(); host.more() }
-        primaryAction(icon = R.drawable.ic_plus, label = activity.getString(R.string.add_page)) { dismiss(); host.addPage() }
+        floatingAction(icon = R.drawable.ic_plus, label = activity.getString(R.string.add_page)) { dismiss(); host.addPage() }
+        body.setPadding(body.paddingLeft, body.paddingTop, body.paddingRight, px(96))
         header.addView(label(activity.getString(R.string.pages_drag_hint), 13f, MUTED))
     }
 

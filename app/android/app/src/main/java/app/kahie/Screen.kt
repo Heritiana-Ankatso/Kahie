@@ -6,6 +6,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.LinearLayout
@@ -18,6 +19,10 @@ import app.kahie.Ui.medium
  * a large title and actions (tonal pills, icon buttons, one filled primary action), an optional
  * row under it, and a scrolling body. Built from plain framework views like the rest of the app,
  * on the Kahie screen theme, so it follows light and dark and slides in softly.
+ *
+ * A screen may also put a panel at its side ([side], the home screen's sidebar on a wide screen)
+ * and one floating action at the bottom end of its body ([floatingAction]). The title always
+ * keeps at least [MIN_TITLE_DP] of the header: when the actions are wider, they scroll.
  */
 open class Screen(protected val activity: Activity) {
     protected val dp = activity.resources.displayMetrics.density
@@ -33,16 +38,37 @@ open class Screen(protected val activity: Activity) {
     protected val ACCENT_SOFT = activity.getColor(R.color.kahie_accent_soft)
 
     protected val dialog = Dialog(activity, R.style.Theme_Kahie_Screen)
-    protected val root = LinearLayout(activity).apply {
-        orientation = LinearLayout.VERTICAL
-        setBackgroundColor(BG)
-    }
-    private val bar = LinearLayout(activity).apply {
+    /** The whole screen: the [side] panel and the main column, with overlays (a drawer) on top. */
+    protected val root: FrameLayout = object : FrameLayout(activity) {
+        private var lastW = 0
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            if (w != lastW && oldw != 0) post { onWidthChanged() }
+            lastW = w
+        }
+    }.apply { setBackgroundColor(BG) }
+    /** The side panel (hidden unless a screen fills it and shows it). */
+    protected val side = FrameLayout(activity).apply { visibility = View.GONE }
+    /** The main column: top bar, optional row, body. */
+    protected val column = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private val titleKeep = (MIN_TITLE_DP * dp).toInt()
+    private val bar = object : LinearLayout(activity) {
+        // The title keeps its room: actions wider than what is left scroll instead of pushing it out.
+        override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+            super.onMeasure(widthSpec, heightSpec)
+            val lp = actionScroll.layoutParams ?: return
+            if (titleView.measuredWidth >= titleKeep || actionScroll.measuredWidth == 0) return
+            lp.width = maxOf(0, actionScroll.measuredWidth - (titleKeep - titleView.measuredWidth))
+            super.onMeasure(widthSpec, heightSpec)
+            lp.width = ViewGroup.LayoutParams.WRAP_CONTENT
+        }
+    }.apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(px(8), px(10), px(12), px(6))
     }
-    private val backButton: ImageButton = Ui.iconButton(activity, R.drawable.ic_back, activity.getString(R.string.lib_back)) { onBack() }
+    private var navAction: () -> Unit = { onBack() }
+    private val backButton: ImageButton = Ui.iconButton(activity, R.drawable.ic_back, activity.getString(R.string.lib_back)) { navAction() }
     protected val titleView = TextView(activity).apply {
         medium(24f)
         setTextColor(INK)
@@ -60,21 +86,29 @@ open class Screen(protected val activity: Activity) {
         orientation = LinearLayout.VERTICAL
         setPadding(px(20), 0, px(20), px(4))
     }
+    private val actionScroll = HorizontalScrollView(activity).apply { isHorizontalScrollBarEnabled = false; addView(actions) }
     protected val scroll = ScrollView(activity).apply { isVerticalScrollBarEnabled = false; clipToPadding = false }
     protected val body = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(px(16), px(8), px(16), px(32))
     }
+    /** The body and, over its bottom end, the floating action. */
+    private val content = FrameLayout(activity)
+    private var fab: View? = null
 
     init {
         bar.addView(backButton, LinearLayout.LayoutParams(px(48), px(48)))
         bar.addView(titleView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val actionScroll = HorizontalScrollView(activity).apply { isHorizontalScrollBarEnabled = false; addView(actions) }
         bar.addView(actionScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        root.addView(bar)
-        root.addView(header)
+        column.addView(bar)
+        column.addView(header)
         scroll.addView(body)
-        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        content.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        column.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        val split = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        split.addView(side, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT))
+        split.addView(column, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        root.addView(split, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.setOnApplyWindowInsetsListener { v, insets ->
             val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
             v.setPadding(b.left, b.top, b.right, b.bottom)
@@ -86,6 +120,47 @@ open class Screen(protected val activity: Activity) {
 
     /** The header's back button: closes the screen unless a subclass steps back inside it first. */
     protected open fun onBack() = dismiss()
+
+    /** The screen's width changed (turned, split screen): subclasses may lay out again. */
+    protected open fun onWidthChanged() {}
+
+    /** The screen's width in dp (the display's until the screen is laid out). */
+    protected fun widthDp(): Int {
+        val w = root.width.takeIf { it > 0 }?.let { it - root.paddingLeft - root.paddingRight }
+            ?: activity.resources.displayMetrics.widthPixels
+        return (w / dp).toInt()
+    }
+
+    /** Show [w] dp of [side] at the start of the screen, or hide it (0). */
+    protected fun setSideWidth(w: Int) {
+        side.visibility = if (w > 0) View.VISIBLE else View.GONE
+        side.layoutParams = (side.layoutParams as LinearLayout.LayoutParams).apply { width = px(w) }
+    }
+
+    /** The leading button of the header: [icon] with its spoken [label], doing [onClick]. */
+    protected fun setNav(icon: Int, label: String, onClick: () -> Unit) {
+        backButton.setImageResource(icon)
+        backButton.contentDescription = label
+        backButton.tooltipText = label
+        navAction = onClick
+    }
+
+    /** The leading button back to a back arrow that calls [onBack]. */
+    protected fun resetNav() = setNav(R.drawable.ic_back, activity.getString(R.string.lib_back)) { onBack() }
+
+    /**
+     * The screen's main action as a floating button at the bottom end of the body (Material's
+     * extended floating action button: icon and label, 56 dp high), or none ([label] null).
+     */
+    protected fun floatingAction(label: String?, icon: Int = 0, onClick: () -> Unit = {}) {
+        fab?.let { content.removeView(it) }
+        fab = null
+        if (label == null) return
+        val b = Ui.fab(activity, label, icon) { onClick() }
+        content.addView(b, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.END).apply { setMargins(px(16), px(16), px(16), px(16)) })
+        fab = b
+    }
 
     /** A secondary action in the header: a tonal pill with its label. */
     protected fun action(label: String, onClick: () -> Unit): TextView =
@@ -147,5 +222,7 @@ open class Screen(protected val activity: Activity) {
     companion object {
         /** Search hits: a highlighter yellow, the same in both themes. */
         const val HIGHLIGHT = 0x66FFE066
+        /** The least width the header's title keeps, in dp. */
+        const val MIN_TITLE_DP = 112
     }
 }
