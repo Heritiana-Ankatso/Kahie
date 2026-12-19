@@ -27,6 +27,7 @@ echo "base alone: running" | tee "$OUT/modules.txt"
 if [[ -n $MODULES ]]; then
   # Add the modules to the installed app as Kahie does (adb takes only .apk names).
   splits=$(mktemp -d); mods=()
+  compgen -G "$MODULES/*.module" >/dev/null || { echo "no modules (*.module) in $MODULES"; exit 1; }
   for m in "$MODULES"/*.module; do
     n=$(basename "$m" .module); mods+=("$n"); cp "$m" "$splits/split_$n.apk"
   done

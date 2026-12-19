@@ -19,5 +19,16 @@
             android:name="com.google.mlkit.common.internal.MlKitInitProvider"
             android:authorities="${applicationId}.mlkitinitprovider"
             tools:node="remove" />
+        <!-- Same for WorkManager (pulled in by ML Kit): androidx.startup, which the base has,
+             would look for its initializer at every start and crash without the module.
+             Kahie starts WorkManager itself when the module is installed (Modules.start). -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                tools:node="remove" />
+        </provider>
     </application>
 </manifest>

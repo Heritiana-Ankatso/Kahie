@@ -136,8 +136,8 @@ jobs:
         run: |
           aapt2="$ANDROID_HOME"/build-tools/35.0.0/aapt2
           "$aapt2" dump xmltree --file AndroidManifest.xml app/android/dist/release-x86_64/app-release.apk \
-            | grep -E "E: (provider|service|receiver|activity|meta-data)|A: (android:name|android:splitName|android:authorities|android:value)" \
-            | sed -E 's/\(Raw: [^)]*\)//' | head -150
+            | grep -E "E: (provider|service|receiver|activity|meta-data)|A: .*:(name|splitName|authorities|value)\(" \
+            | sed -E 's/\(Raw: [^)]*\)//; s|http://schemas.android.com/apk/res/android:||' | head -200
 
       # Android installs a module only if it has the app's signer: check every split.
       - name: Check the release signatures
@@ -158,10 +158,12 @@ jobs:
       # copied beside the APK as <module>.module; see app/android/README.md, "Publishing a release".
       - name: Write update.json
         run: |
+          set -o pipefail
           python3 app/android/ci/test_update_json.py
           python3 app/android/ci/test_delta.py
           for d in app/android/dist/*/; do
             python3 app/android/ci/update-json.py "$d" --expect-version-code "${{ github.run_number }}" \
+              --aapt2 "$ANDROID_HOME"/build-tools/35.0.0/aapt2 \
               --module "cas=$d/cas" --module "recognition=$d/recognition" | tee -a "$GITHUB_STEP_SUMMARY"
           done
 

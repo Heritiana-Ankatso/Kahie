@@ -62,6 +62,17 @@ class UpdateJson(unittest.TestCase):
         cas = self.module("cas", code=46)
         self.assertEqual(update_json.main([str(self.dir), "--module", f"cas={cas}"]), 1)
 
+    def test_reads_a_module_version_from_its_manifest_with_aapt2(self):
+        cas = self.module("cas", code=0)  # what Gradle writes for a module
+        fake = self.dir / "aapt2"
+        fake.write_text("#!/bin/sh\necho \"package: name='app.kahie' versionCode='47' split='cas'\"\n")
+        fake.chmod(0o755)
+        self.assertEqual(update_json.main([str(self.dir), "--module", f"cas={cas}", "--aapt2", str(fake)]), 0)
+        fake.write_text("#!/bin/sh\necho \"package: name='app.kahie' versionCode='46' split='cas'\"\n")
+        self.assertEqual(update_json.main([str(self.dir), "--module", f"cas={cas}", "--aapt2", str(fake)]), 1)
+        fake.write_text("#!/bin/sh\necho \"package: name='app.kahie' versionCode='47' split='recognition'\"\n")
+        self.assertEqual(update_json.main([str(self.dir), "--module", f"cas={cas}", "--aapt2", str(fake)]), 1)
+
     def test_rejects_a_module_name_the_app_would_ignore(self):
         bad = self.module("Cas")
         self.assertEqual(update_json.main([str(self.dir), "--module", f"Cas={bad}"]), 1)

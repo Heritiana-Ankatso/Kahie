@@ -58,13 +58,30 @@ object Modules {
         }.onFailure { Log.w("Kahie", "module $name: ${it.message}") }.getOrNull()
     }
 
-    /** At start-up: hands the core the CAS library of "Maths tools" when it is installed. */
+    /**
+     * At start-up: starts WorkManager for "Handwriting to text" (its automatic start is taken
+     * out of the manifest, see recognition/src/main/AndroidManifest.xml) and hands the core the
+     * CAS library of "Maths tools", for the modules that are installed.
+     */
     fun start(ctx: Context) {
+        if (isInstalled(ctx, RECOGNITION)) startWorkManager(ctx)
         if (!isInstalled(ctx, CAS)) return
         // Inside the module's APK (…/split_cas.apk!/lib/arm64-v8a/libkahie_cas.so): found like
         // any library of the app, and loaded from there by the core.
         val path = (ctx.classLoader as? BaseDexClassLoader)?.findLibrary("kahie_cas") ?: return
         runCatching { uniffi.nb_ffi.casUseModule(path) }.onFailure { Log.w("Kahie", "CAS module: ${it.message}") }
+    }
+
+    /** WorkManager (in the recognition module, so reached by name) with its default settings. */
+    private fun startWorkManager(ctx: Context) {
+        runCatching {
+            val wm = Class.forName("androidx.work.WorkManager", true, ctx.classLoader)
+            if (wm.getMethod("isInitialized").invoke(null) == true) return
+            val conf = Class.forName("androidx.work.Configuration", true, ctx.classLoader)
+            val builder = Class.forName("androidx.work.Configuration\$Builder", true, ctx.classLoader).getConstructor().newInstance()
+            val built = builder.javaClass.getMethod("build").invoke(builder)
+            wm.getMethod("initialize", Context::class.java, conf).invoke(null, ctx.applicationContext, built)
+        }.onFailure { Log.w("Kahie", "WorkManager: ${it.message}") }
     }
 
     /**

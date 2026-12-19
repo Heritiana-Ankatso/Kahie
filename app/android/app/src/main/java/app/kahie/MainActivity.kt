@@ -143,7 +143,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CrashReports.install(this) // records nothing unless the user opted in (D8)
-        Modules.start(this) // the CAS of "Maths tools", when that module is installed
+        Modules.start(this) // what the installed modules need at start (WorkManager, the CAS library)
         TypesetFont.init(this, prefs)
         // Debug builds only (CI smoke test): `--ei tileCacheMin 0` forces the ink tile cache on.
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 && intent.hasExtra("tileCacheMin")) {
