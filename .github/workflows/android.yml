@@ -119,9 +119,9 @@ jobs:
           # dist/<kind>: the app's APK, output-metadata.json and <module>/ build outputs.
           collect() {
             rm -rf "dist/$1"; mkdir -p "dist/$1"
-            cp app/build/outputs/apk/"$2"/* "dist/$1/"
+            cp app/build/outputs/apk/"$2"/*.apk app/build/outputs/apk/"$2"/output-metadata.json "dist/$1/"
             for m in cas recognition; do cp -r "$m/build/outputs/apk/$2" "dist/$1/$m"; done
-            ls -l "dist/$1" dist/"$1"/*/ | tee -a "$GITHUB_STEP_SUMMARY"
+            (cd "dist/$1" && du -h *.apk */*.apk) | sed "s|^|$1: |" | tee -a "$GITHUB_STEP_SUMMARY"
           }
           ./gradlew --no-daemon assembleDebug testDebugUnitTest
           collect debug debug
