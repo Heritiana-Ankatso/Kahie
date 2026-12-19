@@ -43,6 +43,7 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
     private lateinit var ink: InkView
     private lateinit var aids: DrawingAidsUi
+    private lateinit var shapeUi: ShapeUi
     private lateinit var layersUi: LayersUi
     /** Page toolbar (Toolbar.kt): simple/advanced, top/side, left-handed (P1-38, P1-41). */
     private lateinit var toolbar: Toolbar
@@ -152,6 +153,8 @@ class MainActivity : Activity() {
         ink = InkView(this)
         aids = DrawingAidsUi(this, ink, prefs, { doc }) { ink.refresh(); ink.onChanged() }
         aids.load()
+        shapeUi = ShapeUi(this, ink, prefs, { doc }) { ink.onChanged() }
+        shapeUi.load()
         layersUi = LayersUi(this, ink, { doc }) { ink.refresh(); ink.onChanged() }
         ink.onTextTap = { x, y, blockId -> editText(x, y, blockId) }
         // A two- or three-finger tap can come from a hand resting on the page: say what happened,
@@ -1395,7 +1398,7 @@ class MainActivity : Activity() {
                 .show()
             return
         }
-        val extras = editing.selectionExtras(sel) + aids.selectionExtras(sel) + layersUi.selectionExtras(sel)
+        val extras = editing.selectionExtras(sel) + aids.selectionExtras(sel) + layersUi.selectionExtras(sel) + lineStyleExtras(sel)
         AlertDialog.Builder(this)
             .setTitle(resources.getQuantityString(R.plurals.selected_items, sel.size, sel.size))
             .setAdapter(IconMenu.adapter(this, listOf(
@@ -1422,6 +1425,30 @@ class MainActivity : Activity() {
                 ink.onChanged()
             }
             .show()
+    }
+
+    /**
+     * *Line style* in the selection menu, when the selection holds ink or drawn shapes: solid,
+     * dashed or dotted for all of them at once (one undo step). The style shown is theirs when
+     * they share one.
+     */
+    private fun lineStyleExtras(sel: List<String>): List<MenuEntry> {
+        val d = doc ?: return emptyList()
+        if (d.itemsStrokeCount(sel) == 0u) return emptyList()
+        val shared = d.itemsLineStyle(sel)
+        val icon = shared?.let { LineStyles.entry(LineStyles.name(it)).icon }
+            ?: R.drawable.ic_line_dashed // decorative: the entry's label is R.string.line_style
+        return listOf(MenuEntry(icon, getString(R.string.line_style)) {
+            val entries = LineStyles.ENTRIES.map { e ->
+                MenuEntry(e.icon, getString(e.label)) {
+                    if (d.setItemsLineStyle(sel, e.style) > 0u) { ink.refresh(); ink.onChanged() }
+                }
+            }
+            AlertDialog.Builder(this)
+                .setTitle(R.string.line_style)
+                .setAdapter(IconMenu.adapter(this, entries, LineStyles.ENTRIES.indexOfFirst { it.style == shared })) { _, i -> entries[i].action() }
+                .show()
+        })
     }
 
     /** Create a text block at (x, y) or edit the one tapped. */
@@ -2021,6 +2048,7 @@ class MainActivity : Activity() {
         textTool = { toggleTool(InkView.Tool.TEXT, R.string.text_tool_hint) },
         mathTool = { ink.clearSelection(); toggleTool(InkView.Tool.MATH, R.string.math_tool_hint) },
         plotTool = { ink.clearSelection(); toggleTool(InkView.Tool.PLOT, R.string.plot_tool_hint) },
+        shapeTool = { ink.clearSelection(); shapeUi.pick { updateToolbar() } },
         selectTool = {
             ink.lasso = false
             ink.tool = if (ink.tool == InkView.Tool.SELECT) InkView.Tool.PEN else InkView.Tool.SELECT

@@ -169,6 +169,7 @@
             "tool": "pencil",
             "color": 1907999,
             "width": 3.0,
+            "dash": "dashed",
             "points": [
               {
                 "x": -500.0,

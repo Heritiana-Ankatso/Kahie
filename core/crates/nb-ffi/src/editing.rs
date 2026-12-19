@@ -237,6 +237,7 @@ impl PageDoc {
             tool: cur.tool.model(),
             color: cur.color,
             width: cur.width,
+            dash: cur.dash,
             points,
             interp: None,
             frame: IDENTITY,

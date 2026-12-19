@@ -29,7 +29,7 @@ impl Rect {
     }
     fn of_points(pts: &[Point], pad: f64) -> Rect {
         let mut r = Rect::new(f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
-        for p in pts {
+        for p in pts.iter().filter(|p| !is_break(p)) {
             r.x0 = r.x0.min(p.x);
             r.y0 = r.y0.min(p.y);
             r.x1 = r.x1.max(p.x);
@@ -125,8 +125,14 @@ fn fmt(v: f64) -> String {
 
 fn path_data(c: &[f32]) -> String {
     let mut d = String::with_capacity(c.len() * 4);
-    for (i, xy) in c.chunks_exact(2).enumerate() {
-        d.push(if i == 0 { 'M' } else { 'L' });
+    let mut start = true;
+    for xy in c.chunks_exact(2) {
+        if xy[0].is_nan() || xy[1].is_nan() {
+            start = true;
+            continue;
+        }
+        d.push(if start { 'M' } else { 'L' });
+        start = false;
         d.push_str(&fmt(f64::from(xy[0])));
         d.push(' ');
         d.push_str(&fmt(f64::from(xy[1])));
@@ -207,22 +213,47 @@ impl InkItem {
 
     fn coords(&self, level: usize) -> &[f32] {
         self.lods[level].get_or_init(|| {
-            let pts = simplify(&self.points, tolerance(level));
+            let pts = match self.geom {
+                Geom::Line { .. } => vec![],
+                _ => simplify(&self.points, tolerance(level)),
+            };
             match self.geom {
                 Geom::Pressure(p) => flat(&outline_coarse(&pts, self.width, p, tolerance(level))),
                 Geom::Nib(n) => flat(&outline_nib_coarse(&pts, self.width, n, tolerance(level))),
-                Geom::Line { .. } => flat(&pts),
+                Geom::Line { .. } => flat(&simplify_paths(&self.points, tolerance(level))),
             }
         })
     }
 
     fn centre_line(&self, level: usize) -> &[f32] {
-        self.lines[level].get_or_init(|| flat(&simplify(&self.points, tolerance(level))))
+        self.lines[level].get_or_init(|| flat(&simplify_paths(&self.points, tolerance(level))))
     }
 }
 
 fn flat(pts: &[Point]) -> Vec<f32> {
     pts.iter().flat_map(|p| [p.x as f32, p.y as f32]).collect()
+}
+
+/// Pen-up between the pieces of a drawn figure (a hyperbola's two branches, an arrow's head):
+/// a point whose coordinates are NaN. The UI starts a new sub-path after it.
+pub fn is_break(p: &Point) -> bool {
+    p.x.is_nan() || p.y.is_nan()
+}
+
+/// [`simplify`] each piece of a polyline made of several pieces separated by [`is_break`]
+/// points, keeping the separators.
+fn simplify_paths(pts: &[Point], eps: f64) -> Vec<Point> {
+    if !pts.iter().any(is_break) {
+        return simplify(pts, eps);
+    }
+    let mut out = Vec::with_capacity(pts.len());
+    for piece in pts.split(is_break).filter(|p| !p.is_empty()) {
+        if !out.is_empty() {
+            out.push(Point::xy(f64::NAN, f64::NAN));
+        }
+        out.extend(simplify(piece, eps));
+    }
+    out
 }
 
 /// Strokes smaller than this on screen (px) are drawn as centre lines, not outlines.
@@ -534,6 +565,29 @@ mod tests {
         s.add_stroke(line(0.0, 0.0, 3), 1.0, 0, 1.0, true);
         let dl = s.tile(Rect::new(-100.0, -100.0, 100.0, 100.0), 0.01);
         assert!(matches!(dl.ops[0], DrawOp::Stroke { ref coords, .. } if coords.len() == 4));
+    }
+
+    #[test]
+    fn figure_pieces_stay_apart() {
+        let nan = Point::xy(f64::NAN, f64::NAN);
+        let pts = vec![
+            Point::xy(0.0, 0.0),
+            Point::xy(10.0, 0.0),
+            nan,
+            Point::xy(0.0, 5.0),
+            Point::xy(10.0, 5.0),
+        ];
+        let mut sc = Scene::new(256.0);
+        sc.push(Arc::new(InkItem::new(Geom::Line { closed: false }, pts, 1.0, 0, 1.0)));
+        let dl = sc.tile(Rect::new(-5.0, -5.0, 20.0, 20.0), 1.0);
+        let DrawOp::Stroke { coords, .. } = &dl.ops[0] else {
+            panic!()
+        };
+        assert_eq!(coords.len(), 10);
+        assert!(coords[4].is_nan());
+        assert!(dl
+            .to_svg(Rect::new(0.0, 0.0, 10.0, 10.0))
+            .contains("M0 0L10 0M0 5L10 5"));
     }
 
     #[test]
