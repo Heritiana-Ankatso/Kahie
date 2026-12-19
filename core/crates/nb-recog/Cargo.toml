@@ -5,6 +5,11 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+default = ["advanced-shapes"]
+# Parabolas, hyperbolas and the parameters of conics (an optional module, see `figure::conic`).
+advanced-shapes = []
+
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true

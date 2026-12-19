@@ -59,6 +59,11 @@ object SvgExport {
     }
 
     private fun polyline(out: StringBuilder, c: FloatArray, color: String, width: Float, extra: String = "") {
+        if (c.any { it.isNaN() }) {
+            // A figure in pieces: one polyline per piece.
+            for (r in Coords.pieces(c.asList())) polyline(out, c.copyOfRange(r.first, r.last + 1), color, width, extra)
+            return
+        }
         if (c.size < 4) return
         out.append("<polyline fill=\"none\" stroke=\"$color\" stroke-width=\"${n(width)}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"$extra points=\"")
         var i = 0

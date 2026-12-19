@@ -130,10 +130,7 @@ class InkTiles {
             val c = g.coords
             if (c.size < 2) continue
             path.rewind()
-            path.moveTo(c[0], c[1])
-            var i = 2
-            while (i + 1 < c.size) { path.lineTo(c[i], c[i + 1]); i += 2 }
-            if (g.closed) path.close()
+            Coords.addTo(path, c, g.closed)
             val p = if (g.kind == GeometryKind.FILL) fill else line.also { it.strokeWidth = g.width }
             p.color = (g.color.toInt() and 0xFFFFFF) or (0xFF shl 24)
             p.alpha = (g.alpha * 255).toInt()

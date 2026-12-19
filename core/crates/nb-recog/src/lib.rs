@@ -2,6 +2,7 @@
 //! interpretation. Raw ink is never modified (ADR-0003). Port of `app/web/src/shapes.js`.
 
 pub mod align;
+pub mod figure;
 pub mod glyph;
 pub mod hwr;
 pub mod instruments;
@@ -43,19 +44,61 @@ pub enum Shape {
         angle: f64,
         label: Option<ShapeLabel>,
     },
+    /// A shape drawn with the shape tool (exact, with draggable points), see [`figure`].
+    Figure(figure::Figure),
 }
 
 impl Shape {
     pub fn label(&self) -> Option<ShapeLabel> {
         match self {
-            Shape::Line { .. } => None,
+            Shape::Line { .. } | Shape::Figure(_) => None,
             Shape::Polygon { label, .. } | Shape::Ellipse { label, .. } => *label,
         }
     }
 
-    /// Points describing the shape (closed polygons repeat their first point).
+    /// The outline as polylines: one for recognised shapes, possibly several for a figure
+    /// (arrowheads, hyperbola branches). Closed outlines repeat their first point.
+    pub fn paths(&self) -> Vec<Vec<Point>> {
+        match self {
+            Shape::Figure(f) => f.paths(),
+            _ => vec![self.points()],
+        }
+    }
+
+    /// The pieces of [`Shape::paths`] one after the other, separated by a NaN point (pen up),
+    /// as the renderers draw them.
+    pub fn outline(&self) -> Vec<Point> {
+        let mut out = Vec::new();
+        for p in self.paths().into_iter().filter(|p| !p.is_empty()) {
+            if !out.is_empty() {
+                out.push(Point::xy(f64::NAN, f64::NAN));
+            }
+            out.extend(p);
+        }
+        out
+    }
+
+    /// Whether the outline closes on itself (figures close their paths explicitly).
+    pub fn closed(&self) -> bool {
+        !matches!(
+            self,
+            Shape::Line { .. } | Shape::Polygon { closed: false, .. } | Shape::Figure(_)
+        )
+    }
+
+    /// The figure, if this shape was drawn with the shape tool.
+    pub fn figure(&self) -> Option<&figure::Figure> {
+        match self {
+            Shape::Figure(f) => Some(f),
+            _ => None,
+        }
+    }
+
+    /// Points describing the shape (closed polygons repeat their first point; the pieces of
+    /// a figure follow one another).
     pub fn points(&self) -> Vec<Point> {
         match self {
+            Shape::Figure(f) => f.paths().concat(),
             Shape::Line { a, b } => vec![*a, *b],
             Shape::Polygon { points, closed, .. } => {
                 let mut v = points.clone();
@@ -94,6 +137,7 @@ impl Shape {
                 *cx += dx;
                 *cy += dy;
             }
+            Shape::Figure(f) => f.translate(dx, dy),
         }
     }
 }
