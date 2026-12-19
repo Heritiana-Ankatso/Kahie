@@ -42,4 +42,17 @@ class PageDropTest {
         assertNull(PageDrop.anchor(5, 0, 3))
         assertNull(PageDrop.anchor(0, 9, 3))
     }
+
+    @Test fun outlinePlaceFindsWhereToPutAnEntryBack() {
+        // Page A, section S (page B, page C), page D: depths 0, 0, 1, 1, 0.
+        val depths = listOf(0, 0, 1, 1, 0)
+        assertEquals(OutlinePlace.Before(1), PageDrop.outlinePlace(depths, 0)) // A: before S
+        assertEquals(OutlinePlace.Before(4), PageDrop.outlinePlace(depths, 1)) // S skips its pages
+        assertEquals(OutlinePlace.Before(3), PageDrop.outlinePlace(depths, 2)) // B: before C
+        assertEquals(OutlinePlace.After(2), PageDrop.outlinePlace(depths, 3))  // C: after B
+        assertEquals(OutlinePlace.After(1), PageDrop.outlinePlace(depths, 4))  // D: after S
+        assertEquals(OutlinePlace.FirstIn(0), PageDrop.outlinePlace(listOf(0, 1), 1))
+        assertEquals(OutlinePlace.FirstIn(-1), PageDrop.outlinePlace(listOf(0), 0))
+        assertNull(PageDrop.outlinePlace(depths, 9))
+    }
 }
