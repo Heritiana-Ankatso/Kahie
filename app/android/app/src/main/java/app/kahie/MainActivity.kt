@@ -105,6 +105,7 @@ class MainActivity : Activity() {
         const val REQ_EXPORT_SVG = 48
         const val REQ_EXPORT_MD = 49
         const val REQ_EXPORT_TEX = 50
+        const val REQ_NEW_FROM_PDF = 51
         const val BACKUP_EVERY_MS = 24 * 3600 * 1000L
     }
 
@@ -173,6 +174,7 @@ class MainActivity : Activity() {
         ink.onMathTap = { x, y, blockId -> editMath(x, y, blockId) }
         ink.onPlotTap = { x, y, blockId -> editPlot(x, y, blockId) }
         editing = EditingUi(this, ink, { doc }, io)
+        editing.importPdf = { startPdfImport() }
         ink.onStrokeEnded = { editing.strokeEnded() }
         editing.restore()
         ink.onAttachmentTap = { editing.openAttachment(it) }
@@ -432,6 +434,15 @@ class MainActivity : Activity() {
                 if (notebookDir?.name !in dirs) return
                 openNotebook(libraryFirst() ?: File(notebooksRoot, nextNotebookName()))
             }
+            override fun importPdf(folder: String?) {
+                pdfFolder = folder
+                startActivityForResult(
+                    android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                        .setType("application/pdf"),
+                    REQ_NEW_FROM_PDF,
+                )
+            }
             override fun more() = showNotebookActions()
             override fun search() = showSearch()
             override fun settings(close: () -> Unit) = Settings.show(this@MainActivity, prefs) { close(); recreate() }
@@ -440,6 +451,9 @@ class MainActivity : Activity() {
         }).show()
         io.execute { runCatching { library.refreshTitles() } }
     }
+
+    /** Library folder for the notebook made from the PDF being picked ([REQ_NEW_FROM_PDF]). */
+    private var pdfFolder: String? = null
 
     private fun setNotebookTitle(title: String) {
         notebook.setTitle(title)
@@ -788,31 +802,64 @@ class MainActivity : Activity() {
     private fun exportPdf(uri: android.net.Uri) =
         exportPdf({ contentResolver.openOutputStream(uri)!! }, pdfPages) { toast(getString(R.string.exported)) }
 
-    /** Vector PDF of every page (or of the pages `only`), each at its size, after all formulas are rendered. */
-    private fun exportPdf(open: () -> java.io.OutputStream, only: List<Int>? = null, done: () -> Unit) {
+    /**
+     * Vector PDF of every page (or of the pages `only`), each at its size, after all formulas are
+     * rendered. An imported PDF page goes under its page's writing as the original page itself
+     * (sharp text, small file, fast on big PDFs), put in by the core ([pdfAddUnderlays]); if that
+     * fails, the export is made again with the PDF pages drawn as pictures (`raster`).
+     */
+    private fun exportPdf(open: () -> java.io.OutputStream, only: List<Int>? = null, raster: Boolean = false, done: () -> Unit) {
         val renderer = mathRenderer
         val currentId = pageIds.getOrNull(pageIndex)
         val ids = only?.mapNotNull { pageIds.getOrNull(it) } ?: pageIds
         val pages = ids.map { id -> if (id == currentId && doc != null) doc!! else PageDoc.open(notebook.pagePath(id)) }
         val requests = pages.flatMap { PageRenderer.mathRequests(it) }.distinct()
         var remaining = requests.size
+        val dir = notebookDir?.path
         fun write() {
             val pdf = android.graphics.pdf.PdfDocument()
+            val underlays = ArrayList<uniffi.nb_ffi.PdfUnderlay>()
             pages.forEachIndexed { i, p ->
                 // Page units are 1/96 in; PDF points are 1/72 in.
                 val area = PageRenderer.exportArea(p) // the paper, or an infinite canvas's content
                 val w = (area.width() * 0.75f).toInt().coerceAtLeast(1)
                 val h = (area.height() * 0.75f).toInt().coerceAtLeast(1)
+                val src = p.pdfSource()
+                val under = if (raster || src == null || p.isInfinite() || dir == null) null else uniffi.nb_ffi.pdfFile(dir, src.asset)
+                if (under != null) {
+                    underlays += uniffi.nb_ffi.PdfUnderlay(i.toUInt(), under, src!!.pageIndex, 0.0, 0.0, w.toDouble(), h.toDouble())
+                }
                 val page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(w, h, i + 1).create())
                 page.canvas.scale(w / area.width(), h / area.height())
                 page.canvas.translate(-area.left, -area.top)
-                PageRenderer.drawPage(page.canvas, p, renderer)
+                PageRenderer.drawPage(page.canvas, p, renderer, pdfUnder = under != null)
                 pdf.finishPage(page)
             }
             io.execute {
-                val result = runCatching { open().use { pdf.writeTo(it) } }
+                val drawing = File(cacheDir, "export-drawing.pdf")
+                val annotated = File(cacheDir, "export-annotated.pdf")
+                var fallback = false
+                val result = runCatching {
+                    if (underlays.isEmpty()) {
+                        open().use { pdf.writeTo(it) }
+                    } else {
+                        drawing.outputStream().use { pdf.writeTo(it) }
+                        try {
+                            uniffi.nb_ffi.pdfAddUnderlays(drawing.path, annotated.path, underlays)
+                            annotated.inputStream().use { input -> open().use { input.copyTo(it) } }
+                            // The smoke test (smoke.sh) looks for this line.
+                            android.util.Log.i("Kahie", "PDF export: ${underlays.size} of ${pages.size} pages kept as the original PDF")
+                        } catch (e: uniffi.nb_ffi.CoreException) {
+                            android.util.Log.w("Kahie", "PDF export: pages as pictures instead", e)
+                            fallback = true
+                        }
+                    }
+                }
                 pdf.close()
+                drawing.delete()
+                annotated.delete()
                 main.post {
+                    if (fallback) { exportPdf(open, only, raster = true, done = done); return@post }
                     result.onSuccess { done() }
                         .onFailure { toast(getString(R.string.transfer_failed, it.message ?: "")) }
                 }
@@ -1014,19 +1061,28 @@ class MainActivity : Activity() {
         setIntent(android.content.Intent()) // handle once, not again after rotation
         val mime = i.type ?: contentResolver.getType(uri) ?: ""
         if (mime == "application/pdf" || uri.path.orEmpty().endsWith(".pdf", ignoreCase = true)) {
-            val name = displayName(uri)?.substringBeforeLast('.') ?: getString(R.string.untitled)
-            val next = (notebookDirs().mapNotNull { it.name.removePrefix("nb-").toIntOrNull() }.maxOrNull() ?: 0) + 1
-            openNotebook(File(notebooksRoot, "nb-%04d".format(next)))
-            notebook.setTitle(name)
-            // The new notebook's first page is blank: drop it once the PDF pages are in.
-            val blank = notebook.outline().firstOrNull()?.node
-            importPdf(uri) { if (blank != null && pageIds.size > 1) {
+            newNotebookFromPdf(uri)
+        } else {
+            importKahieUri(uri)
+        }
+    }
+
+    /**
+     * A new notebook (in library folder `folder`) holding the PDF at `uri`, one page per PDF
+     * page, named after the file: open it and write on it.
+     */
+    private fun newNotebookFromPdf(uri: android.net.Uri, folder: String? = null) {
+        val name = displayName(uri)?.substringBeforeLast('.')?.ifBlank { null } ?: getString(R.string.untitled)
+        openNotebook(File(notebooksRoot, nextNotebookName()), folder = folder)
+        setNotebookTitle(name)
+        // The new notebook's first page is blank: drop it once the PDF pages are in.
+        val blank = notebook.outline().firstOrNull()?.node
+        importPdf(uri) {
+            if (blank != null && pageIds.size > 1) {
                 notebook.deleteNode(blank)
                 pageIds = notebook.pageIds()
                 goToPage(0)
-            } }
-        } else {
-            importKahieUri(uri)
+            }
         }
     }
 
@@ -1134,14 +1190,14 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Each PDF page becomes a new page showing that PDF page under its content (annotate on
-     * top). The PDF is kept once per notebook and rendered on demand ([PdfPages], P1-21); the
-     * core also stores each page's text layer (P1-23).
+     * Each PDF page becomes a new page, after the page shown, showing that PDF page under its
+     * content (annotate on top). The PDF is kept once per notebook and rendered on demand
+     * ([PdfPages], P1-21); the core also stores each page's text layer (P1-23).
      */
     private fun importPdf(uri: android.net.Uri, onDone: () -> Unit = {}) {
         saveNow()
         toast(getString(R.string.importing_pdf))
-        val after = pageIds.lastOrNull()
+        val after = pageIds.getOrNull(pageIndex) ?: pageIds.lastOrNull()
         val nb = notebook
         io.execute {
             val tmp = File(cacheDir, "import.pdf")
@@ -1220,6 +1276,7 @@ class MainActivity : Activity() {
         if (requestCode == REQ_EXPORT_SVG) { exportSvg(uri); return }
         if (requestCode == REQ_IMAGE) { insertImage(uri); return }
         if (requestCode == REQ_IMPORT_PDF) { importPdf(uri); return }
+        if (requestCode == REQ_NEW_FROM_PDF) { newNotebookFromPdf(uri, pdfFolder); pdfFolder = null; return }
         if (requestCode == REQ_BACKUP_DIR) {
             contentResolver.takePersistableUriPermission(
                 uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,

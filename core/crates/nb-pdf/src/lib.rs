@@ -21,6 +21,7 @@ use lopdf::{Dictionary, Document, Encoding, Object, ObjectId};
 use std::collections::HashMap;
 
 pub mod testgen;
+pub mod underlay;
 
 /// Error from reading a PDF.
 #[derive(Debug, Clone, PartialEq, Eq)]

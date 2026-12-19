@@ -301,6 +301,57 @@ pub fn pdf_extract_text(path: String) -> Result<Vec<String>, CoreError> {
     Ok((0..pdf.page_count()).map(|i| pdf.text(i)).collect())
 }
 
+/// One original PDF page to draw under a page of an exported PDF ([`pdf_add_underlays`]).
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct PdfUnderlay {
+    /// Page of the drawn PDF (0-based) that the PDF page goes under.
+    pub out_page: u32,
+    /// The PDF file (e.g. from [`pdf_file`]).
+    pub pdf_path: String,
+    /// Page of that PDF (0-based).
+    pub page_index: u32,
+    /// Where it goes, in points from the drawn page's top-left corner; the PDF page is
+    /// fitted in this rectangle and centred.
+    pub left_pt: f64,
+    pub top_pt: f64,
+    pub width_pt: f64,
+    pub height_pt: f64,
+}
+
+/// Annotated PDF export: put the original PDF pages, still vector (real text, small file),
+/// under the pages of the PDF at `drawing_path` (drawn by the app with the PDF areas left
+/// empty) and write the result to `out_path`. All or nothing: if any PDF cannot be read,
+/// nothing is written and the app exports pictures of the pages instead.
+#[uniffi::export]
+pub fn pdf_add_underlays(drawing_path: String, out_path: String, underlays: Vec<PdfUnderlay>) -> Result<(), CoreError> {
+    let drawing = std::fs::read(&drawing_path).map_err(io)?;
+    let mut paths: Vec<&str> = vec![];
+    let mut items = Vec::with_capacity(underlays.len());
+    for u in &underlays {
+        let source = match paths.iter().position(|p| *p == u.pdf_path) {
+            Some(i) => i,
+            None => {
+                paths.push(&u.pdf_path);
+                paths.len() - 1
+            }
+        };
+        items.push(nb_pdf::underlay::Underlay {
+            out_page: u.out_page as usize,
+            source,
+            page: u.page_index as usize,
+            rect: [u.left_pt, u.top_pt, u.width_pt, u.height_pt],
+        });
+    }
+    let sources: Vec<Vec<u8>> = paths.iter().map(std::fs::read).collect::<Result<_, _>>().map_err(io)?;
+    let refs: Vec<&[u8]> = sources.iter().map(Vec::as_slice).collect();
+    let out = nb_pdf::underlay::add_underlays(&drawing, &refs, &items)
+        .map_err(|e| CoreError::Format { detail: e.to_string() })?;
+    // Write then rename, so a reader never sees half a file.
+    let tmp = format!("{out_path}.tmp");
+    std::fs::write(&tmp, &out).map_err(io)?;
+    std::fs::rename(&tmp, &out_path).map_err(io)
+}
+
 #[uniffi::export]
 impl PageDoc {
     /// The PDF page shown under this page, if any.
@@ -525,6 +576,61 @@ mod tests {
         // Too small or too large pages are scaled into range, keeping their shape.
         assert_eq!(paper_for(100.0, 100.0), "50x50mm");
         assert_eq!(paper_for(5000.0, 2500.0), "1000x500mm");
+    }
+
+    #[test]
+    fn annotated_export_keeps_the_pdf_under_the_drawing() {
+        let base = tmp("underlay");
+        std::fs::create_dir_all(&base).unwrap();
+        let src = base.join("src.pdf");
+        std::fs::write(&src, generate(&Spec::simple("src", 2))).unwrap();
+        // The "drawing": two A4 pages (any PDF will do for the core).
+        let drawing = base.join("drawing.pdf");
+        let mut d = Spec::simple("drawing", 2);
+        d.font = nb_pdf::testgen::FontKind::Standard;
+        std::fs::write(&drawing, generate(&d)).unwrap();
+        let out = base.join("out.pdf");
+        let under = |out_page, page_index| PdfUnderlay {
+            out_page,
+            pdf_path: src.to_string_lossy().into(),
+            page_index,
+            left_pt: 0.0,
+            top_pt: 0.0,
+            width_pt: 595.0,
+            height_pt: 842.0,
+        };
+        let path = |p: &std::path::Path| p.to_string_lossy().into_owned();
+        // Page 2 of the source under page 1 of the drawing; page 2 has none.
+        pdf_add_underlays(path(&drawing), path(&out), vec![under(0, 1)]).unwrap();
+        let text = pdf_extract_text(path(&out)).unwrap();
+        assert_eq!(text.len(), 2);
+        assert!(text[0].contains("page 2") && text[0].contains("élève"), "{:?}", text[0]);
+        assert!(!text[1].contains("élève"), "{:?}", text[1]);
+        // The smoke test (smoke.sh) looks for the form's name and counts the pages in the raw file.
+        let raw = std::fs::read(&out).unwrap();
+        let has = |n: &[u8]| raw.windows(n.len()).filter(|w| *w == n).count();
+        assert!(has(b"/KahieUnder") > 0);
+        let pages = (0..raw.len())
+            .filter(|&i| raw[i..].starts_with(b"/Type"))
+            .map(|i| {
+                raw[i + 5..]
+                    .iter()
+                    .skip_while(|c| c.is_ascii_whitespace())
+                    .take(6)
+                    .copied()
+                    .collect::<Vec<u8>>()
+            })
+            .filter(|t| t.starts_with(b"/Page") && !t[5..].first().is_some_and(|c| c.is_ascii_alphanumeric()))
+            .count();
+        assert_eq!(pages, 2);
+        // A PDF that cannot be read: an error, and nothing written.
+        std::fs::write(base.join("bad.pdf"), b"not a pdf").unwrap();
+        let mut bad = under(0, 0);
+        bad.pdf_path = path(&base.join("bad.pdf"));
+        let out2 = base.join("out2.pdf");
+        assert!(pdf_add_underlays(path(&drawing), path(&out2), vec![bad]).is_err());
+        assert!(!out2.exists());
+        std::fs::remove_dir_all(base).unwrap();
     }
 
     #[test]

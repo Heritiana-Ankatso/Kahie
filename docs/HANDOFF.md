@@ -18,6 +18,8 @@ This page is for whoever picks up Kahie next, whether a person or an agent sessi
 - **Merged:** everything up to PR #27. **Not merged:** the work of §3d (branch `claude/keen-ride-ob6cbu`) and §3e (branch `claude/upbeat-heisenberg-hw47ly`, which contains §3d; no PR open, by the owner's choice). Start from the §3e branch, or from `main` if it has been merged.
 - **Not tested on a real device.** Every UI change has only been compiled and smoke-tested on an emulator.
 
+**2026-12-16, write on a PDF:** branch `claude/pdf-annotate`: library *Import a PDF*, *Insert → PDF pages*, and a PDF export that keeps the original PDF pages under the writing (`nb-pdf/src/underlay.rs`, falls back to pictures on error); see the *Write on a PDF* line in `docs/STATUS.md`.
+
 **2026-12-14, design pass:** branch `claude/kahie-design-pass` (from the page panel branch of PR #31) changes the look of every screen and adds focus mode; see the *Design pass* line in `docs/STATUS.md`. Input handling (PR #30, stylus and finger) was left alone on purpose. When both land, the toolbar files may need a small rebase.
 
 ## 2. Branches and merging

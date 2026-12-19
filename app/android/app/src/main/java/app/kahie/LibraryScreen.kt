@@ -55,6 +55,8 @@ class LibraryScreen(
         fun open(dir: File)
         /** Create a notebook (asks for its title) and file it in `folder`. */
         fun newNotebook(folder: String?)
+        /** Pick a PDF and make a notebook of it (in `folder`), to write on. */
+        fun importPdf(folder: String?)
         fun renameNotebook(dir: String, title: String)
         /** The notebook in `dir` went to the trash (the activity opens another if it was open). */
         fun deleted(dirs: List<String>)
@@ -217,6 +219,7 @@ class LibraryScreen(
             },
             MenuEntry(R.drawable.ic_m_sort, str(R.string.lib_order)) { chooseOrder() },
             MenuEntry(R.drawable.ic_m_folder_new, str(R.string.lib_new_folder)) { newFolder() },
+            MenuEntry(R.drawable.ic_m_import_pdf, str(R.string.lib_import_pdf)) { dismiss(); host.importPdf(folder) },
             MenuEntry(R.drawable.ic_m_notebooks, str(R.string.home_notebook_actions)) { dismiss(); host.more() },
         )
         ListPopupWindow(activity).apply {
