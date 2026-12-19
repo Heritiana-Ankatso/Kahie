@@ -2,19 +2,32 @@
 use nb_math::cas::{plugin::PluginCas, CasBackend, CasError};
 
 fn library() -> std::path::PathBuf {
-    // Integration tests run from target/<profile>/deps; the cdylib is in target/<profile>.
-    let dir = std::env::current_exe()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .to_path_buf();
-    dir.join(if cfg!(target_os = "macos") {
+    // `cargo test` builds this crate as an rlib only, so build the cdylib the app ships, with
+    // the same features and profile, in a target directory of its own (the outer cargo may still
+    // hold the lock on the workspace's).
+    let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let target = manifest.join("../../target/nb-cas-load-test");
+    let mut cmd = std::process::Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
+    cmd.current_dir(manifest)
+        .args(["build", "-q", "--locked", "-p", "nb-cas", "--lib", "--target-dir"])
+        .arg(&target);
+    if cfg!(feature = "giac") {
+        cmd.args(["--features", "giac"]);
+    }
+    let profile = if cfg!(debug_assertions) { "debug" } else { "release" };
+    if profile == "release" {
+        cmd.arg("--release");
+    }
+    assert!(
+        cmd.status().expect("run cargo").success(),
+        "cargo build -p nb-cas failed"
+    );
+    let name = if cfg!(target_os = "macos") {
         "libkahie_cas.dylib"
     } else {
         "libkahie_cas.so"
-    })
+    };
+    target.join(profile).join(name)
 }
 
 #[test]
