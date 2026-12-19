@@ -171,6 +171,7 @@ impl Similarity {
                 *ry *= self.scale;
                 *angle += self.angle;
             }
+            Shape::Figure(f) => f.map(&|p| self.point(&p), self.scale, self.angle),
         }
     }
 }
@@ -182,11 +183,47 @@ pub struct Interp {
     pub show: bool,
 }
 
+/// How a stroke's line is drawn. Dashed and dotted ink is drawn along its centre line with an
+/// even width (the pressure outline only applies to solid ink).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Dash {
+    #[default]
+    Solid,
+    Dashed,
+    Dotted,
+}
+
+impl Dash {
+    pub fn is_solid(&self) -> bool {
+        *self == Dash::Solid
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Dash::Solid => "solid",
+            Dash::Dashed => "dashed",
+            Dash::Dotted => "dotted",
+        }
+    }
+
+    pub fn from_name(s: &str) -> Dash {
+        match s {
+            "dashed" => Dash::Dashed,
+            "dotted" => Dash::Dotted,
+            _ => Dash::Solid,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Stroke {
     pub tool: Tool,
     pub color: u32,
     pub width: f64,
+    /// Line style; solid when absent (older documents).
+    #[serde(default, skip_serializing_if = "Dash::is_solid")]
+    pub dash: Dash,
     /// Points as displayed (stored ink with the stroke's transform applied).
     pub points: Vec<Point>,
     pub interp: Option<Interp>,
@@ -848,6 +885,7 @@ mod tests {
                 tool: Tool::Pen,
                 color: 0x1d1d1f,
                 width: 3.0,
+                dash: Default::default(),
                 points: pts.iter().map(|&(x, y)| Point::xy(x, y)).collect(),
                 interp: None,
                 frame: IDENTITY,
@@ -1139,6 +1177,7 @@ mod tests {
         let mut ink = stroke("s2", &[(-500.0, -200.0), (-450.0, -180.0)]);
         if let Content::Stroke(st) = &mut ink.content {
             st.tool = Tool::Pencil;
+            st.dash = Dash::Dashed;
             st.points[1].t = 0.6;
         }
         canvas.items.push(ink);

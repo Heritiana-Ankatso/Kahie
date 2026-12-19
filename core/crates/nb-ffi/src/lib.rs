@@ -27,12 +27,14 @@ mod inktiles;
 mod kahie_file;
 mod layers;
 mod library;
+mod linestyle;
 mod notebook;
 mod parts;
 mod pdf;
 mod raster;
 mod recolor;
 mod search;
+mod shapes;
 mod sync;
 mod tools;
 pub use cas::{cas_available, cas_command, cas_eval, CasAnswer, CasOp};
@@ -40,9 +42,11 @@ pub use editing::{ink_radius, AttachmentBlock, RichSpan};
 pub use hwr::{load_math_model, math_model_loaded, read_math, HwrPoint, MathReading};
 pub use kahie_file::{export_kahie, import_kahie};
 pub use library::{LibraryDoc, LibraryEntry, LibraryKind};
+pub use linestyle::LineStyle;
 pub use notebook::{NotebookDoc, OutlineEntry, OutlineKind};
 pub use pdf::{pdf_extract_text, pdf_file, pdf_import, PdfPageRef, PdfPageSize, PdfSelection, PdfWord};
 pub use search::{parse_page_range, HitKind, SearchHit, SearchIndex};
+pub use shapes::{shape_kinds, FigureGuide, FigureHandle, FigureInfo, FigureValue, FigureView, ShapeKind};
 pub use sync::{sync_page_once, SyncListener, SyncSession, SyncStatus};
 pub use tools::{InstrumentKind, InstrumentSpec, TidyMode};
 
@@ -292,6 +296,7 @@ struct Current {
     tool: InkTool,
     color: u32,
     width: f64,
+    dash: nb_model::Dash,
     points: Vec<Point>,
     snapped: Option<Shape>,
     /// Set when the stroke started on an instrument (E2.10): points follow it.
@@ -307,6 +312,7 @@ impl Current {
             tool,
             color,
             width,
+            dash: st.line_style,
             points: vec![first],
             snapped: None,
             guide,
@@ -350,6 +356,8 @@ pub(crate) struct State {
     pub(crate) instrument: Option<tools::InstrumentSpec>,
     /// Spatial index of the ink for [`PageDoc::ink_tile`]; rebuilt lazily.
     pub(crate) tiles: inktiles::TileScene,
+    /// Line style of the next strokes and shapes ([`PageDoc::set_line_style`]); per view.
+    pub(crate) line_style: nb_model::Dash,
 }
 
 /// Minimum time between two local history checkpoints of a page, and how many are kept.
@@ -459,7 +467,8 @@ pub(crate) fn editable_only(page: &nb_model::Page, ids: Vec<String>) -> Vec<Stri
 
 fn stroke_shape_points(s: &Stroke) -> Option<Vec<Point>> {
     match &s.interp {
-        Some(Interp { shape, show: true }) => Some(shape.points()),
+        // A figure's pieces stay apart: hit tests skip the NaN pen-ups between them.
+        Some(Interp { shape, show: true }) => Some(shape.outline()),
         _ => None,
     }
 }
@@ -477,6 +486,7 @@ fn item_key(item: &Item) -> String {
         }
         s.color.hash(&mut h);
         s.width.to_bits().hash(&mut h);
+        s.dash.hash(&mut h);
         std::mem::discriminant(&s.tool).hash(&mut h);
         if let Some(i) = &s.interp {
             i.show.hash(&mut h);
@@ -486,6 +496,10 @@ fn item_key(item: &Item) -> String {
                     p.y.to_bits().hash(&mut h);
                 }
             }
+            // A figure's own parameters too (a drag can leave every drawn point where it was).
+            if let Some(f) = i.shape.figure() {
+                serde_json::to_string(f).unwrap_or_default().hash(&mut h);
+            }
         }
     } else {
         // Blocks: any change to content or position gives a new key.
@@ -494,21 +508,43 @@ fn item_key(item: &Item) -> String {
     format!("{}:{:x}", item.id, h.finish())
 }
 
+/// The line a stroke is drawn along: its shown shape's outline, else its ink.
+pub(crate) fn stroke_line(s: &Stroke) -> Vec<Point> {
+    match &s.interp {
+        Some(Interp { shape, show: true }) => shape.outline(),
+        _ => s.points.clone(),
+    }
+}
+
 fn flat(points: &[Point]) -> Vec<f32> {
     points.iter().flat_map(|p| [p.x as f32, p.y as f32]).collect()
 }
 
 fn render_stroke(key: String, s: &Stroke) -> RenderItem {
     let alpha = s.tool.nib().alpha();
+    if !s.dash.is_solid() {
+        // Dashed or dotted: the centre line (or the shape's outline) cut into pieces, drawn
+        // with an even width.
+        let width = s.width * 0.9;
+        return RenderItem {
+            key,
+            kind: GeometryKind::Line,
+            closed: false,
+            color: s.color,
+            alpha,
+            width: width as f32,
+            coords: flat(&linestyle::dashed(&stroke_line(s), width, s.dash)),
+        };
+    }
     match &s.interp {
         Some(Interp { shape, show: true }) => RenderItem {
             key,
             kind: GeometryKind::Line,
-            closed: !matches!(shape, Shape::Line { .. } | Shape::Polygon { closed: false, .. }),
+            closed: shape.closed(),
             color: s.color,
             alpha,
             width: (s.width * 0.9) as f32,
-            coords: flat(&shape.points()),
+            coords: flat(&shape.outline()),
         },
         _ => RenderItem {
             key,
@@ -781,6 +817,7 @@ impl PageDoc {
             tool: cur.tool.model(),
             color: cur.color,
             width: cur.width,
+            dash: cur.dash,
             points: vec![],
             interp: Some(Interp { shape, show: true }),
             frame: IDENTITY,
@@ -1697,6 +1734,7 @@ impl PageDoc {
                 erase_boxes: HashMap::new(),
                 instrument: None,
                 tiles: Default::default(),
+                line_style: Default::default(),
                 seq: 0,
                 fresh: Vec::new(),
             }),

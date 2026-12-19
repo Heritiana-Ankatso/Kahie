@@ -17,6 +17,7 @@ enum class QuickTool(val key: String, val seed: Double) {
     IMAGE("image", 0.6),
     INSTRUMENTS("instruments", 1.5),
     SHAPES("shapes", 0.8),
+    SHAPE("shape", 0.7),
     LAYERS("layers", 0.2),
     PAPER("paper", 0.3),
     ;
