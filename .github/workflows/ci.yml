@@ -60,6 +60,9 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libgiac-dev
       - name: nb-math tests with the CAS
         run: cargo test --locked -p nb-math --features giac -- --nocapture
+      # The library of the Maths tools module, loaded at run time as the app does.
+      - name: nb-cas (module library) with Giac
+        run: cargo test --locked -p nb-cas --features giac -- --nocapture
 
   # P1-43: performance budgets measurable on the desktop, and > 10 % regressions against
   # core/crates/nb-bench/baseline.json (compared only when that baseline was recorded on this

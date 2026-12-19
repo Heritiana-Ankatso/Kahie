@@ -62,6 +62,11 @@ pub fn check_brackets(input: &str) -> Result<(), CasError> {
 pub trait CasBackend: Send + Sync {
     /// Evaluate a command in the engine's syntax (Giac: `factor(x^2-5x+6)`, `solve(...)`…).
     fn eval(&self, input: &str) -> Result<CasResult, CasError>;
+
+    /// Whether this backend can evaluate anything (false for [`NoCas`]).
+    fn available(&self) -> bool {
+        true
+    }
 }
 
 /// The CAS for this build: Giac when compiled with the `giac` feature, otherwise none.
@@ -82,6 +87,97 @@ pub struct NoCas;
 impl CasBackend for NoCas {
     fn eval(&self, _input: &str) -> Result<CasResult, CasError> {
         Err(CasError::Unavailable)
+    }
+
+    fn available(&self) -> bool {
+        false
+    }
+}
+
+/// Version of the C interface between the app and a CAS library ([`plugin`], `nb-cas`).
+/// Raised whenever a function of that interface changes; a library of another version is refused.
+pub const PLUGIN_ABI: u32 = 1;
+
+/// A CAS in a separate shared library, loaded at run time: on Android, the optional
+/// "Maths tools" module (`libkahie_cas.so`, crate `nb-cas`). The library exports:
+///
+/// - `uint32_t kahie_cas_abi(void)`: [`PLUGIN_ABI`];
+/// - `int kahie_cas_eval2(const char *src, char **text, char **latex)`: 0 on success (text and
+///   LaTeX of the result), else 1 with the error message in `text`; both strings are always set;
+/// - `void kahie_cas_free(char *s)`: frees a string returned by `kahie_cas_eval2`.
+#[cfg(feature = "cas-plugin")]
+pub mod plugin {
+    use super::{CasBackend, CasError, CasResult, PLUGIN_ABI};
+    use std::ffi::{c_char, c_int, CStr, CString};
+
+    type Abi = unsafe extern "C" fn() -> u32;
+    type Eval2 = unsafe extern "C" fn(*const c_char, *mut *mut c_char, *mut *mut c_char) -> c_int;
+    type Free = unsafe extern "C" fn(*mut c_char);
+
+    /// The loaded library; it stays loaded as long as this value lives.
+    pub struct PluginCas {
+        eval2: Eval2,
+        free: Free,
+        _lib: libloading::Library,
+    }
+
+    impl PluginCas {
+        /// Loads the CAS library at `path` (a file path, or on Android also a path inside an
+        /// APK, `…/split_cas.apk!/lib/arm64-v8a/libkahie_cas.so`) and checks its interface version.
+        pub fn load(path: &str) -> Result<Self, String> {
+            // SAFETY: loading runs the library's initialisers; the library is ours (the app's
+            // signed module, checked by Android), and its interface version is checked below
+            // before any other function is called.
+            unsafe {
+                let lib = libloading::Library::new(path).map_err(|e| format!("cannot load {path}: {e}"))?;
+                let abi: Abi = *lib.get::<Abi>(b"kahie_cas_abi\0").map_err(|e| e.to_string())?;
+                let got = abi();
+                if got != PLUGIN_ABI {
+                    return Err(format!("CAS library interface {got}, this app needs {PLUGIN_ABI}"));
+                }
+                let eval2: Eval2 = *lib.get::<Eval2>(b"kahie_cas_eval2\0").map_err(|e| e.to_string())?;
+                let free: Free = *lib.get::<Free>(b"kahie_cas_free\0").map_err(|e| e.to_string())?;
+                Ok(PluginCas { eval2, free, _lib: lib })
+            }
+        }
+    }
+
+    impl CasBackend for PluginCas {
+        fn eval(&self, input: &str) -> Result<CasResult, CasError> {
+            super::check_brackets(input)?;
+            let src = CString::new(input).map_err(|_| CasError::Eval("input contains a NUL byte".into()))?;
+            let (mut t, mut l) = (std::ptr::null_mut(), std::ptr::null_mut());
+            // SAFETY: the library sets both out-pointers to strings it allocated (or leaves them
+            // null on a broken library, checked here), freed with its own `kahie_cas_free`.
+            let (code, text, latex) = unsafe {
+                let code = (self.eval2)(src.as_ptr(), &mut t, &mut l);
+                let read = |p: *mut c_char| {
+                    if p.is_null() {
+                        String::new()
+                    } else {
+                        let s = CStr::from_ptr(p).to_string_lossy().into_owned();
+                        (self.free)(p);
+                        s
+                    }
+                };
+                (code, read(t), read(l))
+            };
+            if code != 0 {
+                return Err(CasError::Eval(text));
+            }
+            Ok(CasResult { text, latex })
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn a_missing_library_is_an_error_not_a_crash() {
+            let e = PluginCas::load("/nonexistent/libkahie_cas.so").err().unwrap();
+            assert!(e.contains("cannot load"), "{e}");
+        }
     }
 }
 

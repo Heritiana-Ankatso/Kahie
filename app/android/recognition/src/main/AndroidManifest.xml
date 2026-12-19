@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Optional module "Handwriting to text" (ML Kit). Installed by Kahie itself, never by a store. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:dist="http://schemas.android.com/apk/distribution"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <dist:module dist:title="@string/module_recognition_title">
+        <dist:delivery>
+            <dist:on-demand />
+        </dist:delivery>
+        <dist:fusing dist:include="false" />
+    </dist:module>
+
+    <application>
+        <!-- ML Kit starts itself with this provider, which would end up in the base app's
+             manifest and fail to load its class while the module is not installed. The module
+             starts ML Kit itself instead (MlKitReader). -->
+        <provider
+            android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+            android:authorities="${applicationId}.mlkitinitprovider"
+            tools:node="remove" />
+        <!-- Same for WorkManager (pulled in by ML Kit): androidx.startup, which the base has,
+             would look for its initializer at every start and crash without the module.
+             Kahie starts WorkManager itself when the module is installed (Modules.start). -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                tools:node="remove" />
+        </provider>
+    </application>
+</manifest>

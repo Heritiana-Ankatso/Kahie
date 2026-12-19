@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Emulator smoke test: install, launch, draw two strokes and check that ink appears, then open
+# Emulator smoke test: install the base APK and check it starts alone, add the modules, launch, draw two strokes and check that ink appears, then open
 # the text (with the CAS), maths, plot and pages tools, with a screenshot after each; nothing may crash.
 # Ink written over a plot must show (plots lie under the ink).
 # Last, the stylus and finger defaults: a stylus stroke draws, a finger dragged over it erases it,
@@ -9,9 +9,38 @@
 # Run from the repository root with an emulator attached (CI: android.yml, job "smoke").
 set -Eeuo pipefail
 APK=${APK:-app/android/app/build/outputs/apk/debug/app-debug.apk}
+# Optional modules (docs/adr/0008-optional-modules.md): a directory of <name>.module split APKs.
+MODULES=${MODULES:-}
 OUT=smoke-out
 mkdir -p "$OUT"
 adb install -r "$APK"
+# The base APK alone must start: modules are optional.
+adb shell am start -W -n app.kahie/.MainActivity
+sleep 5
+if ! adb shell pidof app.kahie >/dev/null; then
+  echo "the base APK alone does not start"
+  adb logcat -d -b crash > "$OUT/crash.txt" || true
+  adb logcat -d | grep -E -A25 "FATAL EXCEPTION|E AndroidRuntime" | head -80 || true
+  tail -60 "$OUT/crash.txt" || true
+  exit 1
+fi
+echo "base alone: running" | tee "$OUT/modules.txt"
+if [[ -n $MODULES ]]; then
+  # Add the modules to the installed app as Kahie does (adb takes only .apk names).
+  splits=$(mktemp -d); mods=()
+  compgen -G "$MODULES/*.module" >/dev/null || { echo "no modules (*.module) in $MODULES"; exit 1; }
+  for m in "$MODULES"/*.module; do
+    n=$(basename "$m" .module); mods+=("$n"); cp "$m" "$splits/split_$n.apk"
+  done
+  adb shell am force-stop app.kahie
+  adb install-multiple -r -p app.kahie "$splits"/*.apk
+  paths=$(adb shell pm path app.kahie); echo "$paths" | tee -a "$OUT/modules.txt"
+  for n in "${mods[@]}"; do
+    grep -q "split_$n.apk" <<< "$paths" || { echo "module $n is not installed"; exit 1; }
+  done
+  rm -rf "$splits"
+fi
+adb shell am force-stop app.kahie
 adb logcat -c
 adb shell am start -W -n app.kahie/.MainActivity
 sleep 6
@@ -118,6 +147,8 @@ if press "Compute"; then
   [[ $cas == *=* ]] || { echo "no result after 30 s"; adb logcat -d | grep -iE "kahie|giac|AndroidRuntime" | tail -40; }
   echo "CAS: $cas" | tee "$OUT/cas.txt"; step "cas read: $cas"
   [[ $cas == *1267650600228229401496703205376* ]] || { echo "CAS gave a wrong answer"; exit 1; }
+elif [[ -f $MODULES/cas.module ]]; then
+  echo "the Maths tools module is installed but there is no Compute button"; crashlog; exit 1
 else
   echo "CAS: not in this build" | tee "$OUT/cas.txt"; step "compute button not found"
 fi

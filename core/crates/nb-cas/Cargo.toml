@@ -1,0 +1,25 @@
+[package]
+name = "nb-cas"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The CAS (Giac) as its own shared library, for the optional Android module \"Maths tools\""
+
+[features]
+# Link Giac into the library (needs libgiac for the target, see nb-math). Without it the
+# library builds and answers "not available", so the workspace builds everywhere.
+giac = ["nb-math/giac"]
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "kahie_cas"
+
+[dependencies]
+nb-math = { path = "../nb-math" }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+nb-math = { path = "../nb-math", features = ["cas-plugin"] }

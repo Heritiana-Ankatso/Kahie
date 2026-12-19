@@ -452,4 +452,32 @@
     <string name="text_size_medium">Antonony (15 pt)</string>
     <string name="text_size_large">Lehibe (18 pt)</string>
     <string name="text_size_extra_large">Lehibe be (24 pt)</string>
+    <!-- Optional modules (Modules.kt, docs/adr/0008-optional-modules.md) -->
+    <string name="modules">Modules</string>
+    <string name="modules_explain">Mandeha tsara tsy misy azy ireo i Kahie. Ampio izay ampiasainao ihany: alaina avy amin’ireo dikan’i Kahie navoaka ny module tsirairay, ary i Android no mametraka azy rehefa voamarina fa avy amin’i Kahie tokoa.</string>
+    <string name="modules_restart">Mikatona kely i Kahie mandritra ny fampidiran’i Android na fanesorany module iray, dia misokatra indray. Tsy very ny naotinao.</string>
+    <string name="modules_settings_explain">Ampahany azo atao na tsia amin’i Kahie, alaina raha tianao ihany.</string>
+    <string name="modules_open">Hitantana ny modules</string>
+    <string name="module_cas_title">Fitaovana kajy</string>
+    <string name="module_cas_summary">Kajy marina ao anaty sakan-tsoratra: manao kajy, mamaha, mamorona fakan-teny, manaparitaka, mitady derivée sy primitive (Giac).</string>
+    <string name="module_cas_offer">Ampio ny Fitaovana kajy hanaovana kajy…</string>
+    <string name="module_recognition_title">Soratra ho lahatsoratra</string>
+    <string name="module_recognition_summary">Manova ny soratra tanana ho lahatsoratra voasoratra, rehefa angatahina na ho azy (ML Kit; alain’ny Google Play services indray mandeha ny fiteny tsirairay).</string>
+    <string name="module_installed">Voapetraka</string>
+    <string name="module_not_installed">Tsy voapetraka</string>
+    <string name="module_add">Ampio</string>
+    <string name="module_remove">Esory</string>
+    <string name="module_add_title">Ampio %1$s</string>
+    <string name="module_add_with_update">Miaraka amin’i Kahie %2$s, efa navoaka, i %1$s. Havaozina ve i Kahie ary hampiana %1$s miaraka? %3$s no halaina. Tsy very ny naotinao.</string>
+    <string name="module_unavailable">Tsy hita ho an’ity dikan’i Kahie ity i %1$s. Miaraka amin’ireo dika navoaka eo amin’ny GitHub ny modules: havaozy i Kahie, dia andramo indray.</string>
+    <string name="module_looking">Mitady ilay module…</string>
+    <string name="module_offer_title">Module azo atao na tsia i %1$s</string>
+    <string name="module_offer_message">%2$s\n\nHampiana %1$s izao ve? Mikatona kely i Kahie mandritra ny fametrahan’i Android azy.</string>
+    <string name="module_remove_title">Hesorina ve %1$s?</string>
+    <string name="module_remove_message">Tazonin’ny naoty avokoa izay vitan’i %1$s. Azonao ampiana indray avy eto izy any aoriana.</string>
+    <string name="module_added">Voampy i %1$s.</string>
+    <string name="module_removed">Voaesotra i %1$s.</string>
+    <string name="modules_now_optional_title">Azo atao na tsia izao ny ampahany sasany amin’i Kahie</string>
+    <string name="modules_now_optional_message">Mba hijanonan’i Kahie ho maivana, module ampiana raha ampiasainao ihany ireto:\n%1$s\n\nHaverina izao ve? Azonao ampiana na esorina any aoriana ao amin’ny Fikirana > Modules.</string>
+    <string name="modules_add_all">Ampio</string>
 </resources>
