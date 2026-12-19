@@ -333,16 +333,19 @@ object RichText {
             setPadding(pad, pad / 2, pad, 0)
             addView(HorizontalScrollView(activity).apply { addView(bar); isHorizontalScrollBarEnabled = false })
             addView(sizeRow)
-            addView(input)
+            // The operations sit above the text, so that results added below never push them away.
             extra?.invoke(input)?.let { addView(it) }
+            addView(input)
         }
         val builder = AlertDialog.Builder(activity)
             .setTitle(title)
-            .setView(box)
+            // Scrolls, so that the keyboard never hides the maths rows or the buttons.
+            .setView(android.widget.ScrollView(activity).apply { addView(box) })
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(android.R.string.ok) { _, _ -> onOk(input.text.toString(), current(), chosen) }
         if (compute != null) builder.setNeutralButton(R.string.compute) { _, _ -> }
         val dialog = builder.create()
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         dialog.setOnShowListener {
             // The formatting bar comes first; typing must still go to the text.
             input.requestFocus()
