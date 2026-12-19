@@ -7,8 +7,10 @@
 //! Node metadata map: `kind` (`"folder"`/`"notebook"`), `title` (folder name, or the
 //! notebook's last known title, a cache for the library screen), `dir` (notebooks),
 //! `opened` (seconds since 1970 when last opened on this device; recent first),
-//! `deleted` (trash tombstone; the node stays in place so restore is exact) and
-//! `deleted_at` (seconds since 1970, for the 30-day purge).
+//! `deleted` (trash tombstone; the node stays in place so restore is exact),
+//! `deleted_at` (seconds since 1970, for the 30-day purge), and for folders an optional
+//! `color` (0xAARRGGBB) and `icon` (an icon name from the app's icon library). Absent keys
+//! mean the app's defaults, so libraries written before these existed are unchanged.
 
 use crate::crdt::ModelError;
 use loro::{ExportMode, LoroDoc, LoroTree, LoroValue, TreeID, TreeParentId, VersionVector};
@@ -34,6 +36,10 @@ pub struct LibNode {
     pub opened: i64,
     /// When it was put in the trash (seconds since 1970), if it is in the trash.
     pub deleted_at: Option<i64>,
+    /// Folder colour (0xAARRGGBB), if the user chose one.
+    pub color: Option<u32>,
+    /// Folder icon name, if the user chose one.
+    pub icon: Option<String>,
     pub depth: usize,
 }
 
@@ -173,13 +179,77 @@ impl CrdtLibrary {
         }
         let t = self.tree();
         let p: TreeParentId = parent.into();
-        let n = t.children_num(p).unwrap_or(0);
-        // Already the last child of `parent`: nothing to do (mov_to would count it twice).
-        if t.parent(node) == Some(p) && t.children(p).and_then(|c| c.last().copied()) == Some(node) {
-            return true;
+        let mut n = t.children_num(p).unwrap_or(0);
+        if t.parent(node) == Some(p) {
+            // Already the last child of `parent`: nothing to do.
+            if t.children(p).and_then(|c| c.last().copied()) == Some(node) {
+                return true;
+            }
+            // Moving within the same folder: the index counts the others only.
+            n -= 1;
         }
         if t.mov_to(node, p, n).is_err() {
             return false;
+        }
+        self.doc.commit();
+        true
+    }
+
+    /// Drag and drop: move `node` right before (or after, when `after`) `sibling`, into
+    /// `sibling`'s folder. Refuses cycles and `node == sibling`.
+    pub fn move_next_to(&mut self, node: TreeID, sibling: TreeID, after: bool) -> bool {
+        if node == sibling || self.node(node, 0).is_none() || self.node(sibling, 0).is_none() {
+            return false;
+        }
+        let t = self.tree();
+        let r = if after {
+            t.mov_after(node, sibling)
+        } else {
+            t.mov_before(node, sibling)
+        };
+        if r.is_err() {
+            return false;
+        }
+        self.doc.commit();
+        true
+    }
+
+    /// Where `node` is: its folder (`None` at the top level) and the node right after it in
+    /// that folder (`None` if it is the last). Together they put it back with
+    /// [`Self::move_next_to`] or [`Self::move_node`] (undo of a drag).
+    pub fn place(&self, node: TreeID) -> Option<(Option<TreeID>, Option<TreeID>)> {
+        let t = self.tree();
+        let p = t.parent(node)?;
+        let kids = t.children(p).unwrap_or_default();
+        let i = kids.iter().position(|k| *k == node)?;
+        let folder = match p {
+            TreeParentId::Node(f) => Some(f),
+            _ => None,
+        };
+        Some((folder, kids.get(i + 1).copied()))
+    }
+
+    /// Set a folder's colour (0xAARRGGBB) and icon name; `None` goes back to the default.
+    /// False for a notebook or an unknown node.
+    pub fn set_style(&mut self, node: TreeID, color: Option<u32>, icon: Option<&str>) -> bool {
+        let Some(n) = self.node(node, 0) else { return false };
+        if n.kind != LibKind::Folder {
+            return false;
+        }
+        let icon = icon.filter(|i| !i.is_empty());
+        if n.color == color && n.icon.as_deref() == icon {
+            return true;
+        }
+        let Ok(m) = self.tree().get_meta(node) else {
+            return false;
+        };
+        match color {
+            Some(c) => m.insert("color", i64::from(c)).expect("insert"),
+            None => m.delete("color").expect("delete"),
+        }
+        match icon {
+            Some(i) => m.insert("icon", i).expect("insert"),
+            None => m.delete("icon").expect("delete"),
         }
         self.doc.commit();
         true
@@ -240,6 +310,22 @@ impl CrdtLibrary {
             (LibKind::Notebook, LibKind::Folder) => std::cmp::Ordering::Greater,
             (LibKind::Notebook, LibKind::Notebook) => b.opened.cmp(&a.opened),
         });
+        kids
+    }
+
+    /// Visible children of `parent` in the order the user arranged them: folders first, then
+    /// notebooks, each in tree order (drag to reorder).
+    pub fn children_in_order(&self, parent: Option<TreeID>) -> Vec<LibNode> {
+        let p: TreeParentId = parent.into();
+        let mut kids: Vec<LibNode> = self
+            .tree()
+            .children(p)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|id| self.node(id, 0))
+            .filter(|n| n.deleted_at.is_none())
+            .collect();
+        kids.sort_by_key(|n| n.kind != LibKind::Folder);
         kids
     }
 
@@ -365,6 +451,8 @@ impl CrdtLibrary {
             opened: i("opened").unwrap_or(0),
             // A tombstone without a date (should not happen) counts as deleted at time 0.
             deleted_at: deleted.then(|| i("deleted_at").unwrap_or(0)),
+            color: i("color").and_then(|c| u32::try_from(c).ok()),
+            icon: s("icon").filter(|i| !i.is_empty()),
             depth,
         })
     }
@@ -429,6 +517,63 @@ mod tests {
         let q = CrdtLibrary::load(&[&l.snapshot()], 2).unwrap();
         assert_eq!(q.all(), l.all());
         assert!(CrdtLibrary::load(&[b"x"], 3).is_err());
+    }
+
+    #[test]
+    fn drag_reorders_and_undo_puts_it_back() {
+        let mut l = CrdtLibrary::new(1);
+        let a = l.add_folder(None, "A").unwrap();
+        let b = l.add_folder(None, "B").unwrap();
+        let c = l.add_folder(None, "C").unwrap();
+        let n1 = l.add_notebook(None, "nb-1", "One").unwrap();
+        let n2 = l.add_notebook(None, "nb-2", "Two").unwrap();
+        let order = |l: &CrdtLibrary, p| l.children_in_order(p).into_iter().map(|n| n.title).collect::<Vec<_>>();
+        assert_eq!(order(&l, None), ["A", "B", "C", "One", "Two"]);
+        // Reorder folders; notebooks reorder among themselves; folders always list first.
+        assert!(l.move_next_to(c, a, false));
+        assert_eq!(order(&l, None), ["C", "A", "B", "One", "Two"]);
+        assert!(l.move_next_to(n1, n2, true));
+        assert_eq!(order(&l, None), ["C", "A", "B", "Two", "One"]);
+        assert!(!l.move_next_to(a, a, true), "not next to itself");
+        // Into a folder next to something there; undo through place().
+        let inner = l.add_notebook(Some(b), "nb-3", "Three").unwrap();
+        let before = l.place(n2).unwrap();
+        assert_eq!(before, (None, Some(n1)));
+        assert!(l.move_next_to(n2, inner, false));
+        assert_eq!(order(&l, Some(b)), ["Two", "Three"]);
+        match before {
+            (_, Some(next)) => assert!(l.move_next_to(n2, next, false)),
+            (p, None) => assert!(l.move_node(n2, p)),
+        }
+        assert_eq!(order(&l, None), ["C", "A", "B", "Two", "One"]);
+        assert_eq!(l.place(n1), Some((None, None)), "last at the top level");
+        // No cycles by dragging a folder next to something inside itself.
+        let deep = l.add_folder(Some(b), "Deep").unwrap();
+        assert!(!l.move_next_to(b, deep, true));
+        assert!(l.is_visible(b) && l.ancestors(deep).iter().any(|n| n.id == b));
+    }
+
+    #[test]
+    fn folders_keep_a_colour_and_an_icon() {
+        let mut l = CrdtLibrary::new(1);
+        let f = l.add_folder(None, "Maths").unwrap();
+        let n = l.add_notebook(None, "nb-1", "Cours").unwrap();
+        let style = |l: &CrdtLibrary, id| {
+            let n = l.all().into_iter().find(|n| n.id == id).unwrap();
+            (n.color, n.icon)
+        };
+        assert_eq!(style(&l, f), (None, None), "defaults");
+        assert!(l.set_style(f, Some(0xFF2E7D32), Some("calculate")));
+        assert_eq!(style(&l, f), (Some(0xFF2E7D32), Some("calculate".into())));
+        assert!(!l.set_style(n, Some(1), None), "notebooks have no style");
+        // Synced to another replica, and back to the default there.
+        let mut other = CrdtLibrary::load(&[&l.snapshot()], 2).unwrap();
+        assert_eq!(style(&other, f), (Some(0xFF2E7D32), Some("calculate".into())));
+        assert!(other.set_style(f, Some(0xFF1565C0), None));
+        l.import(&other.updates_since(&l.version())).unwrap();
+        assert_eq!(style(&l, f), (Some(0xFF1565C0), None));
+        assert!(l.set_style(f, None, Some("")));
+        assert_eq!(style(&l, f), (None, None), "empty icon name is no icon");
     }
 
     struct Rng(u64);

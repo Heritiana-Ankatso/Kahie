@@ -1,0 +1,118 @@
+# Mots français qui trouvent des icônes (mot<TAB>noms d'icônes séparés par des espaces).
+# Chargé par IconLibrary avec icons.tsv. Les accents et majuscules ne comptent pas.
+mathématiques	calculate functions percent square_foot function variables
+maths	calculate functions percent square_foot function variables
+calcul	calculate functions add exposure_plus_1
+algèbre	functions variables function
+géométrie	square_foot change_history pentagon hexagon circle architecture straighten
+fonction	functions function
+équation	functions variables
+statistiques	bar_chart pie_chart insert_chart analytics query_stats
+graphique	bar_chart show_chart insert_chart ssid_chart
+probabilités	casino
+pourcentage	percent
+physique	science bolt electric_bolt speed
+chimie	science biotech experiment
+biologie	biotech eco pets
+sciences	science biotech experiment
+français	translate menu_book history_edu
+langue	translate language
+anglais	translate language
+histoire	history_edu account_balance castle
+géographie	public map explore travel_explore
+carte	map
+musique	music_note library_music piano
+art	palette brush draw
+dessin	draw brush palette edit
+sport	sports_soccer sports_basketball fitness_center directions_run
+informatique	computer code terminal memory
+programmation	code terminal data_object
+école	school
+lycée	school
+collège	school
+université	school account_balance
+classe	school groups class
+cours	school menu_book class
+élève	person face school
+élèves	groups
+professeur	person school
+enseignant	person school
+examen	quiz assignment grading
+devoir	assignment edit_note
+devoirs	assignment edit_note
+exercice	assignment edit_note fitness_center
+exercices	assignment edit_note
+contrôle	quiz assignment
+correction	rate_review spellcheck grading
+note	grade edit_note sticky_note_2
+notes	notes edit_note sticky_note_2
+cahier	menu_book book
+livre	book menu_book auto_stories
+lecture	auto_stories menu_book
+bibliothèque	local_library library_books
+dossier	folder folder_open
+fichier	description draft
+document	description article
+papier	description
+archive	archive inventory_2
+idée	lightbulb
+question	help quiz
+réponse	question_answer
+olympiade	emoji_events workspace_premium
+concours	emoji_events
+prix	emoji_events
+trophée	emoji_events
+étoile	star
+favori	star favorite bookmark
+coeur	favorite
+cœur	favorite
+travail	work business_center
+bureau	work desk business_center
+réunion	groups meeting_room
+projet	work rocket_launch
+planning	calendar_month event
+calendrier	calendar_month event today
+agenda	calendar_month event
+date	event today
+horloge	schedule
+temps	schedule timer
+heure	schedule
+maison	home house
+famille	family_restroom
+église	church
+religion	church
+prière	church volunteer_activism
+bible	menu_book church
+argent	payments attach_money savings
+banque	account_balance
+budget	savings account_balance_wallet
+achats	shopping_cart
+santé	health_and_safety medical_services favorite
+voyage	flight travel_explore luggage
+voiture	directions_car
+cuisine	restaurant kitchen
+recette	restaurant menu_book
+téléphone	call smartphone
+message	chat mail
+courrier	mail
+photo	photo_camera image
+image	image
+vidéo	videocam movie
+personne	person
+ami	group
+amis	group
+idées	lightbulb
+liste	list checklist
+tâche	task_alt checklist
+tâches	checklist task_alt
+important	priority_high label_important
+urgent	priority_high warning
+sécurité	lock security
+clé	key
+nature	eco park forest
+plante	eco
+arbre	park forest
+soleil	sunny
+lune	dark_mode
+eau	water_drop
+feu	local_fire_department

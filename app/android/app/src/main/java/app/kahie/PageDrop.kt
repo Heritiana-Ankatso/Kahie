@@ -29,4 +29,32 @@ object PageDrop {
         if (count < 2 || from !in 0 until count || gap !in 0..count || !moves(from, gap)) return null
         return if (gap < count) gap to false else (count - 1) to true
     }
+
+
+    /**
+     * Where an outline entry is, to put it back after a drag (undo), from the depth of every
+     * entry (pages and sections, depth-first) and the entry's index [i]: the index of its next
+     * sibling (put it before), else of its previous sibling (put it after), else of its section
+     * (put it first inside; -1 for the top level).
+     */
+    fun outlinePlace(depths: List<Int>, i: Int): OutlinePlace? {
+        if (i !in depths.indices) return null
+        val d = depths[i]
+        // The entry's own children (a section's pages) come right after it, deeper.
+        var j = i + 1
+        while (j < depths.size && depths[j] > d) j++
+        if (j < depths.size && depths[j] == d) return OutlinePlace.Before(j)
+        for (k in i - 1 downTo 0) {
+            if (depths[k] == d) return OutlinePlace.After(k)
+            if (depths[k] < d) return OutlinePlace.FirstIn(k)
+        }
+        return OutlinePlace.FirstIn(-1)
+    }
+}
+
+/** A place in the page outline, as [PageDrop.outlinePlace] gives it (entry indices). */
+sealed class OutlinePlace {
+    data class Before(val next: Int) : OutlinePlace()
+    data class After(val previous: Int) : OutlinePlace()
+    data class FirstIn(val section: Int) : OutlinePlace()
 }

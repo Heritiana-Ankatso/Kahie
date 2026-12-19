@@ -39,6 +39,18 @@ pub struct LibraryEntry {
     pub depth: u32,
     /// For folders: number of visible folders and notebooks directly inside.
     pub count: u32,
+    /// For folders: the colour the user chose (0xAARRGGBB), `None` for the default.
+    pub color: Option<u32>,
+    /// For folders: the icon the user chose (a name from the app's icon library).
+    pub icon: Option<String>,
+}
+
+/// Where a folder or notebook is, to put it back after a drag (undo): its folder, and the
+/// node right after it there (`None` when it is the last).
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct LibraryPlace {
+    pub folder: Option<String>,
+    pub next: Option<String>,
 }
 
 struct State {
@@ -84,6 +96,8 @@ impl State {
             deleted_secs: n.deleted_at,
             depth: n.depth as u32,
             count,
+            color: n.color,
+            icon: n.icon,
         }
     }
 
@@ -211,6 +225,18 @@ impl LibraryDoc {
         st.lib.children(parent).into_iter().map(|n| st.entry(n)).collect()
     }
 
+    /// Visible content of `folder` in the order the user arranged it by dragging: folders
+    /// first, then notebooks, each in their own order (not by date).
+    pub fn list_in_order(&self, folder: Option<String>) -> Vec<LibraryEntry> {
+        let st = self.state.lock().unwrap();
+        let parent = folder.and_then(|f| st.node(&f));
+        st.lib
+            .children_in_order(parent)
+            .into_iter()
+            .map(|n| st.entry(n))
+            .collect()
+    }
+
     /// Every visible notebook, in any folder, most recently opened first.
     pub fn recent(&self) -> Vec<LibraryEntry> {
         let st = self.state.lock().unwrap();
@@ -296,6 +322,39 @@ impl LibraryDoc {
             None => None,
         };
         let ok = st.lib.move_node(n, p);
+        st.persist();
+        ok
+    }
+
+    /// Drag and drop: move a folder or notebook right before (or after, when `after`)
+    /// `sibling`, into `sibling`'s folder. False for a cycle.
+    pub fn move_next_to(&self, node: String, sibling: String, after: bool) -> bool {
+        let mut st = self.state.lock().unwrap();
+        let (Some(n), Some(s)) = (st.node(&node), st.node(&sibling)) else {
+            return false;
+        };
+        let ok = st.lib.move_next_to(n, s, after);
+        st.persist();
+        ok
+    }
+
+    /// Where `node` is now (to undo a move: [`Self::move_next_to`] before `next`, or
+    /// [`Self::move_to`] `folder` when `next` is `None`).
+    pub fn place(&self, node: String) -> Option<LibraryPlace> {
+        let st = self.state.lock().unwrap();
+        let (folder, next) = st.lib.place(st.node(&node)?)?;
+        Some(LibraryPlace {
+            folder: folder.map(|f| f.to_string()),
+            next: next.map(|n| n.to_string()),
+        })
+    }
+
+    /// Set a folder's colour (0xAARRGGBB) and icon name; `None` (or an empty name) for the
+    /// default. Saved and synced with the rest of the library. False for a notebook.
+    pub fn set_folder_style(&self, node: String, color: Option<u32>, icon: Option<String>) -> bool {
+        let mut st = self.state.lock().unwrap();
+        let Some(n) = st.node(&node) else { return false };
+        let ok = st.lib.set_style(n, color, icon.as_deref());
         st.persist();
         ok
     }
@@ -406,6 +465,20 @@ mod tests {
         assert_eq!(lib.folder_of("nb-0001".into()), Some(f.clone()));
         assert_eq!(titles(lib.path(n1.clone())), ["Lycée"]);
         assert!(!lib.move_to(f.clone(), Some(f.clone())), "no cycles");
+        // Folder style, kept on disk (checked after the reopen below).
+        assert!(lib.set_folder_style(f.clone(), Some(0xFFE65100), Some("school".into())));
+        assert!(!lib.set_folder_style(n1.clone(), Some(1), None));
+        // Drag: place, move next to, put back.
+        let g = lib.add_folder(None, "Archives".into()).unwrap();
+        assert_eq!(titles(lib.list_in_order(None))[..2], ["Lycée", "Archives"]);
+        let was = lib.place(g.clone()).unwrap();
+        assert!(lib.move_next_to(g.clone(), f.clone(), false));
+        assert_eq!(titles(lib.list_in_order(None))[..2], ["Archives", "Lycée"]);
+        match was.next {
+            Some(next) => assert!(lib.move_next_to(g.clone(), next, false)),
+            None => assert!(lib.move_to(g.clone(), was.folder)),
+        }
+        assert_eq!(titles(lib.list_in_order(None))[..2], ["Lycée", "Archives"]);
         // A new notebook created in a folder is filed there when first opened.
         NotebookDoc::open(r("nb-0003"), "Chimie".into()).unwrap();
         lib.note_opened("nb-0003".into(), "Chimie".into(), Some(f.clone()));
@@ -421,6 +494,8 @@ mod tests {
         drop(lib);
         let lib = LibraryDoc::open(root.to_string_lossy().into()).unwrap();
         assert_eq!(titles(lib.list(Some(f.clone()))), ["Chimie", "Maths 2nde"]);
+        let lycee = lib.list(None).into_iter().find(|e| e.node == f).unwrap();
+        assert_eq!((lycee.color, lycee.icon.as_deref()), (Some(0xFFE65100), Some("school")));
         // Trash: deleting the folder hides its notebooks; restore; empty removes the files.
         lib.delete_node(f.clone());
         assert!(!lib.is_visible("nb-0001".into()) && lib.is_visible("nb-0002".into()));

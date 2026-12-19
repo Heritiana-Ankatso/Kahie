@@ -38,6 +38,8 @@ PAIRS = [
     ("kahie_accent", "kahie_accent_soft", 4.5, "tonal buttons (New folder, Add page) and More icons"),
     ("kahie_on_surface", "kahie_accent_soft", 4.5, "current page row in the pages screen"),
     ("kahie_on_accent", "kahie_accent", 4.5, "primary button (New notebook)"),
+    ("kahie_on_surface_muted", "kahie_folder", 4.5, "item count on a folder in the default colour"),
+    ("kahie_accent", "kahie_folder", 3.0, "folder icon on the default folder colour"),
 ]
 
 
