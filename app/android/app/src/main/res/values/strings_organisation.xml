@@ -58,6 +58,7 @@
     <string name="tidy_free">Free: ink as drawn (hold the pen still at the end to tidy)</string>
     <string name="tidy_suggest">Suggest: offer a tidy shape after each stroke</string>
     <string name="tidy_auto">Auto: tidy shapes at once</string>
+    <string name="tidy_maths">Maths: lines, shapes, curves and dots become shapes you can edit (Shapes tool: tap one to move its points)</string>
     <string name="snap_toggle">Snap to the grid and to other shapes</string>
     <string name="tidy_this">Tidy shape</string>
     <string name="show_original_ink">Show original ink</string>
