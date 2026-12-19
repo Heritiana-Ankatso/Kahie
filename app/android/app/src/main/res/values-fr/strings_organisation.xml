@@ -57,6 +57,7 @@
     <string name="tidy_free">Libre : encre telle quelle (restez immobile en fin de trait pour rendre net)</string>
     <string name="tidy_suggest">Suggérer : proposer une forme nette après chaque trait</string>
     <string name="tidy_auto">Auto : formes nettes aussitôt</string>
+    <string name="tidy_maths">Maths : lignes, formes, courbes et points deviennent des formes modifiables (outil Formes : touchez-en une pour déplacer ses points)</string>
     <string name="snap_toggle">Aimanter à la grille et aux autres formes</string>
     <string name="tidy_this">Rendre net</string>
     <string name="show_original_ink">Afficher l’encre d’origine</string>

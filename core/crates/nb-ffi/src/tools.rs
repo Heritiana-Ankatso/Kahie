@@ -21,6 +21,16 @@ pub enum TidyMode {
     Suggest,
     /// Recognised shapes replace the ink at once.
     Auto,
+    /// Like `Auto`, but strokes become editable figures (segments, polygons and polylines
+    /// with turns snapped to 15°, circles, ellipses, curves, points) with draggable points.
+    /// Needs the `tidy-maths` feature ([`tidy_maths_available`]); without it, works as `Auto`.
+    Maths,
+}
+
+/// Whether this build has the tidy maths mode (the `tidy-maths` feature).
+#[uniffi::export]
+pub fn tidy_maths_available() -> bool {
+    cfg!(feature = "tidy-maths")
 }
 
 #[derive(uniffi::Enum, Clone, Copy, Debug, PartialEq, Eq)]
@@ -205,19 +215,23 @@ impl PageDoc {
                 _ => None,
             })
         };
-        let shape = shape.map(|s| {
-            if snap {
-                let grid = grid_step(st.doc.template());
-                let (circles, lines) = page_tangent_targets(&st);
-                Snapper::new(grid, page_key_points(&st), snap_radius.max(1.0))
-                    .with_tangents(circles, lines)
-                    .shape(&s)
-            } else {
-                s
-            }
+        let snapper = snap.then(|| {
+            let grid = grid_step(st.doc.template());
+            let (circles, lines) = page_tangent_targets(&st);
+            Snapper::new(grid, page_key_points(&st), snap_radius.max(1.0)).with_tangents(circles, lines)
         });
+        let shape = shape.map(|s| match &snapper {
+            Some(sn) => sn.shape(&s),
+            None => s,
+        });
+        // Tidy maths: the stroke becomes an editable figure (or stays ink).
+        let shape = if mode == TidyMode::Maths && !guided {
+            maths_figure(&cur.points, shape, cur.width, snapper.as_ref())
+        } else {
+            shape
+        };
         // A shape chosen with the hold gesture is shown at once in every mode.
-        let show = held.is_some() || mode == TidyMode::Auto;
+        let show = held.is_some() || mode == TidyMode::Auto || mode == TidyMode::Maths;
         st.seq += 1;
         let id = new_id(st.seq);
         let suggestion = shape.is_some() && !show;
@@ -315,6 +329,41 @@ impl PageDoc {
     }
 }
 
+/// The figure the tidy maths mode makes of a stroke, its free ends and points snapped like
+/// the rest; None leaves the stroke as ink.
+#[cfg(feature = "tidy-maths")]
+fn maths_figure(points: &[Point], shape: Option<Shape>, width: f64, snapper: Option<&Snapper>) -> Option<Shape> {
+    use nb_recog::figure::Figure;
+    let mut f = nb_recog::tidy::figure_for(points, shape.as_ref(), width)?;
+    if let Some(sn) = snapper {
+        let snap = |p: &mut Point| *p = sn.point(*p).0;
+        match &mut f {
+            Figure::Point { p } => snap(p),
+            Figure::Quadratic { p0, p1, .. } | Figure::Bezier { p0, p1, .. } => {
+                snap(p0);
+                snap(p1);
+            }
+            // A polyline read here (not by recognition, already snapped): its two ends.
+            Figure::Polygon { points, closed: false } if shape.is_none() => {
+                if let Some(p) = points.first_mut() {
+                    snap(p);
+                }
+                if let Some(p) = points.last_mut() {
+                    snap(p);
+                }
+            }
+            _ => {}
+        }
+    }
+    Some(Shape::Figure(f))
+}
+
+/// Without the `tidy-maths` feature the mode works as `Auto`.
+#[cfg(not(feature = "tidy-maths"))]
+fn maths_figure(_: &[Point], shape: Option<Shape>, _: f64, _: Option<&Snapper>) -> Option<Shape> {
+    shape
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -370,6 +419,49 @@ mod tests {
         assert_eq!(doc.fresh_strokes(), vec![b], "erased strokes drop out");
         doc.clear_fresh();
         assert!(doc.fresh_strokes().is_empty());
+    }
+
+    #[test]
+    #[cfg(feature = "tidy-maths")]
+    fn maths_tidies_strokes_into_editable_figures() {
+        use nb_recog::figure::Figure;
+        assert!(tidy_maths_available());
+        let doc = PageDoc::new_in_memory();
+        let figure = |doc: &PageDoc| shape_of(doc, &last_id(doc)).and_then(|i| i.shape.figure().cloned());
+        // A line becomes a segment with two handles, shown at once; the ink is kept.
+        draw(&doc, &line(10.0, 10.0, 300.0, 14.0));
+        assert_eq!(doc.end_stroke_tidy(1.0, TidyMode::Maths, false, 8.0), None);
+        assert!(matches!(figure(&doc), Some(Figure::Segment { .. })));
+        let id = last_id(&doc);
+        assert!(
+            doc.figure_view(id.clone(), false).is_some(),
+            "editable like a drawn shape"
+        );
+        assert!(
+            doc.figure_drop(id.clone(), 1, 300.0, 120.0, false, 8.0),
+            "its end can be dragged"
+        );
+        // A parabola-like arc becomes a curve with one control point.
+        let arc: Vec<(f64, f64)> = (0..=60)
+            .map(|k| {
+                let t = k as f64 / 60.0;
+                (100.0 + 300.0 * t, 500.0 - 400.0 * t * (1.0 - t))
+            })
+            .collect();
+        draw(&doc, &arc);
+        doc.end_stroke_tidy(1.0, TidyMode::Maths, false, 8.0);
+        assert!(matches!(figure(&doc), Some(Figure::Quadratic { .. })));
+        // A dot becomes a point, snapped to the end of the segment nearby.
+        draw(&doc, &[(302.0, 122.0), (303.0, 123.0), (302.5, 121.5), (303.0, 122.0)]);
+        doc.end_stroke_tidy(1.0, TidyMode::Maths, true, 8.0);
+        let Some(Figure::Point { p }) = figure(&doc) else {
+            panic!("a point")
+        };
+        assert!((p.x - 300.0).abs() < 1e-6 && (p.y - 120.0).abs() < 1e-6, "{p:?}");
+        // A short stroke (handwriting) stays ink.
+        draw(&doc, &line(400.0, 400.0, 418.0, 402.0));
+        doc.end_stroke_tidy(1.0, TidyMode::Maths, false, 8.0);
+        assert!(shape_of(&doc, &last_id(&doc)).is_none());
     }
 
     #[test]

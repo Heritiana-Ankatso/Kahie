@@ -10,6 +10,8 @@ pub mod segment;
 pub mod snap;
 pub mod structure;
 pub mod textdoc;
+#[cfg(feature = "tidy-maths")]
+pub mod tidy;
 
 use nb_ink::{dist, dist_to_segment, path_length, simplify, Point};
 use serde::{Deserialize, Serialize};
@@ -194,7 +196,7 @@ pub fn recognize(points: &[Point]) -> Option<Shape> {
     }
 }
 
-fn corners(pts: &[Point], l: f64) -> Vec<Point> {
+pub(crate) fn corners(pts: &[Point], l: f64) -> Vec<Point> {
     let simp = simplify(pts, (0.045 * l).max(4.0));
     let mut out = vec![simp[0]];
     for p in &simp[1..] {
@@ -209,7 +211,7 @@ fn corners(pts: &[Point], l: f64) -> Vec<Point> {
     out
 }
 
-fn fits_polyline(pts: &[Point], poly: &[Point], l: f64) -> bool {
+pub(crate) fn fits_polyline(pts: &[Point], poly: &[Point], l: f64) -> bool {
     let total: f64 = pts
         .iter()
         .map(|p| {
