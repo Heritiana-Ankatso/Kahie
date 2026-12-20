@@ -473,6 +473,10 @@ class InkView(context: Context) : View(context) {
     private var lastPressure = 0.5f
     /** Draws the stroke one frame ahead of the pen (pref `inkPrediction`, on by default). */
     private val predictor = InkPredictor()
+    /** Kahie Extras' pen stabilisation: on for the stroke being written when both prefs are on. */
+    private val kprefs = context.getSharedPreferences("kahie", android.content.Context.MODE_PRIVATE)
+    private val stabiliser = PenStabiliser()
+    private var stabilising = false
     private val predict = context.getSharedPreferences("kahie", android.content.Context.MODE_PRIVATE).getBoolean("inkPrediction", true)
     private var wetTool = Tool.PEN
     private var snapPreview: CachedPath? = null
@@ -1562,6 +1566,9 @@ class InkView(context: Context) : View(context) {
         wet.add(floatArrayOf(wx, wy, p, t))
         lastPressure = p
         predictor.reset()
+        stabilising = Extras.on(kprefs) && kprefs.getBoolean(Settings.PEN_STABILISE, false) && !guided
+        stabiliser.reset()
+        if (stabilising) stabiliser.next(wx, wy, last = false)
         predictor.horizonMs = (1000f / (display?.refreshRate ?: 60f)).coerceIn(8f, 17f)
         predictor.maxDistance = 24f * density / s
         predictor.add(wx, wy, e.eventTime)
@@ -1588,9 +1595,10 @@ class InkView(context: Context) : View(context) {
         val d = doc ?: return
         val n = e.historySize + 1
         val xypt = ArrayList<Double>(n * 4)
-        fun put(x: Float, y: Float, p: Float, t: Float, time: Long) {
-            val px = toPageX(x)
-            val py = toPageY(y)
+        fun put(x: Float, y: Float, p: Float, t: Float, time: Long, last: Boolean = false) {
+            var px = toPageX(x)
+            var py = toPageY(y)
+            if (stabilising) { val o = stabiliser.next(px, py, last); px = o.first; py = o.second }
             xypt.add(px.toDouble()); xypt.add(py.toDouble()); xypt.add(p.toDouble()); xypt.add(t.toDouble())
             predictor.add(px, py, time)
             lastPressure = p
@@ -1599,7 +1607,7 @@ class InkView(context: Context) : View(context) {
             put(e.getHistoricalX(idx, h), e.getHistoricalY(idx, h), pressureOf(e, idx, h), tiltOf(e, idx, h), e.getHistoricalEventTime(h))
         }
         val p = pressureOf(e, idx)
-        put(e.getX(idx), e.getY(idx), if (lifting && p <= 0.01f) lastPressure else p, tiltOf(e, idx), e.eventTime)
+        put(e.getX(idx), e.getY(idx), if (lifting && p <= 0.01f) lastPressure else p, tiltOf(e, idx), e.eventTime, last = lifting)
         val accepted = d.addPointsTilt(xypt)
         var i = 0
         while (i + 3 < accepted.size) {
