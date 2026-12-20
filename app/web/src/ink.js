@@ -136,3 +136,31 @@ export function segmentHitsPolyline(pts, a, b, r) {
   }
   return false;
 }
+
+// Partial eraser: remove the parts of a stroke within r of the segment a-b (the eraser's path between two
+// events). Returns null when the eraser misses the stroke, otherwise the pieces left (possibly none).
+// Pieces keep the pen's pressure; the points are densified first so a cut falls where the eraser is,
+// not on the nearest stored point (strokes are simplified to few points when saved).
+export function erasePieces(pts, a, b, r) {
+  if (!pts.length) return null;
+  const dense = [pts[0]];
+  const STEP = Math.max(1, r / 3);
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i - 1], q = pts[i], d = dist(p, q);
+    const n = Math.ceil(d / STEP);
+    for (let k = 1; k <= n; k++) {
+      const t = k / n;
+      dense.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, (p[2] ?? 0.5) + ((q[2] ?? 0.5) - (p[2] ?? 0.5)) * t]);
+    }
+  }
+  const hit = dense.map((p) => distToSegment(p, a, b) <= r);
+  if (!hit.some(Boolean)) return null;
+  const pieces = [];
+  let cur = [];
+  dense.forEach((p, i) => {
+    if (hit[i]) { if (cur.length) pieces.push(cur); cur = []; } else cur.push(p);
+  });
+  if (cur.length) pieces.push(cur);
+  // Drop specks: a piece shorter than a few pixels is what is left of a stroke the eraser has just wiped.
+  return pieces.filter((pc) => pc.length >= 2 && pathLength(pc) >= Math.max(2, r / 2)).map((pc) => simplify(pc, 0.2).map((p) => [round2(p[0]), round2(p[1]), round2(p[2] ?? 0.5)]));
+}

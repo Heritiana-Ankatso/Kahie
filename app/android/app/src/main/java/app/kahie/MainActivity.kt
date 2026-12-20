@@ -63,6 +63,7 @@ class MainActivity : Activity() {
     private val pageLabel: TextView get() = toolbar.pageLabel
     /** One-time tips and the interactive tutorials (P1-40). */
     private lateinit var coach: Coach
+    private var presenting: Presenting? = null
 
     private val io = Executors.newSingleThreadExecutor()
     /**
@@ -151,6 +152,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Paper.setLabels(this)
         CrashReports.install(this) // records nothing unless the user opted in (D8)
         TypesetFont.init(this, prefs)
         // Debug builds only (CI smoke test): `--ei tileCacheMin 0` forces the ink tile cache on.
@@ -292,6 +294,8 @@ class MainActivity : Activity() {
         }
         root.setBackgroundColor(getColor(R.color.kahie_surface))
         aids.attach(page)
+        // Kahie Extras: laser, curtain and timer float over the page (offered in More only with Extras on).
+        presenting = Presenting(this, page)
         // Tips and tutorial steps float over the bottom of the page (never blocking it).
         coach.attach(page)
         setContentView(root)
@@ -2025,7 +2029,7 @@ class MainActivity : Activity() {
     /** Paper picker: pattern thumbnails, and a button to the paper size. */
     private fun choosePaper() {
         val d = doc ?: return
-        Paper.pick(this, d.template(), { id ->
+        Paper.pick(this, d.template(), Extras.on(prefs), { id ->
             d.setTemplate(id)
             ink.invalidate()
             saveAsync()
@@ -2114,6 +2118,7 @@ class MainActivity : Activity() {
         togglePanel = { if (pagePanel == null) showPages() else setPagePanelShown(!panelShown) },
         focus = { setFocus(!focusOn) },
         rename = { setNotebookTitle(it) },
+        present = { presenting?.start(it) },
     )
 
     /**

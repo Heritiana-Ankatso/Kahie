@@ -5,7 +5,7 @@ import kotlin.math.atan2
 import kotlin.math.hypot
 
 /**
- * Where the pen will be about one display frame from now, to draw the stroke slightly ahead
+ * Where the pen will be about a frame and a half from now, to draw the stroke slightly ahead
  * and hide the time the screen takes to show it.
  *
  * Plain Kotlin (no Android types) so it can be tested on the JVM. Positions are page units,
@@ -18,8 +18,8 @@ import kotlin.math.hypot
  * stopped).
  */
 class InkPredictor(
-    /** How far ahead to predict, in ms (about one display frame). */
-    var horizonMs: Float = 11f,
+    /** How far ahead to predict, in ms (about a frame and a half, see [horizonFor]). */
+    var horizonMs: Float = 16f,
     /** Longest predicted piece, in page units. */
     var maxDistance: Float = 24f,
 ) {
@@ -93,6 +93,12 @@ class InkPredictor(
 
     companion object {
         private const val SIZE = 16
+        /**
+         * How far ahead to predict on a display of [refreshHz]: a frame and a half. A stroke
+         * drawn in a normal view reaches the glass about two to three frames after the pen
+         * moved, so one frame left the ink visibly behind the tip.
+         */
+        fun horizonFor(refreshHz: Float): Float = (1500f / refreshHz.coerceAtLeast(30f)).coerceIn(10f, 24f)
         /** Samples used for the velocity, in ms. */
         const val WINDOW_MS = 16L
         /** Slower than this (page units per ms) nothing is predicted. */

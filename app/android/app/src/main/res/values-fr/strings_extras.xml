@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kahie Extras, presenting, extra papers and toolbar presets (2026-12-20). -->
+<resources>
+    <string name="paper_planner">Agenda de la semaine</string>
+    <string name="paper_checklist">Liste de tâches</string>
+    <string name="paper_meeting">Compte rendu de réunion</string>
+    <string name="paper_lbl_todo">À faire</string>
+    <string name="paper_lbl_planner">Semaine du</string>
+    <string name="paper_lbl_meeting">Réunion</string>
+    <string name="paper_lbl_date">Date</string>
+    <string name="paper_lbl_people">Participants</string>
+    <string name="paper_lbl_agenda">Ordre du jour</string>
+    <string name="paper_lbl_notes">Notes</string>
+    <string name="paper_lbl_actions">Actions</string>
+    <string name="settings_extras">Kahie Extras</string>
+    <string name="settings_extras_switch">Afficher les outils en plus</string>
+    <string name="settings_extras_explain">Désactivé par défaut pour garder l\'appli simple. Activé : outils de présentation (pointeur laser, rideau, minuteur) dans Plus, papier agenda, liste de tâches et réunion dans le choix du papier, et le réglage de stabilisation du stylet ci-dessous. Désactiver les masque ; rien n\'est supprimé.</string>
+    <string name="settings_stabilise">Stabilisation du stylet (lisse une main qui tremble)</string>
+    <string name="more_present">Présentation</string>
+    <string name="present_laser">Pointeur laser</string>
+    <string name="present_curtain">Rideau</string>
+    <string name="present_timer">Minuteur</string>
+    <string name="present_stop">Arrêter</string>
+    <string name="present_laser_hint">Touchez la page pour pointer. L\'encre n\'est pas touchée. Appuyez sur Arrêter pour finir.</string>
+    <string name="present_curtain_hint">Faites glisser le bord du rideau pour découvrir la page.</string>
+    <string name="present_timer_minus">1 minute de moins</string>
+    <string name="present_timer_plus">1 minute de plus</string>
+    <string name="present_timer_start">Démarrer</string>
+    <string name="present_timer_pause">Pause</string>
+    <string name="present_timer_close">Fermer le minuteur</string>
+    <string name="setup_for">Configurer pour</string>
+    <string name="preset_notes">Notes</string>
+    <string name="preset_maths">Maths</string>
+    <string name="preset_teaching">Enseignement</string>
+    <string name="preset_sketching">Croquis</string>
+</resources>

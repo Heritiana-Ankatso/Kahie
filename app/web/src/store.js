@@ -2,9 +2,9 @@
 // e.g. private windows that block storage).
 
 const DB_NAME = 'kahie';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 let db = null;
-const mem = { notebooks: new Map(), pages: new Map() };
+const mem = { notebooks: new Map(), pages: new Map(), blobs: new Map() };
 
 function req(r) {
   return new Promise((resolve, reject) => { r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
@@ -20,6 +20,8 @@ export async function open() {
         const s = d.createObjectStore('pages', { keyPath: 'id' });
         s.createIndex('notebookId', 'notebookId');
       }
+      // Imported PDFs, kept once as bytes (pages point to them), so they stay vector at any zoom.
+      if (!d.objectStoreNames.contains('blobs')) d.createObjectStore('blobs');
     };
     db = await req(r);
     navigator.storage?.persist?.().catch(() => {});
@@ -83,8 +85,8 @@ export async function putMany(notebooks, pages) {
 }
 
 export async function deletePage(id) {
-  if (!db) { mem.pages.delete(id); return; }
-  await req(tx('pages', 'readwrite').delete(id));
+  if (!db) mem.pages.delete(id); else await req(tx('pages', 'readwrite').delete(id));
+  await gcBlobs();
 }
 
 export async function deleteNotebook(id) {
@@ -92,10 +94,32 @@ export async function deleteNotebook(id) {
   if (!db) {
     mem.notebooks.delete(id);
     pages.forEach((p) => mem.pages.delete(p.id));
+    await gcBlobs();
     return;
   }
   const t = db.transaction(['notebooks', 'pages'], 'readwrite');
   t.objectStore('notebooks').delete(id);
   pages.forEach((p) => t.objectStore('pages').delete(p.id));
   await done(t);
+  await gcBlobs();
+}
+
+// ---- PDF files (ArrayBuffer), referenced by page.background.pdf ----
+export async function putBlob(id, bytes) {
+  if (!db) { mem.blobs.set(id, bytes.slice(0)); return; }
+  await req(tx('blobs', 'readwrite').put(bytes, id));
+}
+
+export async function getBlob(id) {
+  return db ? req(tx('blobs').get(id)) : mem.blobs.get(id);
+}
+
+// Remove PDFs no page uses any more (after a page or notebook is deleted).
+export async function gcBlobs() {
+  const used = new Set((await allPages()).map((p) => p.background?.pdf).filter(Boolean));
+  const ids = db ? await req(tx('blobs').getAllKeys()) : [...mem.blobs.keys()];
+  for (const id of ids) {
+    if (used.has(id)) continue;
+    if (db) await req(tx('blobs', 'readwrite').delete(id)); else mem.blobs.delete(id);
+  }
 }

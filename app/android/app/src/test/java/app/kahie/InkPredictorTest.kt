@@ -63,4 +63,11 @@ class InkPredictorTest {
         val out = p.predict(1036L)
         assertTrue(out.size == 4 && out[2] > 18.0 && out[3] == 0.0)
     }
+
+    @Test
+    fun horizonIsAFrameAndAHalf() {
+        assertEquals(24f, InkPredictor.horizonFor(60f), 0.01f)
+        assertEquals(12.5f, InkPredictor.horizonFor(120f), 0.01f)
+        assertEquals(10f, InkPredictor.horizonFor(240f), 0.01f)
+    }
 }

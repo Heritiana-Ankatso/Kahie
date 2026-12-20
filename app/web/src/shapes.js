@@ -3,6 +3,7 @@
 // stored as `stroke.interp` and can be switched off again.
 
 import { dist, pathLength, simplify, distToSegment } from './ink.js';
+import { fitCurve, selfIntersects, totalTurning } from './curvefit.js';
 
 const DEG = Math.PI / 180;
 
@@ -24,10 +25,11 @@ export function recognize(points) {
   if (!closed) {
     // Open polyline with clear corners (e.g. an angle or a zig-zag of 2–3 segments).
     const poly = corners(pts, L);
-    if (poly.length >= 3 && poly.length <= 4 && fitsPolyline(pts, poly, L)) {
+    if (poly.length >= 3 && poly.length <= 4 && fitsPolyline(pts, poly, L) && straightSides(pts, poly)) {
       return { kind: 'polygon', points: poly, closed: false };
     }
-    return null;
+    // No clear corners: a curve. Smooth Béziers, not segments joined end to end.
+    return smoothCurve(pts, L, false);
   }
 
   // Closed: try polygon first (corners are a stronger signal than roundness).
@@ -39,7 +41,33 @@ export function recognize(points) {
   // Few sharp corners beat a mediocre ellipse; a smooth 5–6 "corner" loop is an ellipse.
   if (polyOk && (!e || (poly.length <= 4 && e.err > 0.05))) return tidyPolygon(poly);
   if (e) { delete e.err; return e; }
-  return null;
+  return smoothCurve(pts, L, true);
+}
+
+// A stroke that is one smooth curve (with at most a few sharp corners): its Bézier fit.
+// Handwriting-like tangles (crossings, many turns) are left as ink.
+function smoothCurve(pts, L, closed) {
+  if (L < 40 || selfIntersects(pts)) return null;
+  if (totalTurning(pts) > (closed ? 450 : 220)) return null;
+  const points = fitCurve(pts, closed);
+  return points ? { kind: 'curve', points, closed } : null;
+}
+
+// Each side of a polyline fitted to the stroke is itself straight (a gentle arc cut in two
+// by the simplifier is a curve, not a corner).
+function straightSides(pts, poly) {
+  let from = 0;
+  for (let i = 1; i < poly.length; i++) {
+    let to = -1;
+    for (let k = from; k < pts.length; k++) if (pts[k][0] === poly[i][0] && pts[k][1] === poly[i][1]) { to = k; break; }
+    if (to < 0) return false;
+    const seg = dist(poly[i - 1], poly[i]);
+    let dev = 0;
+    for (let k = from; k <= to; k++) dev = Math.max(dev, distToSegment(pts[k], poly[i - 1], poly[i]));
+    if (dev > Math.max(3, 0.03 * seg)) return false;
+    from = to;
+  }
+  return true;
 }
 
 function corners(pts, L) {

@@ -4,6 +4,7 @@ import { outline, radiusAt } from './ink.js';
 import { PAGE_SIZES, interpPoints } from './model.js';
 import { compile, sample, tickStep } from './expr.js';
 import { mathImage } from './mathtex.js';
+import { backdrop } from './pdfbg.js';
 
 export const TEXT_FONT = '"Atkinson Hyperlegible", system-ui, sans-serif';
 
@@ -35,7 +36,7 @@ function strokePath(item) {
   if (item.interp?.show) {
     const pts = interpPoints(item.interp);
     pts.forEach((q, i) => (i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1])));
-    if (item.interp.kind === 'polygon' && item.interp.closed) p.closePath();
+    if ((item.interp.kind === 'polygon' || item.interp.kind === 'curve') && item.interp.closed) p.closePath();
   } else {
     const poly = outline(item.points, item.width, item.tool !== 'highlighter');
     poly.forEach((q, i) => (i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1])));
@@ -216,8 +217,19 @@ export function drawItem(ctx, item) {
   }
 }
 
+// Extra papers (Seyès, Cornell, planner…) come from the optional Kahie Extras and register themselves here.
+// A drawer receives (rect, paper) and returns { lines, dots?, texts? }. Without the extras such a page shows as blank paper.
+const extraPapers = new Map();
+export function registerTemplate(name, drawer) { extraPapers.set(name, drawer); }
+export function unregisterTemplates() { extraPapers.clear(); }
+export const extraTemplateNames = () => [...extraPapers.keys()];
+
 // Template lines for a world rectangle (paper rect or visible area).
 export function templateLines(template, rect, paper) {
+  if (extraPapers.has(template)) {
+    const r = extraPapers.get(template)(rect, paper) || {};
+    return { lines: r.lines || [], dots: r.dots || [], texts: r.texts || [] };
+  }
   const lines = [], dots = [];
   const { x, y, w, h } = rect;
   if (template === 'lined') {
@@ -239,11 +251,11 @@ export function templateLines(template, rect, paper) {
     for (let i = Math.ceil(x / step) * step; i <= x + w; i += step)
       for (let j = Math.ceil(y / step) * step; j <= y + h; j += step) dots.push([i, j]);
   }
-  return { lines, dots };
+  return { lines, dots, texts: [] };
 }
 
 export function drawTemplate(ctx, template, rect, paper, scale = 1) {
-  const { lines, dots } = templateLines(template, rect, paper);
+  const { lines, dots, texts } = templateLines(template, rect, paper);
   if (dots.length > 40000) return;
   for (const l of lines) {
     ctx.strokeStyle = l.c;
@@ -253,6 +265,8 @@ export function drawTemplate(ctx, template, rect, paper, scale = 1) {
   ctx.fillStyle = '#b8c0cc';
   const r = 1.3 / Math.max(scale, 0.6);
   for (const d of dots) { ctx.beginPath(); ctx.arc(d[0], d[1], r, 0, Math.PI * 2); ctx.fill(); }
+  ctx.textBaseline = 'alphabetic';
+  for (const tx of texts) { ctx.font = `${tx.size}px ${TEXT_FONT}`; ctx.fillStyle = tx.c; ctx.fillText(tx.s, tx.x, tx.y); }
 }
 
 // Draw a whole page in world coordinates (ctx already transformed).
@@ -269,8 +283,14 @@ export function drawPage(ctx, page, { visible, scale = 1, hidden = null, paperSh
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, paper.w, paper.h);
     ctx.restore();
-    if (page.background) {
-      const img = getImage(page.background.src);
+    const bg = page.background;
+    if (bg?.pdf) {
+      // A PDF page: drawn by pdf.js for the part in view at the current zoom (vector, so always sharp).
+      const m = ctx.getTransform();
+      const b = backdrop(bg, visible || { x: 0, y: 0, w: paper.w, h: paper.h }, Math.hypot(m.a, m.b));
+      if (b) ctx.drawImage(b.canvas, b.x, b.y, b.w, b.h);
+    } else if (bg) {
+      const img = getImage(bg.src);
       if (img) ctx.drawImage(img, 0, 0, paper.w, paper.h);
     }
     ctx.save();
