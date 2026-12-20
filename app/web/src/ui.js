@@ -103,7 +103,7 @@ export function showHelp() {
     [t('math') + ' / ' + t('plot'), ['M', 'G']],
     [t('undo') + ' / ' + t('redo'), ['Ctrl', 'Z', '·', 'Ctrl', 'Shift', 'Z']],
     [t('scDelete'), ['Del']], [t('scDuplicate'), ['Ctrl', 'D']],
-    [t('scZoom'), ['+', '−']], [t('fitPage'), ['0']], [t('scPan'), ['Space']],
+    [t('scZoom'), ['+', '−']], [t('fitPage'), ['0']], [t('fullscreen'), ['F']], [t('scPan'), ['Space']],
     [t('scDeselect'), ['Esc']], [t('scSearch'), ['/']], [t('shortcuts'), ['?']],
   ];
   const list = h('ul', { class: 'shortcuts' }, rows.map(([label, keys]) => h('li', {},

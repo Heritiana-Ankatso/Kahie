@@ -172,7 +172,11 @@ test('service worker precaches every app module and vendored file', async () => 
   const fs = await import('node:fs');
   const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
   const listed = new Set([...sw.matchAll(/'([^']+)'/g)].map((m) => m[1]));
-  for (const f of fs.readdirSync(new URL('../src/', import.meta.url))) assert.ok(listed.has('src/' + f), `sw.js misses src/${f}`);
+  for (const f of fs.readdirSync(new URL('../src/', import.meta.url), { withFileTypes: true })) {
+    // src/extras/ is the optional download: it must NOT be precached (see extras.test.mjs).
+    if (f.isDirectory()) { assert.ok(![...listed].some((x) => x.startsWith('src/' + f.name + '/')), `sw.js precaches the optional ${f.name}/`); continue; }
+    assert.ok(listed.has('src/' + f.name), `sw.js misses src/${f.name}`);
+  }
   for (const f of ['vendor/mathjax/tex-svg-full.js', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs']) {
     assert.ok(listed.has(f), `sw.js misses ${f}`);
     assert.ok(fs.existsSync(new URL('../' + f, import.meta.url)), `${f} missing on disk`);

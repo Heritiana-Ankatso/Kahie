@@ -17,6 +17,9 @@ export const PAGE_SIZES = {
 };
 
 export const TEMPLATES = ['blank', 'lined', 'grid', 'dots', 'axes'];
+// Papers that come with the optional Kahie Extras download. A page keeps its paper name even where the
+// extras are not installed (it then shows as blank paper), so a backup restored on another device is not altered.
+export const EXTRA_TEMPLATES = ['seyes', 'cornell', 'planner', 'checklist', 'meeting'];
 
 export function newNotebook(title, color = '#3b6fd8') {
   const now = Date.now();
@@ -37,6 +40,7 @@ const clone = (x) => (typeof structuredClone === 'function' ? structuredClone(x)
 //   { t: 'add',    entries: [{ index, item }] }
 //   { t: 'remove', entries: [{ index, item }] }
 //   { t: 'update', before: [item], after: [item] }
+//   { t: 'batch',  ops: [op, …] }   several ops that undo and redo as one step (e.g. a partial erase)
 export function opAdd(page, items) {
   let index = page.items.length;
   return { t: 'add', entries: items.map((item) => ({ index: index++, item: clone(item) })) };
@@ -61,8 +65,13 @@ export function opUpdate(page, afterItems) {
   return { t: 'update', before, after };
 }
 
+export function opBatch(ops) {
+  return { t: 'batch', ops: ops.filter((o) => !isEmptyOp(o)) };
+}
+
 export function invert(op) {
   switch (op.t) {
+    case 'batch': return { t: 'batch', ops: op.ops.map(invert).reverse() };
     case 'add': return { t: 'remove', entries: op.entries };
     case 'remove': return { t: 'add', entries: op.entries };
     case 'update': return { t: 'update', before: op.after, after: op.before };
@@ -71,7 +80,9 @@ export function invert(op) {
 }
 
 export function applyOp(page, op) {
-  if (op.t === 'add') {
+  if (op.t === 'batch') {
+    for (const o of op.ops) applyOp(page, o);
+  } else if (op.t === 'add') {
     const sorted = [...op.entries].sort((a, b) => a.index - b.index);
     for (const { index, item } of sorted) page.items.splice(Math.min(index, page.items.length), 0, clone(item));
   } else if (op.t === 'remove') {
@@ -88,6 +99,7 @@ export function applyOp(page, op) {
 }
 
 export function isEmptyOp(op) {
+  if (op.t === 'batch') return op.ops.length === 0;
   return op.t === 'update' ? op.after.length === 0 : op.entries.length === 0;
 }
 
@@ -205,7 +217,7 @@ export function normaliseImport(data) {
   const pages = data.pages
     .filter((p) => idMap.has(p.notebookId))
     .map((p) => ({
-      ...newPage(idMap.get(p.notebookId), { title: p.title || '', template: TEMPLATES.includes(p.template) ? p.template : 'blank', size: p.size in PAGE_SIZES ? p.size : 'A4', order: p.order || 0 }),
+      ...newPage(idMap.get(p.notebookId), { title: p.title || '', template: TEMPLATES.includes(p.template) || EXTRA_TEMPLATES.includes(p.template) ? p.template : 'blank', size: p.size in PAGE_SIZES ? p.size : 'A4', order: p.order || 0 }),
       items: Array.isArray(p.items) ? p.items : [],
       background: p.background || null,
     }));
