@@ -297,7 +297,7 @@ impl Snapper {
                 }
             }
             // Drawn figures are exact already; their points snap while they are drawn.
-            Shape::Figure(_) => shape.clone(),
+            Shape::Curve { .. } | Shape::Figure(_) => shape.clone(),
         }
     }
 }
@@ -337,6 +337,10 @@ pub fn key_points(shape: &Shape) -> Vec<Point> {
             v
         }
         Shape::Ellipse { cx, cy, .. } => vec![Point::xy(*cx, *cy)],
+        Shape::Curve { points, closed } => match (points.first(), points.last()) {
+            (Some(a), Some(b)) if !closed => vec![*a, *b],
+            _ => vec![],
+        },
         Shape::Figure(f) => f.key_points(),
     }
 }

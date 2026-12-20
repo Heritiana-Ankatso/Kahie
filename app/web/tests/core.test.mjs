@@ -107,6 +107,36 @@ test('shapes: rectangle and triangle', () => {
   assert.equal(t.label, 'triangle');
 });
 
+test('shapes: an open arc tidies to a smooth curve, not segments', () => {
+  for (const to of [1.2, 2, 2.8]) {
+    const arc = jitter(Array.from({ length: 61 }, (_, i) => [100 + 100 * Math.cos(i / 60 * to), 100 + 100 * Math.sin(i / 60 * to)]));
+    const r = recognize(arc);
+    assert.equal(r.kind, 'curve', `arc of ${to} rad`);
+    assert.ok(!r.closed && r.points.length > 20);
+    for (const p of r.points) assert.ok(Math.abs(Math.hypot(p[0] - 100, p[1] - 100) - 100) < 4);
+  }
+});
+
+test('shapes: a wavy stroke is a curve, a zig-zag keeps its corners', () => {
+  const wave = jitter(Array.from({ length: 81 }, (_, i) => [i * 3, 30 * Math.sin(i / 80 * 2 * Math.PI)]));
+  assert.equal(recognize(wave).kind, 'curve');
+  const zig = recognize(jitter(along([[0, 0], [100, 0], [0, 80], [100, 80]])));
+  assert.equal(zig.kind, 'polygon');
+  assert.equal(zig.closed, false);
+  const v = recognize(jitter(along([[0, 0], [60, 90], [120, 0]])));
+  assert.equal(v.kind, 'polygon');
+});
+
+test('shapes: a freeform loop becomes a closed curve', () => {
+  const pts = Array.from({ length: 101 }, (_, i) => {
+    const a = i / 100 * 2 * Math.PI, r = 80 * (1 + 0.3 * Math.cos(a) + 0.2 * Math.sin(2 * a));
+    return [200 + r * Math.cos(a), 200 + r * Math.sin(a)];
+  });
+  const r = recognize(jitter(pts));
+  assert.ok(r.kind === 'curve' || r.kind === 'ellipse');
+  if (r.kind === 'curve') { assert.ok(r.closed); assert.deepEqual(r.points[0], r.points[r.points.length - 1]); }
+});
+
 test('shapes: scribble is not recognised', () => {
   const pts = Array.from({ length: 120 }, (_, i) => [i * 3, 40 * Math.sin(i / 3) + (i % 7) * 5, 0.5]);
   assert.equal(recognize(pts), null);

@@ -36,7 +36,7 @@ function strokePath(item) {
   if (item.interp?.show) {
     const pts = interpPoints(item.interp);
     pts.forEach((q, i) => (i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1])));
-    if (item.interp.kind === 'polygon' && item.interp.closed) p.closePath();
+    if ((item.interp.kind === 'polygon' || item.interp.kind === 'curve') && item.interp.closed) p.closePath();
   } else {
     const poly = outline(item.points, item.width, item.tool !== 'highlighter');
     poly.forEach((q, i) => (i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1])));
