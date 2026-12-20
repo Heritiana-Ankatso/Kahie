@@ -156,6 +156,7 @@ export function itemBounds(item) {
 // Points describing a recognised shape (used for bounds and hit tests).
 export function interpPoints(interp) {
   if (interp.kind === 'line') return [interp.a, interp.b];
+  if (interp.kind === 'curve') return interp.points;
   if (interp.kind === 'polygon') return interp.closed ? [...interp.points, interp.points[0]] : interp.points;
   if (interp.kind === 'ellipse') {
     const out = [];

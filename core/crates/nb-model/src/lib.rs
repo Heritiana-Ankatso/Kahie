@@ -162,7 +162,9 @@ impl Similarity {
                 *a = self.point(a);
                 *b = self.point(b);
             }
-            Shape::Polygon { points, .. } => points.iter_mut().for_each(|p| *p = self.point(p)),
+            Shape::Polygon { points, .. } | Shape::Curve { points, .. } => {
+                points.iter_mut().for_each(|p| *p = self.point(p))
+            }
             Shape::Ellipse {
                 cx, cy, rx, ry, angle, ..
             } => {

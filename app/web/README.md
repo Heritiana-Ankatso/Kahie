@@ -10,7 +10,7 @@ An offline, installable notebook and maths workspace for stylus, touch and keybo
 | Pages | A4, A5, A4 landscape, Letter and infinite canvas; blank, lined, squared, dotted and axes paper |
 | Ink | Pressure-sensitive pen, highlighter, eraser (*Stroke*: whole strokes; *Part*: only the part you rub, as one undo step; it erases ink only, so text, maths, plots and images are removed with Select), undo/redo, smoothing |
 | Palm rejection | After the first stylus touch, fingers only pan and zoom (can be turned back on with *Draw with finger*) |
-| Shapes | Hold the pen still at the end of a stroke to turn it into a clean line, circle, ellipse, rectangle, triangle or polygon. The raw ink is kept, and *Show my ink* switches back. In Advanced mode, *Tidy shapes* does this automatically |
+| Shapes | Hold the pen still at the end of a stroke to turn it into a clean line, circle, ellipse, rectangle, triangle, polygon or smooth curve (a curve stays a curve, with real corners kept sharp). The raw ink is kept, and *Show my ink* switches back. In Advanced mode, *Tidy shapes* does this automatically |
 | Text | Typed text boxes, wrapped and editable |
 | Maths | LaTeX blocks rendered by MathJax, with a live preview and a snippet bar |
 | Plots | Functions of `x` (`y = x^2 - 2`, `2sin(x)`, `1/x`, …) over a chosen window; a line that cannot be read is flagged while typing. The expression parser is safe (no `eval`) |
