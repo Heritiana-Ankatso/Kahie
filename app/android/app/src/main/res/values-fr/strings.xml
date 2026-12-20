@@ -25,6 +25,7 @@
     <string name="last_page">Un cahier garde au moins une page.</string>
     <string name="notebooks">Cahiers</string>
     <string name="new_notebook">Nouveau cahier</string>
+    <string name="lib_import_pdf">Importer un PDF</string>
     <string name="rename">Renommer</string>
     <string name="untitled">Cahier sans titre</string>
     <string name="more">Plus</string>
@@ -254,6 +255,7 @@
     <string name="insert_camera">Photo de l\'appareil photo</string>
     <string name="insert_clipboard">Texte ou image du presse-papiers</string>
     <string name="insert_file">Fichier (pièce jointe)</string>
+    <string name="insert_pdf">Pages d’un PDF (pour écrire dessus)</string>
     <string name="clipboard_empty">Le presse-papiers est vide</string>
     <string name="image_unsupported">Ce format d’image n’est pas pris en charge. Utilisez JPEG, PNG, WebP, GIF, HEIC, AVIF, BMP, TIFF ou SVG.</string>
     <string name="no_camera">Aucune application d\'appareil photo</string>
@@ -346,7 +348,7 @@
     <string name="tut_org_2">Ouvrez la liste des pages : Plus → Pages.</string>
     <string name="tut_org_3">Créez un cahier : Plus → Cahiers → Nouveau cahier.</string>
     <string name="tut_pdf_title">Annoter un PDF</string>
-    <string name="tut_pdf_1">Ouvrez un PDF : Plus → Cahiers → Plus → Importer un PDF, ou essayez une fiche d\'exemple.</string>
+    <string name="tut_pdf_1">Ouvrez un PDF : Plus → Cahiers → Importer un PDF, ou essayez une fiche d\'exemple.</string>
     <string name="tut_pdf_2">Choisissez le surligneur et passez sur une ligne de texte.</string>
     <string name="tut_pdf_3">Choisissez le stylo et écrivez une réponse sur le PDF.</string>
     <string name="tut_pdf_4">Besoin de place ? Ajoutez une page vierge après celle-ci avec +.</string>

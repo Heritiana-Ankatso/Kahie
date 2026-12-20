@@ -5,7 +5,8 @@
 //! a segment, a triangle, a rectangle or square, a regular polygon when the sides are nearly
 //! equal, any other polygon or polyline (with its turns snapped to 15° steps), a circle or an
 //! ellipse. A smooth open stroke that is none of those becomes a quadratic curve or, when that
-//! does not fit, a cubic Bézier curve. A dot becomes a marked point.
+//! does not fit, a cubic Bézier curve. A dot becomes a marked point. A smooth stroke that
+//! needs several Bézier pieces keeps the tidied curve recognition gave it.
 //!
 //! Behind the `tidy-maths` feature, so the mode can ship as an optional module.
 
@@ -78,6 +79,9 @@ fn dot(pts: &[Point], width: f64) -> Option<Point> {
 pub fn from_shape(shape: &Shape) -> Option<Figure> {
     match shape {
         Shape::Figure(f) => Some(f.clone()),
+        // A chain of Bézier pieces has no single figure: the stroke is fitted again as one
+        // curve ([`figure_for`]), or keeps its tidied curve.
+        Shape::Curve { .. } => None,
         Shape::Line { a, b } => Some(Figure::Segment {
             a: *a,
             b: *b,

@@ -4,7 +4,8 @@
 # Ink written over a plot must show (plots lie under the ink).
 # Last, the stylus and finger defaults: a stylus stroke draws, a finger dragged over it erases it,
 # and a finger tap selects a stroke; tapping a colour then recolours it. On a tablet size: the page panel, the area eraser, dragging a page,
-# and focus mode. The customize-toolbar dialog opens from More.
+# and focus mode. The customize-toolbar dialog opens from More. Last, writing on an imported PDF
+# survives a restart and the PDF export keeps the PDF page under the writing.
 # Run from the repository root with an emulator attached (CI: android.yml, job "smoke").
 set -Eeuo pipefail
 APK=${APK:-app/android/app/build/outputs/apk/debug/app-debug.apk}
@@ -388,9 +389,9 @@ echo "smoke: page drag OK"
 step "customize toolbar"; press "More"; sleep 2; press "Customize toolbar"; sleep 2; dump
 has "Hide Pen from the bar" || { echo "customize toolbar dialog did not open"; false; }
 shot customize 0; press "Cancel"; sleep 2
-# The quick toolbox floats on the page; its customize dialog opens from More and closes.
+# The quick toolbox repeats the bar's tools, so it is off by default; its customize dialog opens from More and closes.
 step "quick toolbox"; dump
-has "Quick toolbox: drag to move, tap to fold" || { echo "quick toolbox is not on the page"; false; }
+has "Quick toolbox: drag to move, tap to fold" && { echo "quick toolbox is on the page by default"; false; }
 press "More"; sleep 2; press "Customize quick toolbox"; sleep 2; dump
 has "Suggest the tools I use most" || { echo "customize quick toolbox dialog did not open"; false; }
 press "Cancel"; sleep 2
@@ -431,3 +432,60 @@ if grep -E "FATAL EXCEPTION|AndroidRuntime: .*Exception" "$OUT/logcat.txt"; then
   echo "app crashed in focus mode"; crashlog; exit 1
 fi
 echo "smoke: focus mode OK"
+
+# ---- write on an imported PDF ----
+# The PDF tutorial's sample worksheet is imported after the page shown (the system file picker of
+# Import a PDF cannot be driven reliably with adb). A stylus stroke shows on top of the PDF page and
+# is still there after a restart; Send as PDF keeps the PDF page itself under the writing (the app
+# logs "kept as the original PDF"; it logs "pages as pictures instead" when it falls back).
+step "write on a PDF"
+# Press $1 in the open menu, scrolling it up when it is below the screen's edge.
+menu_press() {
+  local i
+  for i in 1 2 3 4; do
+    if press "$1" >/dev/null 2>&1; then return 0; fi
+    adb shell input swipe $((W / 2)) $((H * 85 / 100)) $((W / 2)) $((H * 45 / 100)) 400; sleep 1
+  done
+  echo "menu item not found: $1"; return 1
+}
+adb logcat -c
+tap "More"; sleep 2
+menu_press "Tutorials"; sleep 2
+press "Annotate a PDF"; sleep 2
+press "Sample worksheet"; sleep 6
+press "Stop" || true; sleep 2
+adb shell pidof app.kahie >/dev/null || { echo "app is not running after importing a PDF"; crashlog; exit 1; }
+px0=$((W * 2 / 10)); px1=$((W * 8 / 10)); py0=$((H * 40 / 100)); py1=$((H * 46 / 100))
+adb exec-out screencap -p > "$OUT/pdf-before.png"
+adb shell input stylus swipe "$px0" "$py0" "$px1" "$py1" 700
+adb shell input stylus swipe "$px0" "$py1" "$px1" "$py0" 700
+sleep 3
+adb exec-out screencap -p > "$OUT/pdf-ink.png"
+python3 app/android/ci/ink_check.py "$OUT/pdf-before.png" "$OUT/pdf-ink.png" "$px0" "$py0" "$px1" "$py1" \
+  || { echo "ink did not show on the PDF page"; false; }
+# Restart (the page is saved on pause): the writing is still on the PDF page.
+adb shell input keyevent 3; sleep 2
+adb shell am force-stop app.kahie
+adb shell am start -W -n app.kahie/.MainActivity
+sleep 6
+adb exec-out screencap -p > "$OUT/pdf-restarted.png"
+python3 app/android/ci/ink_check.py "$OUT/pdf-before.png" "$OUT/pdf-restarted.png" "$px0" "$py0" "$px1" "$py1" \
+  || { echo "the writing on the PDF page was gone after a restart"; false; }
+# The Notebooks screen offers Import a PDF; its More menu has Send as PDF.
+tap "More"; sleep 2; press "Notebooks"; sleep 3; dump
+# The header's actions scroll sideways when they don't fit; slide them once if needed.
+if ! has "Import a PDF" && xy=$(python3 app/android/ci/ui.py "$OUT/ui.xml" "Trash"); then
+  read -r hx hy <<<"$xy"; adb shell input swipe "$hx" "$hy" $(( hx - 600 )) "$hy" 300; sleep 1; dump
+fi
+has "Import a PDF" || { echo "no Import a PDF on the Notebooks screen"; python3 app/android/ci/ui.py "$OUT/ui.xml" --labels; false; }
+[ -z "${hx:-}" ] || { adb shell input swipe $(( hx - 600 )) "$hy" "$hx" "$hy" 300; sleep 1; }
+press "More"; sleep 2
+menu_press "Send as PDF…"; sleep 8
+adb shell input keyevent 4; sleep 2
+adb logcat -d > "$OUT/logcat.txt"
+grep -E "PDF export: [1-9][0-9]* of [0-9]+ pages kept as the original PDF" "$OUT/logcat.txt" \
+  || { grep -E "PDF export" "$OUT/logcat.txt" || true; echo "the PDF export did not keep the PDF page"; false; }
+if grep -E "FATAL EXCEPTION|AndroidRuntime: .*Exception" "$OUT/logcat.txt"; then
+  echo "app crashed with a PDF"; crashlog; exit 1
+fi
+echo "smoke: write on a PDF OK"

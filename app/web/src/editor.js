@@ -3,11 +3,13 @@
 import { t } from './i18n.js';
 import { h, modal, menu, toast, pickFile, readAsDataURL, confirmBox, showHelp, choiceGroup } from './ui.js';
 import { icon } from './icons.js';
-import { History, opAdd, opRemove, opUpdate, uid, itemBounds, interpPoints, translateItem, rectsIntersect, unionBounds, TEMPLATES, PAGE_SIZES } from './model.js';
-import { finishPoints, hitPolyline, segmentHitsPolyline } from './ink.js';
+import { History, opAdd, opRemove, opUpdate, opBatch, uid, itemBounds, interpPoints, translateItem, rectsIntersect, unionBounds, TEMPLATES, PAGE_SIZES } from './model.js';
+import { finishPoints, hitPolyline, segmentHitsPolyline, erasePieces } from './ink.js';
 import { recognize } from './shapes.js';
-import { drawPage, drawItem, drawWetSegment, drawStroke, pageSize, textHeight, setImageLoadHandler } from './render.js';
+import { stripIds, usable, byCategory, pushRecent, PROFILES, PROFILE_IDS } from './tools.js';
+import { drawPage, drawItem, drawWetSegment, drawStroke, pageSize, textHeight, setImageLoadHandler, extraTemplateNames } from './render.js';
 import { onMathReady, texToSvg } from './mathtex.js';
+import { onPdfReady } from './pdfbg.js';
 import { compile } from './expr.js';
 import { pageToPngBlob, pageToSvg, download, safeName, printPages } from './export.js';
 
@@ -17,8 +19,8 @@ const WIDTHS = { pen: [1.6, 3, 6], highlighter: [12, 20, 32], eraser: [8, 18, 40
 const MATH_SNIPPETS = ['\\frac{a}{b}', '\\sqrt{x}', 'x^{2}', 'x_{n}', '\\int_{a}^{b}', '\\sum_{k=1}^{n}', '\\lim_{x\\to 0}', '\\pi', '\\le', '\\ge', '\\ne', '\\infty', '\\to', '\\vec{u}', '\\in', '\\mathbb{R}'];
 
 export class Editor {
-  constructor(root, { page, notebook, pageIds, settings, saveSettings, save, back, goto, addPage }) {
-    Object.assign(this, { root, page, notebook, pageIds, settings, saveSettings, saveFn: save, back, goto, addPage });
+  constructor(root, { page, notebook, pageIds, settings, saveSettings, save, back, goto, addPage, extras = null, openExtras = null }) {
+    Object.assign(this, { root, page, notebook, pageIds, settings, saveSettings, saveFn: save, back, goto, addPage, openExtras });
     this.history = new History(page);
     this.view = { s: 1, ox: 0, oy: 0 };
     this.tool = settings.tool || 'pen';
@@ -28,18 +30,26 @@ export class Editor {
     this.hidden = new Set();
     this.inline = null;
     this.dirty = false;
+    this.ext = extras ? extras.create(this) : null; // the optional Kahie Extras, when downloaded
     this.build();
+    this.ext?.attach?.();
     this.cleanup = [];
     this.cleanup.push(onMathReady(() => this.requestRender()));
     setImageLoadHandler(() => this.requestRender());
     const ro = new ResizeObserver(() => this.resize());
     ro.observe(this.stage);
     this.cleanup.push(() => ro.disconnect());
+    this.cleanup.push(onPdfReady(() => this.requestRender())); // a PDF page redrawn sharp for this zoom
     const onKey = (e) => this.onKey(e);
     const onKeyUp = (e) => { if (e.code === 'Space') this.spaceDown = false; };
     document.addEventListener('keydown', onKey);
     document.addEventListener('keyup', onKeyUp);
     this.cleanup.push(() => { document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKeyUp); });
+    const onPaste = (e) => this.onPaste(e);
+    document.addEventListener('paste', onPaste);
+    this.cleanup.push(() => document.removeEventListener('paste', onPaste));
+    this.stage.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
+    this.stage.addEventListener('drop', (e) => this.onDrop(e));
     const onHide = () => { if (document.visibilityState === 'hidden') this.flush(); };
     document.addEventListener('visibilitychange', onHide);
     window.addEventListener('pagehide', onHide);
@@ -50,6 +60,7 @@ export class Editor {
   destroy() {
     this.commitInline();
     this.flush();
+    this.ext?.dispose?.();
     this.cleanup.forEach((f) => f());
     this.stripFades?.disconnect();
     setImageLoadHandler(() => {});
@@ -79,6 +90,7 @@ export class Editor {
     for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) this.stage.addEventListener(ev, (e) => this['on' + ev](e));
     this.stage.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
     this.stage.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.stage.addEventListener('pointerleave', (e) => { if (!this.action && this.tool === 'eraser') this.clearWet(); this.ext?.hover?.(e, null, null); });
     this.stage.addEventListener('dblclick', (e) => this.onDouble(e));
     this.renderToolbar();
     this.renderPageNav();
@@ -96,20 +108,22 @@ export class Editor {
 
   renderToolbar() {
     const adv = this.settings.mode === 'advanced';
-    const KEY = { pen: 'P', highlighter: 'H', eraser: 'E', select: 'V', text: 'T', math: 'M', plot: 'G' };
-    const toolBtn = (name) => h('button', {
-      class: 'tool' + (this.tool === name ? ' active' : ''), title: t(name) + (KEY[name] ? ` (${KEY[name]})` : ''), 'aria-label': t(name), 'aria-pressed': String(this.tool === name),
-      'aria-keyshortcuts': KEY[name] || null,
-      html: icon(name), onclick: () => this.setTool(name),
+    // The strip: the profile's tools plus the latest others used, gathered by category (see tools.js). Everything else is in the panel.
+    const defs = this.usableDefs();
+    const ids = stripIds({ profile: this.settings.profile, defs, active: this.tool, recent: this.settings.recent });
+    const items = [];
+    let lastCat = null;
+    for (const id of ids) {
+      const d = defs.find((x) => x.id === id);
+      if (lastCat && d.cat !== lastCat) items.push(h('span', { class: 'tb-sep', role: 'separator' }));
+      lastCat = d.cat;
+      items.push(this.defButton(d));
+    }
+    const panelBtn = h('button', {
+      class: 'tool tools-btn', title: t('allTools'), 'aria-label': t('allTools'), 'aria-haspopup': 'dialog', html: icon('toolbox'),
+      onclick: (e) => this.openToolPanel(e.currentTarget),
     });
-    const tools = ['pen', 'highlighter', 'eraser', 'select', 'text'];
-    if (adv) tools.push('math', 'plot', 'hand');
-    const group1 = h('div', { class: 'tb-group', role: 'group' }, tools.map(toolBtn),
-      adv ? h('button', { class: 'tool', title: t('image'), 'aria-label': t('image'), html: icon('image'), onclick: () => this.insertImage() }) : null,
-      adv ? h('button', {
-        class: 'tool toggle' + (this.settings.autoShapes ? ' active' : ''), title: t('shapes'), 'aria-label': t('shapes'), 'aria-pressed': String(!!this.settings.autoShapes),
-        html: icon('wand'), onclick: () => { this.settings.autoShapes = !this.settings.autoShapes; this.saveSettings(); this.renderToolbar(); toast(t(this.settings.autoShapes ? 'shapesOn' : 'shapesOff')); },
-      }) : null);
+    const group1 = h('div', { class: 'tb-group', role: 'group' }, items, panelBtn);
 
     const isHl = this.tool === 'highlighter';
     const palette = isHl ? HL_COLORS : COLORS;
@@ -122,6 +136,12 @@ export class Editor {
 
     const wt = WIDTHS[this.tool] || WIDTHS.pen;
     const curW = this.currentWidth();
+    // The eraser's two ways of working: whole strokes (the default) or only the part you rub.
+    const eraserModes = this.tool === 'eraser' ? h('div', { class: 'tb-group erase-modes', role: 'group', 'aria-label': t('eraseMode') }, ['stroke', 'part'].map((m) => h('button', {
+      class: 'chip' + (this.eraserMode() === m ? ' active' : ''), type: 'button', 'aria-pressed': String(this.eraserMode() === m),
+      title: t(m === 'part' ? 'erasePartHint' : 'eraseWholeHint'),
+      onclick: () => { this.settings.eraserMode = m; this.saveSettings(); this.renderToolbar(); },
+    }, t(m === 'part' ? 'erasePart' : 'eraseWhole')))) : null;
     const widths = h('div', { class: 'tb-group widths' }, wt.map((w, i) => h('button', {
       class: 'width-btn' + (Math.abs(w - curW) < 1e-6 ? ' active' : ''), title: t('width') + ' ' + (i + 1), 'aria-label': t('width') + ' ' + (i + 1), 'aria-pressed': String(Math.abs(w - curW) < 1e-6),
       onclick: () => this.setWidth(w),
@@ -138,7 +158,7 @@ export class Editor {
     // undo/redo, fit, more and the mode switch stay pinned. layoutToolbar() picks one row, two rows, or the toolbar inside the top bar.
     const prev = [...this.toolbar.querySelectorAll('.tb-scroll')].map((s) => s.scrollLeft);
     const toolsStrip = h('div', { class: 'tb-scroll tb-tools' }, group1);
-    const styleStrip = h('div', { class: 'tb-scroll tb-style', role: 'group', 'aria-label': t('style') }, colors, widths);
+    const styleStrip = h('div', { class: 'tb-scroll tb-style', role: 'group', 'aria-label': t('style') }, colors, widths, eraserModes);
     const pin = h('div', { class: 'tb-pin' }, h('div', { class: 'tb-group' }, this.undoBtn, this.redoBtn, fit, more));
     this.toolbar.replaceChildren(toolsStrip, styleStrip, pin, modeBtn);
     this.stripFades?.disconnect();
@@ -176,6 +196,96 @@ export class Editor {
     tb.classList.toggle('stacked', !one && need + 16 > W);
   }
 
+  // ---------- tools by category and level (tools.js) ----------
+  // Every tool the editor offers: { id, cat, level, kind: 'tool' | 'toggle' | 'action', label, key, icon, active(), run() }.
+  allDefs() {
+    const toggleShapes = () => { this.settings.autoShapes = !this.settings.autoShapes; this.saveSettings(); this.renderToolbar(); toast(t(this.settings.autoShapes ? 'shapesOn' : 'shapesOff')); };
+    const defs = [
+      { id: 'pen', cat: 'write', level: 1, kind: 'tool', key: 'P' },
+      { id: 'highlighter', cat: 'write', level: 1, kind: 'tool', key: 'H' },
+      { id: 'eraser', cat: 'erase', level: 1, kind: 'tool', key: 'E' },
+      { id: 'select', cat: 'erase', level: 1, kind: 'tool', key: 'V' },
+      { id: 'hand', cat: 'erase', level: 2, kind: 'tool' },
+      { id: 'text', cat: 'insert', level: 1, kind: 'tool', key: 'T' },
+      { id: 'image', cat: 'insert', level: 2, kind: 'action', run: () => this.insertImage() },
+      { id: 'math', cat: 'maths', level: 2, kind: 'tool', key: 'M' },
+      { id: 'plot', cat: 'maths', level: 2, kind: 'tool', key: 'G' },
+      { id: 'shapes', cat: 'maths', level: 2, kind: 'toggle', icon: 'wand', active: () => !!this.settings.autoShapes, run: toggleShapes },
+    ].map((d) => ({ icon: d.id, label: t(d.id), ...d }));
+    return [...defs, ...(this.ext?.defs?.() || [])];
+  }
+  usableDefs() { return usable(this.allDefs(), this.settings.mode === 'advanced' ? 'advanced' : 'simple'); }
+
+  isDefActive(d) { return d.kind === 'tool' ? this.tool === d.id : d.kind === 'toggle' ? !!d.active?.() : false; }
+
+  runDef(d) {
+    if (d.kind === 'tool') this.setTool(d.id);
+    else { d.run(); this.noteRecent(d.id); this.renderToolbar(); }
+  }
+
+  noteRecent(id) {
+    this.settings.recent = pushRecent(this.settings.recent, id);
+    this.saveSettings();
+  }
+
+  defButton(d) {
+    const on = this.isDefActive(d);
+    return h('button', {
+      class: 'tool' + (d.kind === 'toggle' ? ' toggle' : '') + (on ? ' active' : ''), type: 'button',
+      title: d.label + (d.key ? ` (${d.key})` : ''), 'aria-label': d.label, 'aria-keyshortcuts': d.key || null,
+      'aria-pressed': d.kind === 'action' ? null : String(on), html: d.iconHtml || icon(d.icon), onclick: () => this.runDef(d),
+    });
+  }
+
+  // The panel of every tool available, by category, basic ones first. Also where the way of working is chosen.
+  openToolPanel(anchor) {
+    document.querySelectorAll('.tool-panel').forEach((m) => m.remove());
+    const adv = this.settings.mode === 'advanced';
+    const all = this.allDefs();
+    const groups = byCategory(usable(all, adv ? 'advanced' : 'simple'));
+    const hiddenAdvanced = !adv && all.some((d) => d.level === 2);
+    const catLabel = { write: 'cWrite', erase: 'cErase', insert: 'cInsert', maths: 'cMaths', geometry: 'cGeometry', present: 'cPresent' };
+    const profileKey = { notes: 'pNotes', maths: 'pMaths', teach: 'pTeach', sketch: 'pSketch' };
+    let panel;
+    const close = () => { panel.remove(); document.removeEventListener('pointerdown', off, true); document.removeEventListener('keydown', onKey, true); anchor.focus?.(); };
+    const off = (e) => { if (!panel.contains(e.target) && !anchor.contains(e.target)) { panel.remove(); document.removeEventListener('pointerdown', off, true); document.removeEventListener('keydown', onKey, true); } };
+    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    const item = (d) => h('button', {
+      class: 'tp-item' + (this.isDefActive(d) ? ' active' : ''), type: 'button', 'aria-pressed': d.kind === 'action' ? null : String(this.isDefActive(d)),
+      onclick: () => { close(); this.runDef(d); },
+    }, h('span', { class: 'tp-ico', html: d.iconHtml || icon(d.icon, 20) }), h('span', { class: 'tp-name' }, d.label),
+    d.level === 3 ? h('span', { class: 'tp-tag' }, t('tagExtra')) : null, d.key ? h('kbd', {}, d.key) : null);
+    panel = h('div', { class: 'tool-panel', role: 'dialog', 'aria-label': t('allTools') },
+      h('div', { class: 'tp-profiles', role: 'group', 'aria-label': t('toolsSetup') }, h('span', { class: 'tp-lead' }, t('toolsSetup')),
+        PROFILE_IDS.map((p) => h('button', {
+          class: 'chip' + (this.settings.profile === p ? ' active' : ''), type: 'button', 'aria-pressed': String(this.settings.profile === p),
+          onclick: () => { close(); this.applyProfile(p); },
+        }, t(profileKey[p])))),
+      groups.map((g) => h('section', { class: 'tp-cat' }, h('h3', {}, t(catLabel[g.cat])), h('div', { class: 'tp-grid' }, g.items.map(item)))),
+      this.ext?.optionsEl ? h('section', { class: 'tp-cat' }, h('h3', {}, t('cOptions')), this.ext.optionsEl()) : null,
+      hiddenAdvanced ? h('button', { class: 'tp-link', type: 'button', onclick: () => { close(); this.toggleMode(); } }, t('showAdvanced')) : null,
+      !this.ext && this.openExtras ? h('button', { class: 'tp-link', type: 'button', onclick: () => { close(); this.openExtras(); } }, t('getExtras')) : null);
+    document.body.appendChild(panel);
+    const r = anchor.getBoundingClientRect();
+    const w = panel.offsetWidth, hh = panel.offsetHeight;
+    panel.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + 'px';
+    panel.style.top = Math.max(8, Math.min(window.innerHeight - hh - 8, r.bottom + 6)) + 'px';
+    setTimeout(() => document.addEventListener('pointerdown', off, true), 0);
+    document.addEventListener('keydown', onKey, true);
+    (panel.querySelector('.tp-item.active') || panel.querySelector('.tp-item'))?.focus();
+  }
+
+  // A profile sets the toolbar's tools and the level (Advanced or not); nothing is lost: the panel still lists every tool.
+  applyProfile(id) {
+    const p = PROFILES[id];
+    if (!p) return;
+    this.settings.profile = id;
+    this.settings.mode = p.mode;
+    this.saveSettings();
+    const stillThere = this.usableDefs().some((d) => d.id === this.tool);
+    if (!stillThere) this.setTool('pen'); else this.renderToolbar();
+  }
+
   toggleMode() {
     this.settings.mode = this.settings.mode === 'advanced' ? 'simple' : 'advanced';
     if (this.settings.mode === 'simple' && ['math', 'plot', 'hand'].includes(this.tool)) this.tool = 'pen';
@@ -197,9 +307,13 @@ export class Editor {
     return this.settings['w_' + tool] ?? WIDTHS[tool][1];
   }
 
+  eraserMode() { return this.settings.eraserMode === 'part' ? 'part' : 'stroke'; }
+
   setTool(name) {
     this.commitInline();
+    this.ext?.toolChanged?.(name, this.tool);
     this.tool = name;
+    if (this.allDefs().some((d) => d.id === name && d.kind === 'tool')) this.noteRecent(name);
     if (name !== 'select') this.clearSelection();
     this.settings.tool = ['pen', 'highlighter', 'eraser', 'select', 'text'].includes(name) ? name : this.settings.tool;
     this.saveSettings();
@@ -242,6 +356,7 @@ export class Editor {
       { label: t('print'), onClick: () => printPages([p]) },
       { sep: true },
       { label: t('fingerDraw'), checked: !!this.settings.fingerDraw, toggle: true, onClick: () => { this.settings.fingerDraw = !this.settings.fingerDraw; this.saveSettings(); } },
+      ...(document.fullscreenEnabled ? [{ label: t('fullscreen'), hint: 'F', onClick: () => this.toggleFullscreen() }] : []),
       { label: t('shortcuts'), hint: '?', onClick: showHelp },
       { sep: true },
       { label: t('clear'), danger: true, onClick: async () => {
@@ -256,7 +371,7 @@ export class Editor {
     let template = p.template, size = p.size;
     const custom = p.size === 'custom';
     const ok = await modal(t('pageSetup').replace(/…$/, ''), h('div', {},
-      h('h3', {}, t('template')), choiceGroup(TEMPLATES, template, t('template'), (v) => (template = v)),
+      h('h3', {}, t('template')), choiceGroup([...TEMPLATES, ...extraTemplateNames()], template, t('template'), (v) => (template = v)),
       custom ? null : [h('h3', {}, t('size')), choiceGroup(Object.keys(PAGE_SIZES), size, t('size'), (v) => (size = v))]),
     [{ label: t('cancel'), value: false }, { label: t('ok'), value: true, primary: true }]);
     if (!ok || (template === p.template && size === p.size)) return;
@@ -333,6 +448,7 @@ export class Editor {
     if (moving) {
       for (const it of this.previewItems()) drawItem(ctx, it);
     }
+    if (this.liveItems) for (const it of this.liveItems) drawItem(ctx, it);
     // Selection outline
     if (this.sel.size) {
       const items = moving ? this.previewItems() : this.selectedItems();
@@ -364,6 +480,7 @@ export class Editor {
       ctx.restore();
     }
     this.positionSelectionBar();
+    this.ext?.render?.();
   }
 
   // ---------- items ----------
@@ -496,6 +613,9 @@ export class Editor {
     const [wx, wy] = this.toWorld(sx, sy);
     const pressure = e.pointerType === 'pen' ? e.pressure || 0.5 : 0.5;
     const base = { pointerId: e.pointerId, pointerType: e.pointerType };
+    // The Extras (ruler edge, laser pointer…) may take the pointer; they return an action or null.
+    const extra = this.ext?.startTool?.(e, wx, wy, sx, sy, base);
+    if (extra) { this.action = extra; return; }
     switch (this.tool) {
       case 'pen':
       case 'highlighter': {
@@ -557,9 +677,16 @@ export class Editor {
     const [sx, sy] = this.localXY(e);
     if (p) { p.x = sx; p.y = sy; }
     const a = this.action;
-    if (!a) return;
+    if (!a) {
+      if (e.pointerType !== 'touch') {
+        if (this.tool === 'eraser') this.drawEraserCursor(sx, sy);
+        this.ext?.hover?.(e, sx, sy);
+      }
+      return;
+    }
     if (a.kind === 'gesture') return this.moveGesture();
     if (a.pointerId !== e.pointerId) return;
+    if (a.kind === 'ext') { const [ex, ey] = this.toWorld(sx, sy); a.move?.(e, ex, ey, sx, sy); return; }
     if (a.kind === 'pan') {
       this.userMoved = true;
       this.view.ox += sx - a.last[0];
@@ -572,10 +699,14 @@ export class Editor {
       const isHl = this.tool === 'highlighter';
       const color = this.currentColor(), width = this.currentWidth();
       this.prepWet();
+      const lag = this.stabilizeLag();
       for (const ce of events.length ? events : [e]) {
         const [cx, cy] = this.localXY(ce);
-        const [wx, wy] = this.toWorld(cx, cy);
+        const [rx, ry] = this.toWorld(cx, cy);
+        a.raw = [rx, ry];
         const last = a.pts[a.pts.length - 1];
+        // Stabilisation (Extras): the line follows the pen with a lag, which irons out hand tremor.
+        const wx = lag ? last[0] + (rx - last[0]) * (1 - lag) : rx, wy = lag ? last[1] + (ry - last[1]) * (1 - lag) : ry;
         if (Math.hypot(wx - last[0], wy - last[1]) * this.view.s < 0.6) continue;
         const pr = e.pointerType === 'pen' ? (ce.pressure || 0.5) : 0.5;
         const pt = [wx, wy, last[2] * 0.6 + pr * 0.4];
@@ -629,13 +760,10 @@ export class Editor {
     if (a.pointerId !== e.pointerId) return;
     this.action = null;
     clearTimeout(this.holdTimer);
-    if (a.kind === 'ink') this.finishInk(a);
+    if (a.kind === 'ext') a.up?.(e);
+    else if (a.kind === 'ink') this.finishInk(a);
     else if (a.kind === 'erase') {
-      this.clearWet();
-      const ids = [...a.removed];
-      this.hidden.clear();
-      if (ids.length) this.apply(opRemove(this.page, ids));
-      else this.requestRender();
+      this.finishErase(a);
     } else if (a.kind === 'move') {
       if (Math.hypot(a.dx, a.dy) * this.view.s > 1) this.apply(opUpdate(this.page, this.selectedItems().map((it) => translateItem(it, a.dx, a.dy))));
       else this.requestRender();
@@ -655,8 +783,10 @@ export class Editor {
 
   cancelAction() {
     clearTimeout(this.holdTimer);
+    if (this.action?.kind === 'ext') this.action.cancel?.();
     this.action = null;
     this.hidden.clear();
+    this.liveItems = null;
     this.clearWet();
     this.requestRender();
   }
@@ -698,6 +828,7 @@ export class Editor {
     const keys = { p: 'pen', h: 'highlighter', e: 'eraser', v: 'select', s: 'select', t: 'text' };
     if (this.settings.mode === 'advanced') Object.assign(keys, { m: 'math', g: 'plot' });
     if (keys[e.key]) { this.setTool(keys[e.key]); return; }
+    if (e.key === 'f' || e.key === 'F') { this.toggleFullscreen(); return; }
     if (e.key === '+' || e.key === '=') this.zoomAt(this.W / 2, this.H / 2, 1.2);
     if (e.key === '-') this.zoomAt(this.W / 2, this.H / 2, 1 / 1.2);
     if (e.key === '0') this.fit(true);
@@ -733,13 +864,22 @@ export class Editor {
       const a = this.action;
       if (!a || a.kind !== 'ink' || a.pts.length < 4) return;
       const r = recognize(a.pts);
-      if (r) { a.interp = r; this.redrawWetInk(); navigator.vibrate?.(8); }
+      if (r) { a.interp = this.ext?.snapInterp ? this.ext.snapInterp(r) : r; this.redrawWetInk(); navigator.vibrate?.(8); }
     }, 550);
   }
 
+  // 0 (off) to ~0.7 (strong). Only with the Extras: the setting lives in their menu.
+  stabilizeLag() { return this.ext ? [0, 0.4, 0.7][this.settings.stabilize | 0] || 0 : 0; }
+
   finishInk(a) {
+    // With stabilisation the line ends a little before the pen: finish it where the pen was lifted.
+    if (a.raw && this.stabilizeLag()) {
+      const last = a.pts[a.pts.length - 1];
+      if (Math.hypot(a.raw[0] - last[0], a.raw[1] - last[1]) * this.view.s > 0.6) a.pts.push([a.raw[0], a.raw[1], last[2]]);
+    }
     let interp = a.interp;
     if (!interp && this.settings.autoShapes && this.settings.mode === 'advanced' && a.pts.length >= 4) interp = recognize(a.pts);
+    if (interp && this.ext?.snapInterp) interp = this.ext.snapInterp(interp);
     const item = {
       id: uid(), type: 'stroke', tool: this.tool, color: this.currentColor(), width: this.currentWidth(),
       points: finishPoints(a.pts, this.view.s),
@@ -753,6 +893,7 @@ export class Editor {
   eraseSegment(a, b) {
     const r = this.currentWidth() / 2 / this.view.s;
     const act = this.action;
+    if (this.eraserMode() === 'part') return this.erasePart(a, b, r);
     // Ink only: wiping a word next to a plot, a photo or a text box must not delete them (Select + Delete does).
     for (const it of this.page.items) {
       if (it.type !== 'stroke' || act.removed.has(it.id)) continue;
@@ -760,6 +901,51 @@ export class Editor {
       if (segmentHitsPolyline(pts, a, b, r + it.width / 2)) { act.removed.add(it.id); this.hidden.add(it.id); }
     }
     this.requestRender();
+  }
+
+  // Partial eraser: cut the strokes where the eraser passes. While rubbing, the cut pieces are only a preview
+  // (`liveItems`); lifting the pen makes one undo step: the strokes out, their pieces in, in the same place in the drawing order.
+  erasePart(a, b, r) {
+    const act = this.action;
+    act.pieces ??= new Map();
+    let changed = false;
+    for (const it of this.page.items) {
+      if (it.type !== 'stroke' || act.removed.has(it.id)) continue;
+      if (it.interp?.show) { // a tidied shape is one object: it goes whole
+        if (segmentHitsPolyline(interpPoints(it.interp), a, b, r + it.width / 2)) { act.removed.add(it.id); this.hidden.add(it.id); changed = true; }
+        continue;
+      }
+      const cur = act.pieces.get(it.id) || [it];
+      const next = [];
+      let cut = false;
+      for (const c of cur) {
+        const res = erasePieces(c.points, a, b, r + it.width / 2);
+        if (res === null) next.push(c);
+        else { cut = true; for (const pts of res) next.push({ ...it, id: uid(), points: pts }); }
+      }
+      if (cut) { act.pieces.set(it.id, next); this.hidden.add(it.id); changed = true; }
+    }
+    if (changed) { this.liveItems = [...act.pieces.values()].flat(); this.requestRender(); }
+  }
+
+  finishErase(a) {
+    this.clearWet();
+    this.hidden.clear();
+    this.liveItems = null;
+    const pieces = a.pieces || new Map();
+    const gone = new Set([...a.removed, ...pieces.keys()]);
+    if (!gone.size) { this.requestRender(); return; }
+    const ops = [opRemove(this.page, [...gone])];
+    if (pieces.size) {
+      const entries = [];
+      let index = 0;
+      for (const it of this.page.items) {
+        if (pieces.has(it.id)) for (const piece of pieces.get(it.id)) entries.push({ index: index++, item: piece });
+        else if (!gone.has(it.id)) index++;
+      }
+      ops.push({ t: 'add', entries });
+    }
+    this.apply(opBatch(ops));
   }
 
   drawEraserCursor(sx, sy) {
@@ -826,6 +1012,46 @@ export class Editor {
     this.sel = new Set(copies.map((c) => c.id));
     this.selKey = '';
     this.requestRender();
+  }
+
+  // ---------- paste, drop, full screen ----------
+  // Ctrl+V works everywhere on the page, in either mode, with no button: an image (or screenshot) becomes an image,
+  // text becomes a text box. Fields and dialogs keep their own paste.
+  async onPaste(e) {
+    const tag = e.target?.tagName;
+    if (this.inline || tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable || document.querySelector('.modal-back')) return;
+    if (!this.stage.isConnected) return;
+    const dt = e.clipboardData;
+    if (!dt) return;
+    const file = [...dt.files].find((f) => f.type.startsWith('image/'));
+    if (file) { e.preventDefault(); await this.addImageFile(file); toast(t('pasted')); return; }
+    const text = (dt.getData('text/plain') || '').trim();
+    if (!text) return;
+    e.preventDefault();
+    if (text.length > 4000) { toast(t('pasteTooBig')); return; }
+    const paper = pageSize(this.page);
+    const [cx, cy] = this.toWorld(this.W / 2, this.H / 3);
+    const x = paper ? Math.max(40, Math.min(cx - 200, paper.w - 460)) : cx - 200;
+    const item = { id: uid(), type: 'text', x, y: cy, size: 20, color: this.settings.color || COLORS[0], text, w: paper ? Math.max(160, Math.min(520, paper.w - x - 40)) : 420, h: 28 };
+    item.h = textHeight(this.ctx, item);
+    this.apply(opAdd(this.page, [item]));
+    this.setTool('select');
+    this.sel = new Set([item.id]);
+    this.requestRender();
+    toast(t('pasted'));
+  }
+
+  async onDrop(e) {
+    const file = [...(e.dataTransfer?.files || [])].find((f) => f.type.startsWith('image/'));
+    if (!file) return;
+    e.preventDefault();
+    const [sx, sy] = this.localXY(e);
+    await this.addImageFile(file, this.toWorld(sx, sy));
+  }
+
+  toggleFullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else document.documentElement.requestFullscreen?.().catch(() => {});
   }
 
   // ---------- inline editors ----------
@@ -944,7 +1170,11 @@ export class Editor {
 
   async insertImage() {
     const file = await pickFile('image/*');
-    if (!file) return;
+    if (file) await this.addImageFile(file);
+  }
+
+  // From the picker, a paste (Ctrl+V, a screenshot) or a file dropped on the page; `at` is a world point to centre it on.
+  async addImageFile(file, at = null) {
     const src = await downscaleImage(file, 1600);
     const img = new Image();
     img.src = src;
@@ -952,7 +1182,7 @@ export class Editor {
     const maxW = 480;
     const k = Math.min(1, maxW / (img.naturalWidth || maxW));
     const w = (img.naturalWidth || 400) * k, hh = (img.naturalHeight || 300) * k;
-    const [cx, cy] = this.toWorld(this.W / 2, this.H / 2);
+    const [cx, cy] = at || this.toWorld(this.W / 2, this.H / 2);
     const item = { id: uid(), type: 'image', src, x: cx - w / 2, y: cy - hh / 2, w, h: hh };
     this.apply(opAdd(this.page, [item]));
     this.setTool('select');

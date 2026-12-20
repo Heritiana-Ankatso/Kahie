@@ -334,7 +334,10 @@ impl PageDoc {
 #[cfg(feature = "tidy-maths")]
 fn maths_figure(points: &[Point], shape: Option<Shape>, width: f64, snapper: Option<&Snapper>) -> Option<Shape> {
     use nb_recog::figure::Figure;
-    let mut f = nb_recog::tidy::figure_for(points, shape.as_ref(), width)?;
+    let Some(mut f) = nb_recog::tidy::figure_for(points, shape.as_ref(), width) else {
+        // A curve of several pieces stays a tidied (not editable) curve; anything else, ink.
+        return shape.filter(|s| matches!(s, Shape::Curve { .. }));
+    };
     if let Some(sn) = snapper {
         let snap = |p: &mut Point| *p = sn.point(*p).0;
         match &mut f {

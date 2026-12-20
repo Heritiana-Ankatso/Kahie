@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kahie Extras, presenting, extra papers and toolbar presets (2026-12-20) (Malagasy is a draft). -->
+<resources>
+    <string name="paper_planner">Drafitra isan-kerinandro</string>
+    <string name="paper_checklist">Lisitry ny tokony hatao</string>
+    <string name="paper_meeting">Fanamarihana fivoriana</string>
+    <string name="paper_lbl_todo">Tokony hatao</string>
+    <string name="paper_lbl_planner">Herinandro</string>
+    <string name="paper_lbl_meeting">Fivoriana</string>
+    <string name="paper_lbl_date">Daty</string>
+    <string name="paper_lbl_people">Mpandray anjara</string>
+    <string name="paper_lbl_agenda">Laharan\'ny andraikitra</string>
+    <string name="paper_lbl_notes">Fanamarihana</string>
+    <string name="paper_lbl_actions">Asa harahina</string>
+    <string name="settings_extras">Kahie Extras</string>
+    <string name="settings_extras_switch">Asehoy ny fitaovana fanampiny</string>
+    <string name="settings_extras_explain">Tsy mandeha amin\'ny voalohany mba ho tsotra ny rindrambaiko. Rehefa alefa: fitaovana fampisehoana (laser, rakotra, mpanisa fotoana) ao amin\'ny Hafa, drafitra, lisitra ary fivoriana ao amin\'ny safidin\'ny taratasy, ary ny fanamafisana ny pensilihazo etsy ambany. Rehefa atsahatra dia miafina fa tsy mamafa na inona na inona.</string>
+    <string name="settings_stabilise">Fanamafisana ny pensilihazo (manalama ny tanana mihorohoro)</string>
+    <string name="more_present">Fampisehoana</string>
+    <string name="present_laser">Laser</string>
+    <string name="present_curtain">Rakotra</string>
+    <string name="present_timer">Mpanisa fotoana</string>
+    <string name="present_stop">Atsaharo</string>
+    <string name="present_laser_hint">Kasiho ny pejy hanondro. Tsy mikasika ny sora-tanana. Tsindrio Atsaharo hamarana.</string>
+    <string name="present_curtain_hint">Sintony ny sisin\'ny rakotra hanehoana ny pejy.</string>
+    <string name="present_timer_minus">Minitra 1 latsaka</string>
+    <string name="present_timer_plus">Minitra 1 fanampiny</string>
+    <string name="present_timer_start">Atombohy</string>
+    <string name="present_timer_pause">Ajanony</string>
+    <string name="present_timer_close">Akatony ny mpanisa fotoana</string>
+    <string name="setup_for">Alamino ho an\'ny</string>
+    <string name="preset_notes">Fanamarihana</string>
+    <string name="preset_maths">Matematika</string>
+    <string name="preset_teaching">Fampianarana</string>
+    <string name="preset_sketching">Sary</string>
+</resources>
