@@ -38,6 +38,7 @@ object Paper {
         Type("squares5", R.string.paper_squares5),
         Type("grid", R.string.paper_grid),
         Type("dots", R.string.paper_dots),
+        Type("axes", R.string.paper_axes),
         Type("graph", R.string.paper_graph_blue),
         Type("graph_red", R.string.paper_graph_red),
         Type("graph_grey", R.string.paper_graph_grey),
@@ -136,6 +137,15 @@ object Paper {
                 colour(0xFFDDE3EE)
                 repeat(24f, w, 24f) { _, x -> vline(x) }
                 repeat(24f, h, 24f) { _, y -> hline(y) }
+            }
+            "axes" -> {
+                // Squared paper with a centred pair of axes on the grid lines (the same paper as on the web).
+                colour(0xFFDDE3EE)
+                repeat(24f, w, 24f) { _, x -> vline(x) }
+                repeat(24f, h, 24f) { _, y -> hline(y) }
+                colour(0xFF6B7280, 1.5f)
+                vline(Math.round(w / 2 / 24f) * 24f)
+                hline(Math.round(h / 2 / 24f) * 24f)
             }
             "graph" -> {
                 repeat(0f, w, MM) { i, x -> colour(if (i % 10 == 0) 0xFFB9CBE4 else 0xFFE4ECF6); vline(x) }
@@ -238,7 +248,7 @@ object Paper {
 
     /** Spacing (page units) to snap to on this paper; null without a grid (mirrors `nb_recog::snap::grid_step`). */
     fun gridStep(template: String): Float? = when (template) {
-        "grid", "dots" -> 24f
+        "grid", "dots", "axes" -> 24f
         "graph" -> 5 * MM
         "graph_red", "graph_grey" -> 5 * MM
         "squares5" -> 5 * MM

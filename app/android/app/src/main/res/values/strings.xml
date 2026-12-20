@@ -421,6 +421,7 @@
     <string name="paper_squares5">Small squares 5 mm, margin</string>
     <string name="paper_grid">Grid</string>
     <string name="paper_dots">Dots</string>
+    <string name="paper_axes">Axes (grid with axes)</string>
     <string name="paper_graph_blue">Millimetre (blue)</string>
     <string name="paper_graph_red">Millimetre (red)</string>
     <string name="paper_graph_grey">Graph paper (grey)</string>

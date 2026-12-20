@@ -146,7 +146,7 @@ export function itemBounds(item) {
       if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0];
       if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1];
     }
-    const r = (item.width || 2) / 2 + 1;
+    const r = (item.width || 2) / 2 + 1 + (item.arrow ? Math.max(10, 4.5 * (item.width || 2)) * 0.5 : 0);
     if (!isFinite(x0)) return { x: 0, y: 0, w: 0, h: 0 };
     return { x: x0 - r, y: y0 - r, w: x1 - x0 + 2 * r, h: y1 - y0 + 2 * r };
   }
