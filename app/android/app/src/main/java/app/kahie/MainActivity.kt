@@ -449,6 +449,9 @@ class MainActivity : Activity() {
             }
             override fun more() = showNotebookActions()
             override fun search() = showSearch()
+            override fun settings(close: () -> Unit) = Settings.show(this@MainActivity, prefs) { close(); recreate() }
+            override fun tutorials() = coach.chooseTutorial()
+            override fun report() = reportProblem()
         }).show()
         io.execute { runCatching { library.refreshTitles() } }
     }

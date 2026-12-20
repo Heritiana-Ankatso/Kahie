@@ -4,8 +4,10 @@
 # Ink written over a plot must show (plots lie under the ink).
 # Last, the stylus and finger defaults: a stylus stroke draws, a finger dragged over it erases it,
 # and a finger tap selects a stroke; tapping a colour then recolours it. On a tablet size: the page panel, the area eraser, dragging a page,
-# and focus mode. The customize-toolbar dialog opens from More. Last, writing on an imported PDF
-# survives a restart and the PDF export keeps the PDF page under the writing.
+# and focus mode. The customize-toolbar dialog opens from More.
+# The home screen (library) at phone and tablet sizes: its header fits (title shown, New notebook not
+# cut off), the menu is a drawer on a phone and a sidebar on a tablet, Settings opens from it.
+# Last, writing on an imported PDF survives a restart and the PDF export keeps the PDF page under the writing.
 # Run from the repository root with an emulator attached (CI: android.yml, job "smoke").
 set -Eeuo pipefail
 APK=${APK:-app/android/app/build/outputs/apk/debug/app-debug.apk}
@@ -91,6 +93,13 @@ press() {
   fi
 }
 shot() { sleep "${2:-2}"; adb exec-out screencap -p > "$OUT/$1.png"; }
+has() { python3 app/android/ci/ui.py "$OUT/ui.xml" "$1" >/dev/null; }
+# The node labelled $1 lies wholly inside a $2 x $3 screen and is at least $4 px wide.
+inside() {
+  local b; b=$(python3 app/android/ci/ui.py "$OUT/ui.xml" --bounds "$1") || { echo "not shown: $1"; return 1; }
+  read -r bx0 by0 bx1 by1 <<< "$b"
+  (( bx0 >= 0 && by0 >= 0 && bx1 <= $2 && by1 <= $3 && bx1 - bx0 >= ${4:-1} )) || { echo "$1 is cut off or squeezed: $b on $2x$3"; return 1; }
+}
 # Simple mode shows Text, Maths and Plot on the tool row (under More too when the row scrolls) and Pages under More;
 # Advanced mode has them on the bar. Use the bar when the label is there, else More.
 tool() {
@@ -312,11 +321,33 @@ dump
 if python3 app/android/ci/ui.py "$OUT/ui.xml" "Selection actions" >/dev/null; then echo "a finger tap on an empty spot did not clear the selection"; false; fi
 echo "smoke: tap on empty spot clears the selection OK"
 
+# ---- home screen, phone size ----
+step "home (phone)"
+press "Back to notebooks"; sleep 3; dump
+has "Open the menu" || { echo "no menu button on the home screen (phone)"; false; }
+inside "Home" "$W" "$H" $((W / 3)) || { echo "home title missing or squeezed"; false; }
+inside "New notebook" "$W" "$H" || { echo "New notebook button cut off (phone)"; false; }
+inside "Library options" "$W" "$H"; inside "Search" "$W" "$H"
+if has "Settings"; then echo "the menu shows as a sidebar on a phone"; false; fi
+shot home-phone 0
+press "Library options"; sleep 2; dump
+has "Order of notebooks" || { echo "library options menu did not open"; false; }
+shot home-options 0
+adb shell input keyevent KEYCODE_BACK; sleep 2
+press "Open the menu"; sleep 2; dump
+for l in "Back to your notebook" "Trash" "Settings" "Tutorials"; do has "$l" || { echo "drawer has no $l"; false; }; done
+shot home-drawer 0
+press "Settings"; sleep 2; dump
+has "Simple: the essential tools" || { echo "Settings did not open from the home menu"; false; }
+press "Cancel"; sleep 2
+adb shell input keyevent KEYCODE_BACK; sleep 2; dump
+has "Back to notebooks" || { echo "Back did not close the home screen"; false; }
+echo "smoke: home (phone) OK"
+
 # ---- page panel (wide screens) ----
 # Pretend to be a tablet (800 dp wide) so the page panel docks at the left; hide it with its ‹
 # button, check that the edge tab brings it back, and that the choice survives a restart.
 step "page panel"
-has() { python3 app/android/ci/ui.py "$OUT/ui.xml" "$1" >/dev/null; }
 adb shell wm size 1600x2560
 adb shell wm density 320
 adb shell am force-stop app.kahie
@@ -396,6 +427,33 @@ press "More"; sleep 2; press "Customize quick toolbox"; sleep 2; dump
 has "Suggest the tools I use most" || { echo "customize quick toolbox dialog did not open"; false; }
 press "Cancel"; sleep 2
 echo "smoke: quick toolbox OK"
+
+# Home screen on the tablet: the menu is a sidebar, a folder made there shows in it and opens.
+step "home (tablet)"
+dump
+if has "Back to notebooks"; then press "Back to notebooks"; else press "Notebooks"; fi
+sleep 3; dump
+has "Settings" || { echo "no sidebar (Settings) on the tablet home screen"; false; }
+if has "Open the menu"; then echo "tablet home screen shows the phone menu button"; false; fi
+inside "New notebook" "$TW" "$TH" || { echo "New notebook button cut off (tablet)"; false; }
+inside "Home" "$TW" "$TH" 150
+shot home-tablet 0
+press "New folder"; sleep 2
+adb shell input text "Maths"; sleep 1; press "OK"; sleep 2; dump
+read -r mx my < <(python3 app/android/ci/ui.py "$OUT/ui.xml" --prefix "Maths,") || { echo "new folder not in the sidebar"; false; }
+adb shell input tap "$mx" "$my"; sleep 2; dump
+has "Nothing here yet. Create a notebook or a folder." || { echo "the folder did not open from the sidebar"; false; }
+shot home-tablet-folder 0
+# Turned to landscape with the screen open: still a sidebar, still nothing cut off.
+adb shell wm size 2560x1600; sleep 4; dump
+has "Settings" || { echo "sidebar gone after turning the tablet"; false; }
+inside "New notebook" 2560 1600 || { echo "New notebook button cut off (tablet landscape)"; false; }
+shot home-tablet-landscape 0
+adb shell wm size 1600x2560; sleep 3
+adb shell input keyevent KEYCODE_BACK; sleep 2
+adb shell input keyevent KEYCODE_BACK; sleep 3; dump
+has "More" && has "Back to notebooks" || { echo "Back did not return to the notebook (tablet)"; false; }
+echo "smoke: home (tablet) OK"
 adb logcat -d > "$OUT/logcat.txt"
 if grep -E "FATAL EXCEPTION|AndroidRuntime: .*Exception" "$OUT/logcat.txt"; then
   echo "app crashed with the page panel"; crashlog; exit 1
@@ -471,15 +529,11 @@ sleep 6
 adb exec-out screencap -p > "$OUT/pdf-restarted.png"
 python3 app/android/ci/ink_check.py "$OUT/pdf-before.png" "$OUT/pdf-restarted.png" "$px0" "$py0" "$px1" "$py1" \
   || { echo "the writing on the PDF page was gone after a restart"; false; }
-# The Notebooks screen offers Import a PDF; its More menu has Send as PDF.
-tap "More"; sleep 2; press "Notebooks"; sleep 3; dump
-# The header's actions scroll sideways when they don't fit; slide them once if needed.
-if ! has "Import a PDF" && xy=$(python3 app/android/ci/ui.py "$OUT/ui.xml" "Trash"); then
-  read -r hx hy <<<"$xy"; adb shell input swipe "$hx" "$hy" $(( hx - 600 )) "$hy" 300; sleep 1; dump
-fi
-has "Import a PDF" || { echo "no Import a PDF on the Notebooks screen"; python3 app/android/ci/ui.py "$OUT/ui.xml" --labels; false; }
-[ -z "${hx:-}" ] || { adb shell input swipe $(( hx - 600 )) "$hy" "$hx" "$hy" 300; sleep 1; }
-press "More"; sleep 2
+# The home screen's options offer Import a PDF, and the open notebook's actions with Send as PDF.
+tap "More"; sleep 2; press "Notebooks"; sleep 3
+press "Library options"; sleep 2; dump
+has "Import a PDF" || { echo "no Import a PDF in the home screen's options"; python3 app/android/ci/ui.py "$OUT/ui.xml" --labels; false; }
+press "Open notebook: import, export, sync…"; sleep 2
 menu_press "Send as PDF…"; sleep 8
 adb shell input keyevent 4; sleep 2
 adb logcat -d > "$OUT/logcat.txt"
