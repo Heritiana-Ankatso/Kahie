@@ -12,8 +12,11 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ListPopupWindow
+import android.widget.ScrollView
 import android.widget.TextView
 import uniffi.nb_ffi.LibraryDoc
 import uniffi.nb_ffi.LibraryEntry
@@ -30,6 +33,13 @@ import java.io.File
  * on a folder to open it while dragging, and near the top or bottom to scroll. Let go where it
  * was for rename / move / colour / delete. *Undo* puts a dragged item back. The library trash
  * keeps deleted notebooks and folders for 30 days.
+ *
+ * It is also the app's home screen. Its menu (Home, every folder with its colour and icon,
+ * Trash, then Settings, Tutorials and Report a problem) is a sidebar on a screen at least
+ * [WIDE_DP] wide, where folders in it also take dragged items, and a drawer opened from the
+ * header's menu button on a phone. The header keeps two icons (search, options); *New notebook*
+ * is the floating button at the bottom end. At the top level the most recently opened
+ * notebooks come first, in a row.
  */
 class LibraryScreen(
     activity: Activity,
@@ -52,6 +62,10 @@ class LibraryScreen(
         fun deleted(dirs: List<String>)
         fun more()
         fun search()
+        /** The settings dialog; `close` closes this screen first when the app is laid out again. */
+        fun settings(close: () -> Unit)
+        fun tutorials()
+        fun report()
     }
 
     private val prefs = activity.getSharedPreferences("kahie", Activity.MODE_PRIVATE)
@@ -88,12 +102,16 @@ class LibraryScreen(
         }
     }
     private val undoBar by lazy { UndoBar(dialog.findViewById<FrameLayout>(android.R.id.content)!!) }
+    /** The menu is a sidebar (wide screen) rather than a drawer (phone). */
+    private var wide = false
+    /** The open drawer (phone): its scrim and panel. */
+    private var drawer: Pair<View, View>? = null
 
     init {
         root.setOnDragListener { _, ev -> onDrag(ev) }
         dialog.setOnKeyListener { _, code, ev ->
-            if (code == KeyEvent.KEYCODE_BACK && ev.action == KeyEvent.ACTION_UP && (showingTrash || folder != null)) {
-                stepBack()
+            if (code == KeyEvent.KEYCODE_BACK && ev.action == KeyEvent.ACTION_UP && (drawer != null || showingTrash || folder != null)) {
+                if (drawer != null) closeDrawer() else stepBack()
                 true
             } else {
                 false
@@ -107,7 +125,18 @@ class LibraryScreen(
         render()
     }
 
-    override fun onBack() = if (showingTrash || folder != null) stepBack() else dismiss()
+    override fun onBack() = when {
+        drawer != null -> closeDrawer()
+        showingTrash || folder != null -> stepBack()
+        else -> dismiss()
+    }
+
+    /** Turned or resized: sidebar or drawer, and the number of columns, follow the new width. */
+    override fun onWidthChanged() {
+        if (dragging != null) return
+        closeDrawer(animate = false)
+        render()
+    }
 
     override fun show() {
         folder = host.currentDir()?.let { library.folderOf(it) }
@@ -121,26 +150,33 @@ class LibraryScreen(
         clearActions()
         header.removeAllViews()
         body.removeAllViews()
-        if (showingTrash) return renderTrash()
-        val path = folder?.let { f -> library.path(f) + library.folders().filter { it.node == f } } ?: emptyList()
-        titleView.text = if (path.isEmpty()) str(R.string.notebooks) else path.last().title
-        iconAction(R.drawable.ic_search, str(R.string.search)) { host.search() }
-        val (viewIcon, viewLabel) = if (asList) R.drawable.ic_grid to R.string.lib_grid else R.drawable.ic_list to R.string.lib_list
-        iconAction(viewIcon, str(viewLabel)) {
-            asList = !asList
-            prefs.edit().putBoolean("libraryList", asList).apply()
-            render()
-        }
-        iconAction(R.drawable.ic_m_sort, str(R.string.lib_order)) { chooseOrder() }
-        iconAction(R.drawable.ic_trash, str(R.string.trash)) { showingTrash = true; render() }
-        iconAction(R.drawable.ic_more, str(R.string.more)) { dismiss(); host.more() }
-        action(str(R.string.lib_new_folder)) {
-            ask(R.string.lib_new_folder, "") { t -> if (t.isNotEmpty()) { library.addFolder(folder, t); render() } }
-        }
-        iconAction(R.drawable.ic_m_import_pdf, str(R.string.lib_import_pdf)) { dismiss(); host.importPdf(folder) }
-        primaryAction(icon = R.drawable.ic_plus, label = str(R.string.new_notebook)) { dismiss(); host.newNotebook(folder) }
         targets.clear()
+        wide = widthDp() >= WIDE_DP
+        setSideWidth(if (wide) sideWidthDp() else 0)
+        side.removeAllViews()
+        if (wide) side.addView(menu(inDrawer = false))
+        // The leading button: back up a level; at the top, back to the notebook (wide) or the menu (phone).
+        when {
+            showingTrash || folder != null -> resetNav()
+            wide -> setNav(R.drawable.ic_back, str(R.string.home_continue)) { dismiss() }
+            else -> setNav(R.drawable.ic_menu, str(R.string.home_menu_open)) { openDrawer() }
+        }
+        if (showingTrash) {
+            floatingAction(null)
+            return renderTrash()
+        }
+        val path = folder?.let { f -> library.path(f) + library.folders().filter { it.node == f } } ?: emptyList()
+        titleView.text = if (path.isEmpty()) str(R.string.home) else title(path.last())
+        // Two icons only (search, options); the main action floats at the bottom end.
+        iconAction(R.drawable.ic_search, str(R.string.search)) { host.search() }
+        var options: View? = null
+        options = iconAction(R.drawable.ic_more, str(R.string.home_options)) { options?.let { showOptions(it) } }
+        floatingAction(icon = R.drawable.ic_plus, label = str(R.string.new_notebook)) { dismiss(); host.newNotebook(folder) }
+        // Room under the last row for the floating button.
+        body.setPadding(body.paddingLeft, body.paddingTop, body.paddingRight, px(96))
         if (path.isNotEmpty()) header.addView(breadcrumb(path))
+        // At the top level: the notebooks opened last, wherever they are filed.
+        val recent = if (folder == null) library.recent().filter { it.kind == LibraryKind.NOTEBOOK && it.dir != null }.take(RECENT) else emptyList()
         // Folders first, in the order they were arranged; then notebooks, most recent first or
         // in the user's own order.
         val arranged = library.listInOrder(folder)
@@ -151,10 +187,241 @@ class LibraryScreen(
             body.addView(emptyState(R.drawable.ic_folder, str(R.string.lib_folder_empty)))
             return
         }
-        if (folders.isNotEmpty() && notebooks.isNotEmpty()) body.addView(sectionLabel(str(R.string.lib_folders)))
+        val showRecent = recent.size >= 2
+        if (showRecent) {
+            body.addView(sectionLabel(str(R.string.home_recent)))
+            body.addView(recentRow(recent))
+        }
+        val labelled = showRecent || (folders.isNotEmpty() && notebooks.isNotEmpty())
+        if (labelled && folders.isNotEmpty()) body.addView(sectionLabel(str(R.string.lib_folders)))
         show(folders)
-        if (folders.isNotEmpty() && notebooks.isNotEmpty()) body.addView(sectionLabel(str(R.string.notebooks)))
+        if (labelled && notebooks.isNotEmpty()) body.addView(sectionLabel(str(R.string.notebooks)))
         show(notebooks)
+    }
+
+    /** The sidebar: 256 dp, 280 dp from 840 dp (Material's expanded width). */
+    private fun sideWidthDp() = if (widthDp() >= 840) 280 else 256
+
+    /** The width the body's covers can use, in pixels. */
+    private fun bodyWidth(): Int =
+        px(widthDp()) - (if (wide) px(sideWidthDp()) else 0) - body.paddingLeft - body.paddingRight
+
+    private fun newFolder() =
+        ask(R.string.lib_new_folder, "") { t -> if (t.isNotEmpty()) { library.addFolder(folder, t); render() } }
+
+    /** The header's options: list or grid, order, new folder, the open notebook's own actions. */
+    private fun showOptions(anchor: View) {
+        val entries = listOf(
+            MenuEntry(if (asList) R.drawable.ic_grid else R.drawable.ic_list, str(if (asList) R.string.home_view_grid else R.string.home_view_list)) {
+                asList = !asList
+                prefs.edit().putBoolean("libraryList", asList).apply()
+                render()
+            },
+            MenuEntry(R.drawable.ic_m_sort, str(R.string.lib_order)) { chooseOrder() },
+            MenuEntry(R.drawable.ic_m_folder_new, str(R.string.lib_new_folder)) { newFolder() },
+            MenuEntry(R.drawable.ic_m_import_pdf, str(R.string.lib_import_pdf)) { dismiss(); host.importPdf(folder) },
+            MenuEntry(R.drawable.ic_m_notebooks, str(R.string.home_notebook_actions)) { dismiss(); host.more() },
+        )
+        ListPopupWindow(activity).apply {
+            anchorView = anchor
+            setAdapter(IconMenu.adapter(activity, entries))
+            width = minOf(px(320), activity.resources.displayMetrics.widthPixels - px(32))
+            isModal = true
+            setBackgroundDrawable(Ui.floating(activity, 16f))
+            setDropDownGravity(Gravity.END)
+            setOnItemClickListener { _, _, i, _ -> dismiss(); entries[i].action() }
+            show()
+        }
+    }
+
+    // ---- The menu: sidebar or drawer -------------------------------------------------------
+
+    /**
+     * Home, the folders (all of them, nested ones indented, each in its colour and with its icon),
+     * Trash; then the app: Settings, Tutorials, Report a problem. In the sidebar, a folder row
+     * takes a dragged notebook or folder like a step of the path does.
+     */
+    private fun menu(inDrawer: Boolean): View {
+        val list = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(12), px(12), px(12), px(24))
+        }
+        list.addView(label(activity.getString(R.string.app_name), 22f, INK, bold = true).apply {
+            setPadding(px(16), px(4), px(16), px(12))
+            isAccessibilityHeading = true
+        })
+        fun go(f: String?, trash: Boolean) {
+            closeDrawer()
+            folder = f
+            showingTrash = trash
+            render()
+        }
+        if (inDrawer) list.addView(menuRow(R.drawable.ic_back, str(R.string.home_continue), false) { closeDrawer(animate = false); dismiss() })
+        list.addView(menuRow(R.drawable.ic_m_home, str(R.string.home), !showingTrash && folder == null) { go(null, false) })
+        // Folders, with a button to add one at the top level.
+        val head = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, px(8), 0, 0)
+            addView(sectionLabel(str(R.string.lib_folders)).apply { setPadding(px(16), px(8), 0, px(4)) },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(Ui.iconButton(activity, R.drawable.ic_m_folder_new, str(R.string.lib_new_folder), ACCENT) {
+                closeDrawer(animate = false)
+                ask(R.string.lib_new_folder, "") { t -> if (t.isNotEmpty()) { library.addFolder(null, t); render() } }
+            }, LinearLayout.LayoutParams(px(48), px(48)))
+        }
+        list.addView(head)
+        val folders = library.folders()
+        if (folders.isEmpty()) list.addView(label(str(R.string.home_no_folders), 13f, MUTED).apply { setPadding(px(16), px(4), px(16), px(8)) })
+        for (f in folders) {
+            val count = activity.resources.getQuantityString(R.plurals.lib_items, f.count.toInt(), f.count.toInt())
+            val row = menuRow(0, title(f), !showingTrash && folder == f.node, folder = f, trailing = f.count.toString(),
+                indent = f.depth.toInt()) { go(f.node, false) }
+            row.contentDescription = "${title(f)}, $count"
+            if (!inDrawer) targets += Target(row, null, crumb = true, crumbFolder = f.node)
+            list.addView(row)
+        }
+        list.addView(menuRow(R.drawable.ic_trash, str(R.string.trash), showingTrash) { go(null, true) })
+        list.addView(View(activity).apply {
+            setBackgroundColor(DIVIDER)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxOf(1, px(1) / 2)).apply { setMargins(px(16), px(12), px(16), px(4)) })
+        list.addView(sectionLabel(str(R.string.home_app)).apply { setPadding(px(16), px(8), 0, px(4)) })
+        list.addView(menuRow(R.drawable.ic_m_settings, str(R.string.settings), false) {
+            closeDrawer(animate = false)
+            host.settings { dismiss() }
+        })
+        list.addView(menuRow(R.drawable.ic_m_tutorial, str(R.string.tutorials), false) {
+            closeDrawer(animate = false)
+            dismiss()
+            host.tutorials()
+        })
+        list.addView(menuRow(R.drawable.ic_m_report, str(R.string.report_problem), false) {
+            closeDrawer(animate = false)
+            host.report()
+        })
+        return ScrollView(activity).apply {
+            isVerticalScrollBarEnabled = false
+            addView(list)
+            if (!inDrawer) {
+                // A hairline between the sidebar and the body.
+                foreground = object : android.graphics.drawable.Drawable() {
+                    private val p = android.graphics.Paint().apply { color = DIVIDER }
+                    override fun draw(c: android.graphics.Canvas) {
+                        val x = if (layoutDirection == View.LAYOUT_DIRECTION_RTL) bounds.left.toFloat() else bounds.right - maxOf(1f, dp / 2)
+                        c.drawRect(x, bounds.top.toFloat(), x + maxOf(1f, dp / 2), bounds.bottom.toFloat(), p)
+                    }
+                    override fun setAlpha(alpha: Int) {}
+                    override fun setColorFilter(f: android.graphics.ColorFilter?) {}
+                    @Deprecated("Deprecated in Java")
+                    override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+                }
+            }
+        }
+    }
+
+    /**
+     * One row of the menu: an icon (or the [folder]'s own small cover), its label and an optional
+     * count at the end; the current place is filled with the soft accent, like Material's drawer.
+     */
+    private fun menuRow(icon: Int, text: String, selected: Boolean, folder: LibraryEntry? = null, trailing: String? = null,
+                        indent: Int = 0, onClick: () -> Unit): LinearLayout = LinearLayout(activity).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = px(52)
+        setPadding(px(16) + px(16) * indent.coerceAtMost(4), 0, px(16), 0)
+        background = Ui.ripple(activity, 26f, if (selected) Ui.rounded(activity, 26f, ACCENT_SOFT) else null)
+        isClickable = true
+        isFocusable = true
+        isSelected = selected
+        contentDescription = text
+        setOnClickListener { onClick() }
+        val fg = if (selected) ACCENT else INK
+        if (folder != null) {
+            addView(View(activity).apply {
+                background = FolderDrawable(activity, folder.color?.toInt(), folder.icon)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(px(26), px(22)))
+        } else {
+            addView(ImageView(activity).apply {
+                setImageResource(icon)
+                imageTintList = android.content.res.ColorStateList.valueOf(fg)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(px(24), px(24)))
+        }
+        addView(label(text, 15f, fg, bold = true).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(px(14), 0, px(8), 0)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (trailing != null) addView(label(trailing, 13f, MUTED).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO })
+    }
+
+    /** The menu as a drawer from the start edge (phone), over a dimmed screen. */
+    private fun openDrawer() {
+        if (drawer != null) return
+        val w = minOf(px(320), (root.width - root.paddingLeft - root.paddingRight) * 85 / 100)
+        val rtl = root.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val scrim = View(activity).apply {
+            setBackgroundColor(Ui.alpha(0xFF000000.toInt(), 0x66))
+            contentDescription = str(R.string.home_menu_close)
+            isClickable = true
+            setOnClickListener { closeDrawer() }
+        }
+        val r = 20 * dp
+        val panel = FrameLayout(activity).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(RAISED)
+                cornerRadii = if (rtl) floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r) else floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
+            }
+            elevation = 8 * dp
+            isClickable = true
+            addView(menu(inDrawer = true))
+        }
+        root.addView(scrim, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        root.addView(panel, FrameLayout.LayoutParams(w, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START))
+        drawer = scrim to panel
+        if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            scrim.alpha = 0f
+            scrim.animate().alpha(1f).setDuration(200).start()
+            panel.translationX = (if (rtl) w else -w).toFloat()
+            panel.animate().translationX(0f).setDuration(220).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        }
+        panel.post { panel.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED) }
+    }
+
+    private fun closeDrawer(animate: Boolean = true) {
+        val (scrim, panel) = drawer ?: return
+        drawer = null
+        if (!animate || !android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            root.removeView(scrim); root.removeView(panel); return
+        }
+        val rtl = root.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        scrim.animate().alpha(0f).setDuration(160).start()
+        panel.animate().translationX((if (rtl) panel.width else -panel.width).toFloat()).setDuration(180)
+            .setInterpolator(android.view.animation.AccelerateInterpolator())
+            .withEndAction { root.removeView(scrim); root.removeView(panel) }.start()
+    }
+
+    /** The notebooks opened last, in a row of small covers that scrolls sideways. */
+    private fun recentRow(recent: List<LibraryEntry>): View {
+        val line = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        val w = px(if (wide) 120 else 104)
+        for (e in recent) {
+            val t = tile(e, w)
+            t.isClickable = true
+            t.contentDescription = title(e)
+            t.setOnClickListener { dismiss(); host.open(File(notebooksRoot, e.dir!!)) }
+            t.setOnLongClickListener { actionsFor(e); true }
+            A11yActions.add(t, A11yActions.ACTIONS, str(R.string.lib_actions)) { actionsFor(e) }
+            line.addView(t, LinearLayout.LayoutParams(w + px(20), ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        return HorizontalScrollView(activity).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            addView(line)
+        }
     }
 
     /**
@@ -163,7 +430,7 @@ class LibraryScreen(
      */
     private fun breadcrumb(path: List<LibraryEntry>): View {
         val line = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val steps = listOf<Pair<String?, String>>(null to str(R.string.notebooks)) + path.map { it.node to title(it) }
+        val steps = listOf<Pair<String?, String>>(null to str(R.string.home)) + path.map { it.node to title(it) }
         steps.forEachIndexed { i, (node, name) ->
             if (i > 0) line.addView(label("›", 13f, MUTED).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO })
             val last = i == steps.lastIndex
@@ -214,13 +481,13 @@ class LibraryScreen(
 
     /** Covers about 170 dp wide (four to six across on a tablet, two on a phone). */
     private fun grid(entries: List<LibraryEntry>) {
-        val avail = activity.resources.displayMetrics.widthPixels - body.paddingLeft - body.paddingRight
+        val avail = bodyWidth()
         val columns = (avail / px(176)).coerceIn(2, 8)
         val cell = avail / columns
         val tileW = cell - px(20)
         entries.chunked(columns).forEach { chunk ->
             val line = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-            chunk.forEach { e -> line.addView(tile(e, tileW), LinearLayout.LayoutParams(cell, ViewGroup.LayoutParams.WRAP_CONTENT)) }
+            chunk.forEach { e -> line.addView(tile(e, tileW).also { bind(it, e) }, LinearLayout.LayoutParams(cell, ViewGroup.LayoutParams.WRAP_CONTENT)) }
             body.addView(line)
         }
     }
@@ -286,7 +553,7 @@ class LibraryScreen(
         else -> ""
     }
 
-    private fun tile(e: LibraryEntry, w: Int) = LinearLayout(activity).apply {
+    private fun tile(e: LibraryEntry, w: Int): LinearLayout = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         setPadding(px(10), px(12), px(10), px(12))
@@ -299,7 +566,6 @@ class LibraryScreen(
         }, LinearLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(label(subtitle(e), 12f, MUTED).apply { setPadding(px(2), px(2), px(2), 0); maxLines = 1 },
             LinearLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT))
-        bind(this, e)
     }
 
     private fun row(e: LibraryEntry) = LinearLayout(activity).apply {
@@ -403,7 +669,7 @@ class LibraryScreen(
     /** Where [dragged] would land on [t] at [f]; null where nothing would happen. */
     private fun zoneOn(dragged: LibraryEntry, t: Target, f: Float): LibraryDrop.Zone? {
         if (t === here) return LibraryDrop.Zone.INTO.takeIf { folder != dragFolder && folder != dragged.node }
-        if (t.crumb) return LibraryDrop.Zone.INTO.takeIf { t.crumbFolder != dragFolder }
+        if (t.crumb) return LibraryDrop.Zone.INTO.takeIf { t.crumbFolder != dragFolder && t.crumbFolder != dragged.node }
         val e = t.entry ?: return null
         return LibraryDrop.zone(dragged.kind == LibraryKind.FOLDER, e.kind == LibraryKind.FOLDER, f, ownOrder, same = e.node == dragged.node)
     }
@@ -541,9 +807,10 @@ class LibraryScreen(
                 return render()
             }
             val name = when {
-                into == null -> str(R.string.notebooks)
+                into == null -> str(R.string.home)
                 t === here -> titleView.text.toString()
-                else -> t.entry?.let { title(it) } ?: (t.view as? TextView)?.text?.toString() ?: ""
+                else -> t.entry?.let { title(it) } ?: library.folders().firstOrNull { it.node == into }?.let { title(it) }
+                    ?: (t.view as? TextView)?.text?.toString() ?: ""
             }
             moved(dragged, was, str(R.string.lib_moved_to, name))
         } else {
@@ -675,5 +942,12 @@ class LibraryScreen(
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(android.R.string.ok) { _, _ -> onOk(input.text.toString().trim()) }
             .show()
+    }
+
+    companion object {
+        /** From this width (dp) the menu is a sidebar; below it, a drawer. */
+        const val WIDE_DP = 600
+        /** Most recently opened notebooks shown at the top of Home. */
+        const val RECENT = 10
     }
 }
