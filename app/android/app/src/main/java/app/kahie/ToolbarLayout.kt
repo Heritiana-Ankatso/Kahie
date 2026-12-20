@@ -60,4 +60,18 @@ object ToolbarLayout {
     }
 
     fun shown(list: List<BarEntry>): List<BarTool> = list.filter { it.shown }.map { it.tool }
+
+    /** Ways of working that *Set up for* in *Customize toolbar* puts on the bar (the other tools stay in *More*). */
+    enum class Preset(val key: String, val tools: List<BarTool>) {
+        NOTES("notes", listOf(BarTool.PEN, BarTool.HIGHLIGHTER, BarTool.ERASER, BarTool.LASSO, BarTool.TEXT)),
+        MATHS("maths", listOf(BarTool.PEN, BarTool.ERASER, BarTool.LASSO, BarTool.MATH, BarTool.PLOT, BarTool.SHAPES, BarTool.INSTRUMENTS)),
+        TEACHING("teaching", listOf(BarTool.PEN, BarTool.HIGHLIGHTER, BarTool.ERASER, BarTool.LASSO, BarTool.TEXT, BarTool.SHAPES, BarTool.INSTRUMENTS)),
+        SKETCHING("sketching", listOf(BarTool.PEN, BarTool.HIGHLIGHTER, BarTool.ERASER, BarTool.LASSO, BarTool.SHAPES, BarTool.IMAGE)),
+    }
+
+    /** [preset]'s tools shown first, in its order, then every other tool hidden in its current relative order. */
+    fun apply(list: List<BarEntry>, preset: Preset): List<BarEntry> {
+        val rest = list.map { it.tool }.filter { it !in preset.tools }
+        return preset.tools.map { BarEntry(it, true) } + rest.map { BarEntry(it, false) }
+    }
 }

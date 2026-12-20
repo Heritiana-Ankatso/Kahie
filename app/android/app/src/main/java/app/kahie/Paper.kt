@@ -26,7 +26,8 @@ import android.widget.TextView
 object Paper {
     const val MM = 794f / 210f
 
-    class Type(val id: String, val name: Int)
+    /** [extra] papers are offered in the picker only with Kahie Extras on; a page that uses one always draws it. */
+    class Type(val id: String, val name: Int, val extra: Boolean = false)
 
     /** Patterns in picker order. */
     val types = listOf(
@@ -42,15 +43,44 @@ object Paper {
         Type("graph_grey", R.string.paper_graph_grey),
         Type("cornell", R.string.paper_cornell),
         Type("music", R.string.paper_music),
+        Type("planner", R.string.paper_planner, extra = true),
+        Type("checklist", R.string.paper_checklist, extra = true),
+        Type("meeting", R.string.paper_meeting, extra = true),
     )
+
+    /** What the picker lists: the basic papers, plus the extra ones when [extras] is on or one of them is [current]. */
+    fun offered(extras: Boolean, current: String): List<Type> = types.filter { !it.extra || extras || it.id == current }
+
+    /** Words printed on the papers that have some (planner, checklist, meeting), in the app's language; set by [setLabels]. */
+    @Volatile private var labels: Map<String, String> = emptyMap()
+    @Volatile private var days: List<String> = emptyList()
+
+    fun setLabels(a: Activity) {
+        labels = mapOf(
+            "todo" to a.getString(R.string.paper_lbl_todo),
+            "planner" to a.getString(R.string.paper_lbl_planner),
+            "meeting" to a.getString(R.string.paper_lbl_meeting),
+            "date" to a.getString(R.string.paper_lbl_date),
+            "people" to a.getString(R.string.paper_lbl_people),
+            "agenda" to a.getString(R.string.paper_lbl_agenda),
+            "notes" to a.getString(R.string.paper_lbl_notes),
+            "actions" to a.getString(R.string.paper_lbl_actions),
+        )
+        val loc = a.resources.configuration.locales[0]
+        days = java.time.DayOfWeek.entries.map { d ->
+            d.getDisplayName(java.time.format.TextStyle.FULL, loc).replaceFirstChar { it.titlecase(loc) }
+        }
+    }
 
     val ids: List<String> get() = types.map { it.id }
 
     /** Draws the pattern on a page of `w` × `h` units with `p` (its strokeWidth is the hairline width). */
     fun draw(canvas: Canvas, template: String, w: Float, h: Float, p: Paint) {
         val hair = p.strokeWidth
+        val style0 = p.style
         fun hline(y: Float, x0: Float = 0f, x1: Float = w) = canvas.drawLine(x0, y, x1, y, p)
         fun vline(x: Float, y0: Float = 0f, y1: Float = h) = canvas.drawLine(x, y0, x, y1, p)
+        fun square(x: Float, y: Float, n: Float) { p.style = Paint.Style.STROKE; canvas.drawRect(x, y, x + n, y + n, p); p.style = style0 }
         fun colour(c: Long, width: Float = 1f) { p.color = c.toInt(); p.strokeWidth = hair * width }
         /** Lines every `step` from `from` while below `to`; `every(i)` picks the style of line i. */
         fun repeat(from: Float, to: Float, step: Float, each: (Int, Float) -> Unit) {
@@ -143,12 +173,67 @@ object Paper {
                 vline(220f, 0f, h - 220f)
                 hline(h - 220f)
             }
+            "planner" -> {
+                // Weekly planner: a title line, then seven rows with the day's name.
+                val m = 48f; val top = 110f; val rows = 7
+                val rh = (h - m - top) / rows
+                val labelW = 128f
+                colour(0xFFA9B4C9, 1.2f); hline(68f, m + 100f, w - m)
+                colour(0xFF8AA0C8, 1.5f); hline(top, m, w - m); vline(m + labelW, top, h - m)
+                colour(0xFFCFD8E8)
+                for (i in 1..rows) hline(top + i * rh, m, w - m)
+                label(canvas, labels["planner"], m, 72f, 18f, 0xFF5D6677)
+                for (i in 0 until rows) label(canvas, days.getOrNull(i), m + 8f, top + i * rh + 24f, 14f)
+            }
+            "checklist" -> {
+                val m = 56f; val top = 100f; val step = 44f
+                colour(0xFFA9B4C9, 1.2f); hline(76f, m, w - m)
+                var y = top
+                while (y < h - m) {
+                    colour(0xFFA9B4C9, 1.2f)
+                    square(m, y + 8f, 18f)
+                    colour(0xFFCFD8E8); hline(y + 26f, m + 34f, w - m)
+                    y += step
+                }
+                label(canvas, labels["todo"], m, 66f, 20f, 0xFF5D6677)
+            }
+            "meeting" -> {
+                val m = 48f; val col = Math.round(w * 0.36f).toFloat(); val lab = 120f
+                for ((k, y) in listOf("meeting" to 70f, "date" to 106f, "people" to 142f)) {
+                    label(canvas, labels[k], m, y - 6f, 13f)
+                    colour(0xFFA9B4C9, 1.2f); hline(y, m + lab, w - m)
+                }
+                val top = 180f; val split = Math.round(h * 0.72f).toFloat()
+                colour(0xFF8AA0C8, 1.5f); hline(top, m, w - m); hline(split, m, w - m)
+                colour(0xFF8AA0C8, 1.2f); vline(col, top, split)
+                label(canvas, labels["agenda"], m + 4f, top + 22f, 13f)
+                label(canvas, labels["notes"], col + 12f, top + 22f, 13f)
+                label(canvas, labels["actions"], m + 4f, split + 22f, 13f)
+                var y = split + 52f
+                while (y < h - m) {
+                    colour(0xFFA9B4C9, 1.2f)
+                    square(m + 4f, y - 16f, 16f)
+                    colour(0xFFCFD8E8); hline(y, m + 30f, w - m)
+                    y += 38f
+                }
+            }
             "dots" -> {
                 colour(0xFFB8C0CC)
                 repeat(24f, w, 24f) { _, x -> repeat(24f, h, 24f) { _, y -> canvas.drawCircle(x, y, 1.3f, p) } }
             }
         }
         p.strokeWidth = hair
+        p.style = style0
+    }
+
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /** A quiet printed word on the paper (never in the way of writing). */
+    private fun label(canvas: Canvas, text: String?, x: Float, y: Float, size: Float, colour: Long = 0xFF8B93A3) {
+        if (text.isNullOrEmpty()) return
+        labelPaint.color = colour.toInt()
+        labelPaint.textSize = size
+        canvas.drawText(text, x, y, labelPaint)
     }
 
     /** Spacing (page units) to snap to on this paper; null without a grid (mirrors `nb_recog::snap::grid_step`). */
@@ -175,7 +260,7 @@ object Paper {
     }
 
     /** The paper picker: every pattern as a thumbnail with its name; tapping one applies it. */
-    fun pick(a: Activity, current: String, onPick: (String) -> Unit, onSize: () -> Unit) {
+    fun pick(a: Activity, current: String, extras: Boolean, onPick: (String) -> Unit, onSize: () -> Unit) {
         val dp = a.resources.displayMetrics.density
         val cols = if (a.resources.displayMetrics.widthPixels / dp >= 600f) 4 else 3
         val pad = (12 * dp).toInt()
@@ -183,7 +268,7 @@ object Paper {
         val cell = avail / cols
         val grid = GridLayout(a).apply { columnCount = cols }
         var dlg: AlertDialog? = null
-        for (t in types) {
+        for (t in offered(extras, current)) {
             val sel = t.id == current
             val item = LinearLayout(a).apply {
                 orientation = LinearLayout.VERTICAL

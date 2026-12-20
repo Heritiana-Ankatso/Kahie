@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kahie Extras, presenting, extra papers and toolbar presets (2026-12-20). -->
+<resources>
+    <string name="paper_planner">Weekly planner</string>
+    <string name="paper_checklist">Checklist</string>
+    <string name="paper_meeting">Meeting notes</string>
+    <string name="paper_lbl_todo">To do</string>
+    <string name="paper_lbl_planner">Week of</string>
+    <string name="paper_lbl_meeting">Meeting</string>
+    <string name="paper_lbl_date">Date</string>
+    <string name="paper_lbl_people">People</string>
+    <string name="paper_lbl_agenda">Agenda</string>
+    <string name="paper_lbl_notes">Notes</string>
+    <string name="paper_lbl_actions">Actions</string>
+    <string name="settings_extras">Kahie Extras</string>
+    <string name="settings_extras_switch">Show the extra tools</string>
+    <string name="settings_extras_explain">Off by default, so the app stays simple. On: presenting tools (laser pointer, curtain, timer) in More, planner, checklist and meeting paper in the paper picker, and the pen stabilisation setting below. Turning it off hides them; nothing is deleted.</string>
+    <string name="settings_stabilise">Pen stabilisation (smooths a shaky hand while writing)</string>
+    <string name="more_present">Presenting</string>
+    <string name="present_laser">Laser pointer</string>
+    <string name="present_curtain">Curtain</string>
+    <string name="present_timer">Timer</string>
+    <string name="present_stop">Stop</string>
+    <string name="present_laser_hint">Touch the page to point. The ink is not touched. Tap Stop to finish.</string>
+    <string name="present_curtain_hint">Drag the curtain\'s edge to reveal the page.</string>
+    <string name="present_timer_minus">1 minute less</string>
+    <string name="present_timer_plus">1 minute more</string>
+    <string name="present_timer_start">Start</string>
+    <string name="present_timer_pause">Pause</string>
+    <string name="present_timer_close">Close the timer</string>
+    <string name="setup_for">Set up for</string>
+    <string name="preset_notes">Notes</string>
+    <string name="preset_maths">Maths</string>
+    <string name="preset_teaching">Teaching</string>
+    <string name="preset_sketching">Sketching</string>
+</resources>

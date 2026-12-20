@@ -44,4 +44,17 @@ class ToolbarLayoutTest {
         assertEquals(d, ToolbarLayout.move(d, 3, 4))
         assertEquals(d, ToolbarLayout.move(d, 3, 99))
     }
+
+    @Test fun presetsShowTheirToolsFirstAndKeepTheRest() {
+        for (preset in ToolbarLayout.Preset.entries) {
+            val out = ToolbarLayout.apply(ToolbarLayout.DEFAULT, preset)
+            assertEquals(BarTool.entries.toSet(), out.map { it.tool }.toSet())
+            assertEquals(BarTool.entries.size, out.size)
+            assertEquals(preset.tools, ToolbarLayout.shown(out))
+            // Saved and read back, nothing changes.
+            assertEquals(out, ToolbarLayout.parse(ToolbarLayout.encode(out)))
+        }
+        assertEquals(listOf(BarTool.PEN, BarTool.ERASER, BarTool.LASSO, BarTool.MATH, BarTool.PLOT, BarTool.SHAPES, BarTool.INSTRUMENTS),
+            ToolbarLayout.shown(ToolbarLayout.apply(ToolbarLayout.DEFAULT, ToolbarLayout.Preset.MATHS)))
+    }
 }
