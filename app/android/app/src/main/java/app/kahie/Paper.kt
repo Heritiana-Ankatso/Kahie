@@ -26,23 +26,27 @@ import android.widget.TextView
 object Paper {
     const val MM = 794f / 210f
 
-    /** [extra] papers are offered in the picker only with Kahie Extras on; a page that uses one always draws it. */
+    /**
+     * [extra] papers are offered in the picker only with Kahie Extras on; a page that uses one always draws it. The
+     * basic ones (blank, lined, squared, dotted, Seyès, Cornell) are the same as Kahie Web's default papers, and the
+     * extra ones are the same as the web Extras' (`app/web/src/extras/papers.js`).
+     */
     class Type(val id: String, val name: Int, val extra: Boolean = false)
 
     /** Patterns in picker order. */
     val types = listOf(
         Type("blank", R.string.paper_blank),
         Type("lined", R.string.paper_lined),
-        Type("wide", R.string.paper_wide),
+        Type("wide", R.string.paper_wide, extra = true),
         Type("seyes", R.string.paper_seyes),
-        Type("squares5", R.string.paper_squares5),
+        Type("squares5", R.string.paper_squares5, extra = true),
         Type("grid", R.string.paper_grid),
         Type("dots", R.string.paper_dots),
-        Type("graph", R.string.paper_graph_blue),
-        Type("graph_red", R.string.paper_graph_red),
-        Type("graph_grey", R.string.paper_graph_grey),
+        Type("graph", R.string.paper_graph_blue, extra = true),
+        Type("graph_red", R.string.paper_graph_red, extra = true),
+        Type("graph_grey", R.string.paper_graph_grey, extra = true),
         Type("cornell", R.string.paper_cornell),
-        Type("music", R.string.paper_music),
+        Type("music", R.string.paper_music, extra = true),
         Type("planner", R.string.paper_planner, extra = true),
         Type("checklist", R.string.paper_checklist, extra = true),
         Type("meeting", R.string.paper_meeting, extra = true),

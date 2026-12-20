@@ -13,7 +13,7 @@ import { pdfSizes, onPdfReady } from './pdfbg.js';
 import { Editor } from './editor.js';
 import { loadExtras } from './extras-store.js';
 import { openExtrasDialog } from './extras-ui.js';
-import { unregisterTemplates } from './render.js';
+import { unregisterTemplates, extraTemplateNames } from './render.js';
 
 const COVERS = ['#3b6fd8', '#d1495b', '#2a9d8f', '#e09f3e', '#7b2cbf', '#3d405b', '#118ab2', '#8d6e63'];
 const app = document.getElementById('app');
@@ -283,7 +283,7 @@ function pageMenu(anchor, nb, pages, i) {
 async function newPageDialog(nb, pages, after = null) {
   let template = settings.lastTemplate || 'lined', size = settings.lastSize || 'A4';
   const ok = await modal(t('newPage'), h('div', {},
-    h('h3', {}, t('template')), choiceGroup(TEMPLATES, template, t('template'), (v) => (template = v)),
+    h('h3', {}, t('template')), choiceGroup([...TEMPLATES, ...extraTemplateNames()], template, t('template'), (v) => (template = v)),
     h('h3', {}, t('size')), choiceGroup(Object.keys(PAGE_SIZES), size, t('size'), (v) => (size = v))),
   [{ label: t('cancel'), value: false }, { label: t('ok'), value: true, primary: true }]);
   if (!ok) return null;

@@ -14,7 +14,7 @@
     <string name="paper_lbl_actions">Actions</string>
     <string name="settings_extras">Kahie Extras</string>
     <string name="settings_extras_switch">Afficher les outils en plus</string>
-    <string name="settings_extras_explain">Désactivé par défaut pour garder l\'appli simple. Activé : outils de présentation (pointeur laser, rideau, minuteur) dans Plus, papier agenda, liste de tâches et réunion dans le choix du papier, et le réglage de stabilisation du stylet ci-dessous. Désactiver les masque ; rien n\'est supprimé.</string>
+    <string name="settings_extras_explain">Désactivé par défaut pour garder l\'appli simple. Activé : outils de présentation (pointeur laser, rideau, minuteur, rejouer la page) dans Plus, plus de papiers dans le choix du papier (grandes lignes, petits carreaux, millimétré, quadrillé, portées musicales, agenda, liste de tâches, réunion), et le réglage de stabilisation du stylet ci-dessous. Désactiver les masque ; rien n\'est supprimé.</string>
     <string name="settings_stabilise">Stabilisation du stylet (lisse une main qui tremble)</string>
     <string name="more_present">Présentation</string>
     <string name="present_laser">Pointeur laser</string>
@@ -33,4 +33,21 @@
     <string name="preset_maths">Maths</string>
     <string name="preset_teaching">Enseignement</string>
     <string name="preset_sketching">Croquis</string>
+    <string name="present_replay">Rejouer la page</string>
+    <string name="present_replay_empty">Il n\'y a rien à rejouer sur cette page.</string>
+    <string name="present_replay_play">Lecture</string>
+    <string name="present_replay_pause">Pause</string>
+    <string name="present_replay_prev">Étape précédente</string>
+    <string name="present_replay_next">Étape suivante</string>
+    <string name="present_replay_restart">Retour au début</string>
+    <string name="all_tools">Tous les outils</string>
+    <string name="tools_cat_write">Écrire</string>
+    <string name="tools_cat_erase">Effacer et sélectionner</string>
+    <string name="tools_cat_insert">Insérer</string>
+    <string name="tools_cat_maths">Maths et formes</string>
+    <string name="tools_cat_geometry">Géométrie</string>
+    <string name="tools_cat_present">Présentation</string>
+    <string name="tools_comfort">Confort d\'écriture</string>
+    <string name="full_screen">Plein écran</string>
+    <string name="full_screen_hint">Glissez depuis le bord de l\'écran pour faire revenir les barres.</string>
 </resources>
