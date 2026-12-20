@@ -30,6 +30,10 @@ GPL-3.0-or-later · Android only (12+, 6 GB) · FR/EN/MG for UI and handwriting 
 | P0-15 Device lab | Not started | Needs hardware purchase (owner) |
 | P0-16 Corpus protocol | Draft done | `docs/spikes/p0-16-corpus-protocol.md`, `app/web/collect.html` |
 
+## Web app: Extras (2026-12-20, branch `claude/kahie-extras-from-whiteboard`)
+
+From a French teacher's whiteboard page (`Tableau_blanc.html`) and the Notewise app description. Default web app: **eraser *Stroke* / *Part*** (partial erase, one undo step via the new `batch` op), **`Ctrl+V` and drop** for images and text, **full screen**. Optional **Kahie Extras** download (`app/web/src/extras/`, see `app/web/README.md`): ruler and protractor in cm with edge-snapped straight lines, laser pointer, curtain, timer, replay, Seyès/Cornell/planner/checklist/meeting paper, pen stabilisation, grid snapping. Tested in headless Chrome (partial erase and undo, paste, download into `kahie-extras`, offline use, removal) and by unit tests. Not done from the references: the whiteboard's set square and compass, solids, spreadsheet, block programming and probability tools (too subject-specific for a default app); Notewise's audio transcription, AI search and flashcards (need a model or a server). The Android app is untouched: the same ideas map to `QuickToolbox`, the instruments in `Instruments.kt` and `Paper.kt`.
+
 ## Android app (what exists)
 
 **Built and smoke-tested on CI with the CAS at commit `07b7d76` (run 44817442793), including z-order, copy/paste, page versions, paper sizes, SVG export and page templates:** APK with Giac linked (arm64 + x86_64, 11.0 MB arm64); on the emulator the app starts, ink appears, the text dialog's Compute button gives `2^100 = 1267650600228229401496703205376` (exact, computed by Giac on the device), and maths, plot and pages open without a crash. The smoke test failed intermittently twice before (silent exit after the ink check); it now prints the failing line, native crash lines and the visible UI on any failure — read those first if it fails again.

@@ -3,10 +3,10 @@
 import { t } from './i18n.js';
 import { h, modal, menu, toast, pickFile, readAsDataURL, confirmBox, showHelp, choiceGroup } from './ui.js';
 import { icon } from './icons.js';
-import { History, opAdd, opRemove, opUpdate, uid, itemBounds, interpPoints, translateItem, rectsIntersect, unionBounds, TEMPLATES, PAGE_SIZES } from './model.js';
-import { finishPoints, hitPolyline, segmentHitsPolyline } from './ink.js';
+import { History, opAdd, opRemove, opUpdate, opBatch, uid, itemBounds, interpPoints, translateItem, rectsIntersect, unionBounds, TEMPLATES, PAGE_SIZES } from './model.js';
+import { finishPoints, hitPolyline, segmentHitsPolyline, erasePieces } from './ink.js';
 import { recognize } from './shapes.js';
-import { drawPage, drawItem, drawWetSegment, drawStroke, pageSize, textHeight, setImageLoadHandler } from './render.js';
+import { drawPage, drawItem, drawWetSegment, drawStroke, pageSize, textHeight, setImageLoadHandler, extraTemplateNames } from './render.js';
 import { onMathReady, texToSvg } from './mathtex.js';
 import { compile } from './expr.js';
 import { pageToPngBlob, pageToSvg, download, safeName, printPages } from './export.js';
@@ -17,7 +17,7 @@ const WIDTHS = { pen: [1.6, 3, 6], highlighter: [12, 20, 32], eraser: [8, 18, 40
 const MATH_SNIPPETS = ['\\frac{a}{b}', '\\sqrt{x}', 'x^{2}', 'x_{n}', '\\int_{a}^{b}', '\\sum_{k=1}^{n}', '\\lim_{x\\to 0}', '\\pi', '\\le', '\\ge', '\\ne', '\\infty', '\\to', '\\vec{u}', '\\in', '\\mathbb{R}'];
 
 export class Editor {
-  constructor(root, { page, notebook, pageIds, settings, saveSettings, save, back, goto, addPage }) {
+  constructor(root, { page, notebook, pageIds, settings, saveSettings, save, back, goto, addPage, extras = null }) {
     Object.assign(this, { root, page, notebook, pageIds, settings, saveSettings, saveFn: save, back, goto, addPage });
     this.history = new History(page);
     this.view = { s: 1, ox: 0, oy: 0 };
@@ -28,7 +28,9 @@ export class Editor {
     this.hidden = new Set();
     this.inline = null;
     this.dirty = false;
+    this.ext = extras ? extras.create(this) : null; // the optional Kahie Extras, when downloaded
     this.build();
+    this.ext?.attach?.();
     this.cleanup = [];
     this.cleanup.push(onMathReady(() => this.requestRender()));
     setImageLoadHandler(() => this.requestRender());
@@ -40,6 +42,11 @@ export class Editor {
     document.addEventListener('keydown', onKey);
     document.addEventListener('keyup', onKeyUp);
     this.cleanup.push(() => { document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKeyUp); });
+    const onPaste = (e) => this.onPaste(e);
+    document.addEventListener('paste', onPaste);
+    this.cleanup.push(() => document.removeEventListener('paste', onPaste));
+    this.stage.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
+    this.stage.addEventListener('drop', (e) => this.onDrop(e));
     const onHide = () => { if (document.visibilityState === 'hidden') this.flush(); };
     document.addEventListener('visibilitychange', onHide);
     window.addEventListener('pagehide', onHide);
@@ -50,6 +57,7 @@ export class Editor {
   destroy() {
     this.commitInline();
     this.flush();
+    this.ext?.dispose?.();
     this.cleanup.forEach((f) => f());
     this.stripFades?.disconnect();
     setImageLoadHandler(() => {});
@@ -79,6 +87,7 @@ export class Editor {
     for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) this.stage.addEventListener(ev, (e) => this['on' + ev](e));
     this.stage.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
     this.stage.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.stage.addEventListener('pointerleave', (e) => { if (!this.action && this.tool === 'eraser') this.clearWet(); this.ext?.hover?.(e, null, null); });
     this.stage.addEventListener('dblclick', (e) => this.onDouble(e));
     this.renderToolbar();
     this.renderPageNav();
@@ -122,6 +131,12 @@ export class Editor {
 
     const wt = WIDTHS[this.tool] || WIDTHS.pen;
     const curW = this.currentWidth();
+    // The eraser's two ways of working: whole strokes (the default) or only the part you rub.
+    const eraserModes = this.tool === 'eraser' ? h('div', { class: 'tb-group erase-modes', role: 'group', 'aria-label': t('eraseMode') }, ['stroke', 'part'].map((m) => h('button', {
+      class: 'chip' + (this.eraserMode() === m ? ' active' : ''), type: 'button', 'aria-pressed': String(this.eraserMode() === m),
+      title: t(m === 'part' ? 'erasePartHint' : 'eraseWholeHint'),
+      onclick: () => { this.settings.eraserMode = m; this.saveSettings(); this.renderToolbar(); },
+    }, t(m === 'part' ? 'erasePart' : 'eraseWhole')))) : null;
     const widths = h('div', { class: 'tb-group widths' }, wt.map((w, i) => h('button', {
       class: 'width-btn' + (Math.abs(w - curW) < 1e-6 ? ' active' : ''), title: t('width') + ' ' + (i + 1), 'aria-label': t('width') + ' ' + (i + 1), 'aria-pressed': String(Math.abs(w - curW) < 1e-6),
       onclick: () => this.setWidth(w),
@@ -138,8 +153,9 @@ export class Editor {
     // undo/redo, fit, more and the mode switch stay pinned. layoutToolbar() picks one row, two rows, or the toolbar inside the top bar.
     const prev = [...this.toolbar.querySelectorAll('.tb-scroll')].map((s) => s.scrollLeft);
     const toolsStrip = h('div', { class: 'tb-scroll tb-tools' }, group1);
-    const styleStrip = h('div', { class: 'tb-scroll tb-style', role: 'group', 'aria-label': t('style') }, colors, widths);
-    const pin = h('div', { class: 'tb-pin' }, h('div', { class: 'tb-group' }, this.undoBtn, this.redoBtn, fit, more));
+    const styleStrip = h('div', { class: 'tb-scroll tb-style', role: 'group', 'aria-label': t('style') }, colors, widths, eraserModes);
+    const extrasBtn = this.ext?.toolbarButton?.() || null; // only when the Extras are downloaded
+    const pin = h('div', { class: 'tb-pin' }, h('div', { class: 'tb-group' }, this.undoBtn, this.redoBtn, fit, extrasBtn, more));
     this.toolbar.replaceChildren(toolsStrip, styleStrip, pin, modeBtn);
     this.stripFades?.disconnect();
     this.stripFades = new ResizeObserver(() => { this.layoutToolbar(); [toolsStrip, styleStrip].forEach(fades); });
@@ -197,8 +213,11 @@ export class Editor {
     return this.settings['w_' + tool] ?? WIDTHS[tool][1];
   }
 
+  eraserMode() { return this.settings.eraserMode === 'part' ? 'part' : 'stroke'; }
+
   setTool(name) {
     this.commitInline();
+    this.ext?.toolChanged?.(name, this.tool);
     this.tool = name;
     if (name !== 'select') this.clearSelection();
     this.settings.tool = ['pen', 'highlighter', 'eraser', 'select', 'text'].includes(name) ? name : this.settings.tool;
@@ -242,6 +261,7 @@ export class Editor {
       { label: t('print'), onClick: () => printPages([p]) },
       { sep: true },
       { label: t('fingerDraw'), checked: !!this.settings.fingerDraw, toggle: true, onClick: () => { this.settings.fingerDraw = !this.settings.fingerDraw; this.saveSettings(); } },
+      ...(document.fullscreenEnabled ? [{ label: t('fullscreen'), hint: 'F', onClick: () => this.toggleFullscreen() }] : []),
       { label: t('shortcuts'), hint: '?', onClick: showHelp },
       { sep: true },
       { label: t('clear'), danger: true, onClick: async () => {
@@ -256,7 +276,7 @@ export class Editor {
     let template = p.template, size = p.size;
     const custom = p.size === 'custom';
     const ok = await modal(t('pageSetup').replace(/…$/, ''), h('div', {},
-      h('h3', {}, t('template')), choiceGroup(TEMPLATES, template, t('template'), (v) => (template = v)),
+      h('h3', {}, t('template')), choiceGroup([...TEMPLATES, ...extraTemplateNames()], template, t('template'), (v) => (template = v)),
       custom ? null : [h('h3', {}, t('size')), choiceGroup(Object.keys(PAGE_SIZES), size, t('size'), (v) => (size = v))]),
     [{ label: t('cancel'), value: false }, { label: t('ok'), value: true, primary: true }]);
     if (!ok || (template === p.template && size === p.size)) return;
@@ -333,6 +353,7 @@ export class Editor {
     if (moving) {
       for (const it of this.previewItems()) drawItem(ctx, it);
     }
+    if (this.liveItems) for (const it of this.liveItems) drawItem(ctx, it);
     // Selection outline
     if (this.sel.size) {
       const items = moving ? this.previewItems() : this.selectedItems();
@@ -364,6 +385,7 @@ export class Editor {
       ctx.restore();
     }
     this.positionSelectionBar();
+    this.ext?.render?.();
   }
 
   // ---------- items ----------
@@ -496,6 +518,9 @@ export class Editor {
     const [wx, wy] = this.toWorld(sx, sy);
     const pressure = e.pointerType === 'pen' ? e.pressure || 0.5 : 0.5;
     const base = { pointerId: e.pointerId, pointerType: e.pointerType };
+    // The Extras (ruler edge, laser pointer…) may take the pointer; they return an action or null.
+    const extra = this.ext?.startTool?.(e, wx, wy, sx, sy, base);
+    if (extra) { this.action = extra; return; }
     switch (this.tool) {
       case 'pen':
       case 'highlighter': {
@@ -557,9 +582,16 @@ export class Editor {
     const [sx, sy] = this.localXY(e);
     if (p) { p.x = sx; p.y = sy; }
     const a = this.action;
-    if (!a) return;
+    if (!a) {
+      if (e.pointerType !== 'touch') {
+        if (this.tool === 'eraser') this.drawEraserCursor(sx, sy);
+        this.ext?.hover?.(e, sx, sy);
+      }
+      return;
+    }
     if (a.kind === 'gesture') return this.moveGesture();
     if (a.pointerId !== e.pointerId) return;
+    if (a.kind === 'ext') { const [ex, ey] = this.toWorld(sx, sy); a.move?.(e, ex, ey, sx, sy); return; }
     if (a.kind === 'pan') {
       this.userMoved = true;
       this.view.ox += sx - a.last[0];
@@ -572,10 +604,14 @@ export class Editor {
       const isHl = this.tool === 'highlighter';
       const color = this.currentColor(), width = this.currentWidth();
       this.prepWet();
+      const lag = this.stabilizeLag();
       for (const ce of events.length ? events : [e]) {
         const [cx, cy] = this.localXY(ce);
-        const [wx, wy] = this.toWorld(cx, cy);
+        const [rx, ry] = this.toWorld(cx, cy);
+        a.raw = [rx, ry];
         const last = a.pts[a.pts.length - 1];
+        // Stabilisation (Extras): the line follows the pen with a lag, which irons out hand tremor.
+        const wx = lag ? last[0] + (rx - last[0]) * (1 - lag) : rx, wy = lag ? last[1] + (ry - last[1]) * (1 - lag) : ry;
         if (Math.hypot(wx - last[0], wy - last[1]) * this.view.s < 0.6) continue;
         const pr = e.pointerType === 'pen' ? (ce.pressure || 0.5) : 0.5;
         const pt = [wx, wy, last[2] * 0.6 + pr * 0.4];
@@ -629,13 +665,10 @@ export class Editor {
     if (a.pointerId !== e.pointerId) return;
     this.action = null;
     clearTimeout(this.holdTimer);
-    if (a.kind === 'ink') this.finishInk(a);
+    if (a.kind === 'ext') a.up?.(e);
+    else if (a.kind === 'ink') this.finishInk(a);
     else if (a.kind === 'erase') {
-      this.clearWet();
-      const ids = [...a.removed];
-      this.hidden.clear();
-      if (ids.length) this.apply(opRemove(this.page, ids));
-      else this.requestRender();
+      this.finishErase(a);
     } else if (a.kind === 'move') {
       if (Math.hypot(a.dx, a.dy) * this.view.s > 1) this.apply(opUpdate(this.page, this.selectedItems().map((it) => translateItem(it, a.dx, a.dy))));
       else this.requestRender();
@@ -655,8 +688,10 @@ export class Editor {
 
   cancelAction() {
     clearTimeout(this.holdTimer);
+    if (this.action?.kind === 'ext') this.action.cancel?.();
     this.action = null;
     this.hidden.clear();
+    this.liveItems = null;
     this.clearWet();
     this.requestRender();
   }
@@ -698,6 +733,7 @@ export class Editor {
     const keys = { p: 'pen', h: 'highlighter', e: 'eraser', v: 'select', s: 'select', t: 'text' };
     if (this.settings.mode === 'advanced') Object.assign(keys, { m: 'math', g: 'plot' });
     if (keys[e.key]) { this.setTool(keys[e.key]); return; }
+    if (e.key === 'f' || e.key === 'F') { this.toggleFullscreen(); return; }
     if (e.key === '+' || e.key === '=') this.zoomAt(this.W / 2, this.H / 2, 1.2);
     if (e.key === '-') this.zoomAt(this.W / 2, this.H / 2, 1 / 1.2);
     if (e.key === '0') this.fit(true);
@@ -733,13 +769,22 @@ export class Editor {
       const a = this.action;
       if (!a || a.kind !== 'ink' || a.pts.length < 4) return;
       const r = recognize(a.pts);
-      if (r) { a.interp = r; this.redrawWetInk(); navigator.vibrate?.(8); }
+      if (r) { a.interp = this.ext?.snapInterp ? this.ext.snapInterp(r) : r; this.redrawWetInk(); navigator.vibrate?.(8); }
     }, 550);
   }
 
+  // 0 (off) to ~0.7 (strong). Only with the Extras: the setting lives in their menu.
+  stabilizeLag() { return this.ext ? [0, 0.4, 0.7][this.settings.stabilize | 0] || 0 : 0; }
+
   finishInk(a) {
+    // With stabilisation the line ends a little before the pen: finish it where the pen was lifted.
+    if (a.raw && this.stabilizeLag()) {
+      const last = a.pts[a.pts.length - 1];
+      if (Math.hypot(a.raw[0] - last[0], a.raw[1] - last[1]) * this.view.s > 0.6) a.pts.push([a.raw[0], a.raw[1], last[2]]);
+    }
     let interp = a.interp;
     if (!interp && this.settings.autoShapes && this.settings.mode === 'advanced' && a.pts.length >= 4) interp = recognize(a.pts);
+    if (interp && this.ext?.snapInterp) interp = this.ext.snapInterp(interp);
     const item = {
       id: uid(), type: 'stroke', tool: this.tool, color: this.currentColor(), width: this.currentWidth(),
       points: finishPoints(a.pts, this.view.s),
@@ -753,6 +798,7 @@ export class Editor {
   eraseSegment(a, b) {
     const r = this.currentWidth() / 2 / this.view.s;
     const act = this.action;
+    if (this.eraserMode() === 'part') return this.erasePart(a, b, r);
     // Ink only: wiping a word next to a plot, a photo or a text box must not delete them (Select + Delete does).
     for (const it of this.page.items) {
       if (it.type !== 'stroke' || act.removed.has(it.id)) continue;
@@ -760,6 +806,51 @@ export class Editor {
       if (segmentHitsPolyline(pts, a, b, r + it.width / 2)) { act.removed.add(it.id); this.hidden.add(it.id); }
     }
     this.requestRender();
+  }
+
+  // Partial eraser: cut the strokes where the eraser passes. While rubbing, the cut pieces are only a preview
+  // (`liveItems`); lifting the pen makes one undo step: the strokes out, their pieces in, in the same place in the drawing order.
+  erasePart(a, b, r) {
+    const act = this.action;
+    act.pieces ??= new Map();
+    let changed = false;
+    for (const it of this.page.items) {
+      if (it.type !== 'stroke' || act.removed.has(it.id)) continue;
+      if (it.interp?.show) { // a tidied shape is one object: it goes whole
+        if (segmentHitsPolyline(interpPoints(it.interp), a, b, r + it.width / 2)) { act.removed.add(it.id); this.hidden.add(it.id); changed = true; }
+        continue;
+      }
+      const cur = act.pieces.get(it.id) || [it];
+      const next = [];
+      let cut = false;
+      for (const c of cur) {
+        const res = erasePieces(c.points, a, b, r + it.width / 2);
+        if (res === null) next.push(c);
+        else { cut = true; for (const pts of res) next.push({ ...it, id: uid(), points: pts }); }
+      }
+      if (cut) { act.pieces.set(it.id, next); this.hidden.add(it.id); changed = true; }
+    }
+    if (changed) { this.liveItems = [...act.pieces.values()].flat(); this.requestRender(); }
+  }
+
+  finishErase(a) {
+    this.clearWet();
+    this.hidden.clear();
+    this.liveItems = null;
+    const pieces = a.pieces || new Map();
+    const gone = new Set([...a.removed, ...pieces.keys()]);
+    if (!gone.size) { this.requestRender(); return; }
+    const ops = [opRemove(this.page, [...gone])];
+    if (pieces.size) {
+      const entries = [];
+      let index = 0;
+      for (const it of this.page.items) {
+        if (pieces.has(it.id)) for (const piece of pieces.get(it.id)) entries.push({ index: index++, item: piece });
+        else if (!gone.has(it.id)) index++;
+      }
+      ops.push({ t: 'add', entries });
+    }
+    this.apply(opBatch(ops));
   }
 
   drawEraserCursor(sx, sy) {
@@ -826,6 +917,46 @@ export class Editor {
     this.sel = new Set(copies.map((c) => c.id));
     this.selKey = '';
     this.requestRender();
+  }
+
+  // ---------- paste, drop, full screen ----------
+  // Ctrl+V works everywhere on the page, in either mode, with no button: an image (or screenshot) becomes an image,
+  // text becomes a text box. Fields and dialogs keep their own paste.
+  async onPaste(e) {
+    const tag = e.target?.tagName;
+    if (this.inline || tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable || document.querySelector('.modal-back')) return;
+    if (!this.stage.isConnected) return;
+    const dt = e.clipboardData;
+    if (!dt) return;
+    const file = [...dt.files].find((f) => f.type.startsWith('image/'));
+    if (file) { e.preventDefault(); await this.addImageFile(file); toast(t('pasted')); return; }
+    const text = (dt.getData('text/plain') || '').trim();
+    if (!text) return;
+    e.preventDefault();
+    if (text.length > 4000) { toast(t('pasteTooBig')); return; }
+    const paper = pageSize(this.page);
+    const [cx, cy] = this.toWorld(this.W / 2, this.H / 3);
+    const x = paper ? Math.max(40, Math.min(cx - 200, paper.w - 460)) : cx - 200;
+    const item = { id: uid(), type: 'text', x, y: cy, size: 20, color: this.settings.color || COLORS[0], text, w: paper ? Math.max(160, Math.min(520, paper.w - x - 40)) : 420, h: 28 };
+    item.h = textHeight(this.ctx, item);
+    this.apply(opAdd(this.page, [item]));
+    this.setTool('select');
+    this.sel = new Set([item.id]);
+    this.requestRender();
+    toast(t('pasted'));
+  }
+
+  async onDrop(e) {
+    const file = [...(e.dataTransfer?.files || [])].find((f) => f.type.startsWith('image/'));
+    if (!file) return;
+    e.preventDefault();
+    const [sx, sy] = this.localXY(e);
+    await this.addImageFile(file, this.toWorld(sx, sy));
+  }
+
+  toggleFullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else document.documentElement.requestFullscreen?.().catch(() => {});
   }
 
   // ---------- inline editors ----------
@@ -944,7 +1075,11 @@ export class Editor {
 
   async insertImage() {
     const file = await pickFile('image/*');
-    if (!file) return;
+    if (file) await this.addImageFile(file);
+  }
+
+  // From the picker, a paste (Ctrl+V, a screenshot) or a file dropped on the page; `at` is a world point to centre it on.
+  async addImageFile(file, at = null) {
     const src = await downscaleImage(file, 1600);
     const img = new Image();
     img.src = src;
@@ -952,7 +1087,7 @@ export class Editor {
     const maxW = 480;
     const k = Math.min(1, maxW / (img.naturalWidth || maxW));
     const w = (img.naturalWidth || 400) * k, hh = (img.naturalHeight || 300) * k;
-    const [cx, cy] = this.toWorld(this.W / 2, this.H / 2);
+    const [cx, cy] = at || this.toWorld(this.W / 2, this.H / 2);
     const item = { id: uid(), type: 'image', src, x: cx - w / 2, y: cy - hh / 2, w, h: hh };
     this.apply(opAdd(this.page, [item]));
     this.setTool('select');

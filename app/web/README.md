@@ -8,23 +8,39 @@ An offline, installable notebook and maths workspace for stylus, touch and keybo
 |---|---|
 | Library | Notebooks with coloured covers, pages with thumbnails, rename, reorder, duplicate, delete |
 | Pages | A4, A5, A4 landscape, Letter and infinite canvas; blank, lined, squared, dotted and axes paper |
-| Ink | Pressure-sensitive pen, highlighter, stroke eraser (it erases ink only; text, maths, plots and images are removed with Select), undo/redo, smoothing |
+| Ink | Pressure-sensitive pen, highlighter, eraser (*Stroke*: whole strokes; *Part*: only the part you rub, as one undo step; it erases ink only, so text, maths, plots and images are removed with Select), undo/redo, smoothing |
 | Palm rejection | After the first stylus touch, fingers only pan and zoom (can be turned back on with *Draw with finger*) |
 | Shapes | Hold the pen still at the end of a stroke to turn it into a clean line, circle, ellipse, rectangle, triangle or polygon. The raw ink is kept, and *Show my ink* switches back. In Advanced mode, *Tidy shapes* does this automatically |
 | Text | Typed text boxes, wrapped and editable |
 | Maths | LaTeX blocks rendered by MathJax, with a live preview and a snippet bar |
 | Plots | Functions of `x` (`y = x^2 - 2`, `2sin(x)`, `1/x`, …) over a chosen window; a line that cannot be read is flagged while typing. The expression parser is safe (no `eval`) |
-| Images and PDF | Insert photos (downscaled); import a PDF as pages to annotate |
+| Images and PDF | Insert photos (downscaled), or paste them (`Ctrl+V`, screenshots too) or drop them on the page; pasted text becomes a text box; import a PDF as pages to annotate |
 | Selection | Tap or drag a box to select; move, duplicate, recolour, delete; resize images, plots, maths and text |
 | Search | Across notebook titles, page titles, text and LaTeX; accent-insensitive |
 | Export | PNG, SVG, print/PDF for a page or a whole notebook; `.kahie` backup and import |
 | Modes | Simple (the essential tools) and Advanced (maths, plots, images, shapes, pan tool, custom colours) |
 | Languages | French and English (follows the device, switchable in the library menu) |
 | Offline | A service worker caches the whole app; data stays in IndexedDB on the device |
+| Extras (optional) | A small download, off by default: ruler and protractor, laser pointer, curtain, timer, page replay, more paper, pen stabilisation, grid snapping. See below |
 
 The page's *More* menu holds *Paper and size…*, export, *Draw with finger* and *Clear page*. In the maths and plot dialogs, `Ctrl+Enter` confirms.
 
-Shortcuts: `P` pen, `H` highlighter, `E` eraser, `V` select, `T` text, `M` maths, `G` plot (the last two in Advanced mode), `Ctrl+Z` / `Ctrl+Shift+Z` undo/redo, `Delete` delete the selection, `Ctrl+D` duplicate, `+`/`-`/`0` zoom, hold `Space` to pan with the mouse.
+Shortcuts: `P` pen, `H` highlighter, `E` eraser, `V` select, `T` text, `M` maths, `G` plot (the last two in Advanced mode), `F` full screen, `Ctrl+V` paste an image or text, `Ctrl+Z` / `Ctrl+Shift+Z` undo/redo, `Delete` delete the selection, `Ctrl+D` duplicate, `+`/`-`/`0` zoom, hold `Space` to pan with the mouse.
+
+## Kahie Extras (optional download)
+
+The app is complete without them and shows nothing about them except one line in the library's settings menu, *Extras (optional download)…*. That opens a short description with *Download* (about 36 KB). Once downloaded they work offline, and *Remove* puts the app back as it was.
+
+| Group | What it adds |
+|---|---|
+| Geometry | A ruler and a protractor graduated in centimetres (1 cm = 96/2.54 px, so a printed A4 page is true size). Move them by their body, turn them by the round handle (angles click to every 15°). With the pen, start on the ruler's edge to draw a perfectly straight line; its length shows while you draw. |
+| Presenting | Laser pointer (a dot and a trail that fade, nothing written), a curtain to drag open and reveal the page step by step, a countdown timer with a beep, a replay of the page item by item. |
+| More paper | Seyès, Cornell notes, weekly planner, checklist, meeting notes. |
+| Writing comfort | Pen stabilisation (off, light, strong) and snapping tidy shapes to the grid. |
+
+With the extras installed a wrench button appears next to *Fit*; every extra tool is in its menu. Instruments, curtain and timer float over the page and are not saved with it.
+
+How it works: `src/extras/` is not in the service worker's list and nothing from it is requested until the download. *Download* (`src/extras-store.js`, dialog in `src/extras-ui.js`) fetches the files into their own cache, `kahie-extras`, which app updates never delete; `loadExtras()` then imports `extras/index.js`. The editor only calls a few optional hooks (`startTool`, `hover`, `render`, `toolChanged`, `snapInterp`, `toolbarButton`), so the app behaves the same without it. A page keeps its paper's name in the file; without the extras it shows as blank paper. Add a file to `src/extras/` ⇒ add it to `EXTRAS_FILES` (a test checks).
 
 ## Run locally
 
@@ -60,6 +76,8 @@ app/web/
 │   ├── export.js    PNG / SVG / print / .kahie
 │   ├── mathtex.js   LaTeX → SVG via MathJax
 │   ├── search.js, store.js (IndexedDB), i18n.js, ui.js, icons.js
+│   ├── extras-store.js, extras-ui.js   download, remove and load the optional extras
+│   └── extras/      the optional download: instruments, presenting tools, papers (loaded only when installed)
 ├── vendor/          MathJax 3.2.2 and pdf.js 4.10.38 (Apache-2.0)
 ├── tests/           node:test unit tests
 └── tools/serve.py   no-cache dev server

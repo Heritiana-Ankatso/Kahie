@@ -50,9 +50,10 @@ export async function pageToSvg(page) {
   out.push(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${r.w}" height="${r.h}" viewBox="${r.x} ${r.y} ${r.w} ${r.h}">`);
   out.push(`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="#fff"/>`);
   if (page.background) out.push(`<image x="0" y="0" width="${paper.w}" height="${paper.h}" href="${esc(page.background.src)}"/>`);
-  const { lines, dots } = templateLines(page.template, r, paper);
+  const { lines, dots, texts } = templateLines(page.template, r, paper);
   for (const l of lines) out.push(`<line x1="${l.a[0]}" y1="${l.a[1]}" x2="${l.b[0]}" y2="${l.b[1]}" stroke="${l.c}" stroke-width="${l.wd}"/>`);
   if (dots.length < 40000) for (const d of dots) out.push(`<circle cx="${d[0]}" cy="${d[1]}" r="1.3" fill="#b8c0cc"/>`);
+  for (const tx of texts) out.push(`<text x="${tx.x}" y="${tx.y}" font-family='${TEXT_FONT.replace(/"/g, '')}' font-size="${tx.size}" fill="${tx.c}">${esc(tx.s)}</text>`);
 
   const measure = document.createElement('canvas').getContext('2d');
   for (const it of page.items) {

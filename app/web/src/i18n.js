@@ -32,6 +32,17 @@ const STRINGS = {
     'A4-landscape': 'A4 landscape', letter: 'Letter',
     pageTitle: 'Page title', pageSetup: 'Paper and size…', pdfImported: 'Imported {0} page(s).', noShape: 'No shape recognised.',
     shapesOn: 'Tidy shapes: on', shapesOff: 'Tidy shapes: off', plotError: 'Cannot read “{0}”: {1}', ctrlEnter: 'Ctrl+Enter to confirm',
+    eraseWhole: 'Stroke', erasePart: 'Part', eraseMode: 'Eraser mode', eraseWholeHint: 'Erase whole strokes', erasePartHint: 'Erase only the part you rub',
+    fullscreen: 'Full screen', pasted: 'Pasted.', pasteTooBig: 'That text is too long to paste.',
+    extras: 'Extras', extrasTitle: 'Kahie Extras', extrasMenu: 'Extras (optional download)…',
+    extrasIntro: 'Kahie is complete without this. Download the extras only if you want these tools; they then work offline and you can remove them at any time.',
+    exGeometry: 'Geometry', exGeometryText: 'A ruler and a protractor in centimetres. Draw along the ruler’s edge to get a straight line with its length.',
+    exPresent: 'Presenting', exPresentText: 'Laser pointer, a curtain to reveal the page step by step, a countdown timer, and a replay of the page.',
+    exPapers: 'More paper', exPapersText: 'Seyès, Cornell notes, weekly planner, checklist and meeting notes.',
+    exComfort: 'Writing comfort', exComfortText: 'Pen stabilisation for a steadier line, and snapping to the grid.',
+    exDownload: 'Download', exRemove: 'Remove', exClose: 'Close', exInstalled: 'Installed ({0}). It works offline.', exNotInstalled: 'Not downloaded.',
+    exDownloading: 'Downloading… {0}/{1}', exFailed: 'The download failed. Check the connection and try again.', exRemoved: 'Extras removed.', exReady: 'Extras ready. Open a page to use them.',
+    exConfirmRemove: 'Remove the extras? Pages that use their paper will show as blank paper until you download them again.',
   },
   fr: {
     library: 'Bibliothèque', search: 'Chercher carnets, pages, texte, maths…', newNotebook: 'Nouveau carnet',
@@ -64,8 +75,24 @@ const STRINGS = {
     'A4-landscape': 'A4 paysage', letter: 'Lettre US',
     pageTitle: 'Titre de la page', pageSetup: 'Papier et format…', pdfImported: '{0} page(s) importée(s).', noShape: 'Aucune forme reconnue.',
     shapesOn: 'Formes nettes : activées', shapesOff: 'Formes nettes : désactivées', plotError: 'Illisible « {0} » : {1}', ctrlEnter: 'Ctrl+Entrée pour valider',
+    eraseWhole: 'Trait', erasePart: 'Partie', eraseMode: 'Mode de la gomme', eraseWholeHint: 'Effacer les traits entiers', erasePartHint: 'Effacer seulement la partie frottée',
+    fullscreen: 'Plein écran', pasted: 'Collé.', pasteTooBig: 'Ce texte est trop long pour être collé.',
+    extras: 'Extras', extrasTitle: 'Extras Kahie', extrasMenu: 'Extras (téléchargement facultatif)…',
+    extrasIntro: 'Kahie est complet sans cela. Téléchargez les extras seulement si ces outils vous servent ; ils fonctionnent ensuite hors ligne et se suppriment à tout moment.',
+    exGeometry: 'Géométrie', exGeometryText: 'Une règle et un rapporteur en centimètres. Tracez le long du bord de la règle pour obtenir un trait droit et sa longueur.',
+    exPresent: 'Présentation', exPresentText: 'Pointeur laser, cache à faire glisser pour dévoiler la page peu à peu, minuteur, et relecture de la page.',
+    exPapers: 'Plus de papiers', exPapersText: 'Seyès, notes Cornell, planning de la semaine, liste à cocher et compte rendu de réunion.',
+    exComfort: 'Confort d’écriture', exComfortText: 'Stabilisation du stylo pour un trait plus sûr, et aimant du quadrillage.',
+    exDownload: 'Télécharger', exRemove: 'Supprimer', exClose: 'Fermer', exInstalled: 'Installés ({0}). Ils fonctionnent hors ligne.', exNotInstalled: 'Non téléchargés.',
+    exDownloading: 'Téléchargement… {0}/{1}', exFailed: 'Le téléchargement a échoué. Vérifiez la connexion et réessayez.', exRemoved: 'Extras supprimés.', exReady: 'Extras prêts. Ouvrez une page pour les utiliser.',
+    exConfirmRemove: 'Supprimer les extras ? Les pages qui utilisent leur papier s’afficheront en blanc jusqu’à un nouveau téléchargement.',
   },
 };
+
+// Optional modules (the Kahie Extras) add their own strings: addStrings({ en: {…}, fr: {…} }).
+export function addStrings(more) {
+  for (const l of Object.keys(more)) if (STRINGS[l]) Object.assign(STRINGS[l], more[l]);
+}
 
 let lang = 'en';
 try { lang = localStorage.getItem('kahie.lang') || ''; } catch {}

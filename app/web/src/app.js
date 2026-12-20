@@ -10,10 +10,14 @@ import { drawPage, pageSize } from './render.js';
 import { onMathReady, preloadMath } from './mathtex.js';
 import { exportRect, notebookFile, download, safeName, printPages } from './export.js';
 import { Editor } from './editor.js';
+import { loadExtras } from './extras-store.js';
+import { openExtrasDialog } from './extras-ui.js';
+import { unregisterTemplates } from './render.js';
 
 const COVERS = ['#3b6fd8', '#d1495b', '#2a9d8f', '#e09f3e', '#7b2cbf', '#3d405b', '#118ab2', '#8d6e63'];
 const app = document.getElementById('app');
 let editor = null;
+let extras = null; // the optional Kahie Extras module, when downloaded
 let routeSeq = 0;
 let settings = loadSettings();
 
@@ -137,7 +141,8 @@ function libraryMenu(anchor, notebooks, pages) {
     { label: t('advanced'), checked: settings.mode === 'advanced', onClick: () => { settings.mode = 'advanced'; saveSettings(); } },
     { sep: true }, { header: t('language') },
     ...Object.entries(LANGS).map(([k, v]) => ({ label: v, checked: getLang() === k, onClick: () => { setLang(k); route(); } })),
-    ...(deferredInstall ? [{ sep: true }, { label: t('install'), onClick: () => deferredInstall.prompt() }] : []),
+    { sep: true }, { label: t('extrasMenu'), onClick: () => openExtrasDialog(async (on) => { if (on) extras = await loadExtras(); else { extras = null; unregisterTemplates(); } route(); }) },
+    ...(deferredInstall ? [{ label: t('install'), onClick: () => deferredInstall.prompt() }] : []),
     { sep: true }, { label: t('shortcuts'), hint: '?', onClick: showHelp },
   ]);
 }
@@ -339,7 +344,7 @@ async function showPage(id, my) {
   app.className = 'view-editor';
   editor = new Editor(app, {
     page, notebook: nb, pageIds: pages.map((p) => p.id), settings,
-    saveSettings,
+    saveSettings, extras,
     save: async (p) => { await store.putPage(p); nb.updated = Date.now(); await store.putNotebook(nb); },
     back: () => go(`#/nb/${nb.id}`),
     goto: (pid) => go(`#/page/${pid}`),
@@ -397,6 +402,7 @@ function showHint() {
   setLang(getLang(), false);
   applyTheme(settings.theme);
   await store.open();
+  extras = await loadExtras(); // before the first page is drawn, so extra papers show at once
   window.addEventListener('hashchange', route);
   const fresh = await firstRun();
   if (!fresh) await route();

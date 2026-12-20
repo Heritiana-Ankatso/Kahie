@@ -216,8 +216,19 @@ export function drawItem(ctx, item) {
   }
 }
 
+// Extra papers (Seyès, Cornell, planner…) come from the optional Kahie Extras and register themselves here.
+// A drawer receives (rect, paper) and returns { lines, dots?, texts? }. Without the extras such a page shows as blank paper.
+const extraPapers = new Map();
+export function registerTemplate(name, drawer) { extraPapers.set(name, drawer); }
+export function unregisterTemplates() { extraPapers.clear(); }
+export const extraTemplateNames = () => [...extraPapers.keys()];
+
 // Template lines for a world rectangle (paper rect or visible area).
 export function templateLines(template, rect, paper) {
+  if (extraPapers.has(template)) {
+    const r = extraPapers.get(template)(rect, paper) || {};
+    return { lines: r.lines || [], dots: r.dots || [], texts: r.texts || [] };
+  }
   const lines = [], dots = [];
   const { x, y, w, h } = rect;
   if (template === 'lined') {
@@ -239,11 +250,11 @@ export function templateLines(template, rect, paper) {
     for (let i = Math.ceil(x / step) * step; i <= x + w; i += step)
       for (let j = Math.ceil(y / step) * step; j <= y + h; j += step) dots.push([i, j]);
   }
-  return { lines, dots };
+  return { lines, dots, texts: [] };
 }
 
 export function drawTemplate(ctx, template, rect, paper, scale = 1) {
-  const { lines, dots } = templateLines(template, rect, paper);
+  const { lines, dots, texts } = templateLines(template, rect, paper);
   if (dots.length > 40000) return;
   for (const l of lines) {
     ctx.strokeStyle = l.c;
@@ -253,6 +264,8 @@ export function drawTemplate(ctx, template, rect, paper, scale = 1) {
   ctx.fillStyle = '#b8c0cc';
   const r = 1.3 / Math.max(scale, 0.6);
   for (const d of dots) { ctx.beginPath(); ctx.arc(d[0], d[1], r, 0, Math.PI * 2); ctx.fill(); }
+  ctx.textBaseline = 'alphabetic';
+  for (const tx of texts) { ctx.font = `${tx.size}px ${TEXT_FONT}`; ctx.fillStyle = tx.c; ctx.fillText(tx.s, tx.x, tx.y); }
 }
 
 // Draw a whole page in world coordinates (ctx already transformed).
