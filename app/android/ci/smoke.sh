@@ -452,7 +452,7 @@ shot home-tablet-landscape 0
 adb shell wm size 1600x2560; sleep 3
 adb shell input keyevent KEYCODE_BACK; sleep 2
 adb shell input keyevent KEYCODE_BACK; sleep 3; dump
-has "Quick toolbox: drag to move, tap to fold" || { echo "Back did not return to the notebook (tablet)"; false; }
+has "More" && has "Back to notebooks" || { echo "Back did not return to the notebook (tablet)"; false; }
 echo "smoke: home (tablet) OK"
 adb logcat -d > "$OUT/logcat.txt"
 if grep -E "FATAL EXCEPTION|AndroidRuntime: .*Exception" "$OUT/logcat.txt"; then
