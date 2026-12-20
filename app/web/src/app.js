@@ -8,7 +8,8 @@ import { newNotebook, newPage, uid, normaliseImport, TEMPLATES, PAGE_SIZES } fro
 import { search } from './search.js';
 import { drawPage, pageSize } from './render.js';
 import { onMathReady, preloadMath } from './mathtex.js';
-import { exportRect, notebookFile, download, safeName, printPages } from './export.js';
+import { exportRect, notebookFile, download, safeName, printPages, base64ToBytes } from './export.js';
+import { pdfSizes, onPdfReady } from './pdfbg.js';
 import { Editor } from './editor.js';
 import { loadExtras } from './extras-store.js';
 import { openExtrasDialog } from './extras-ui.js';
@@ -29,6 +30,9 @@ function loadSettings() {
 function saveSettings() {
   try { localStorage.setItem('kahie.settings', JSON.stringify(settings)); } catch {}
 }
+
+// The Extras dialog, from the library menu and from the editor's Tools panel. The page is rebuilt so it picks them up (or drops them).
+const openExtras = () => openExtrasDialog(async (on) => { if (on) extras = await loadExtras(); else { extras = null; unregisterTemplates(); } route(); });
 
 // ---------- routing ----------
 async function route() {
@@ -133,7 +137,7 @@ function libraryMenu(anchor, notebooks, pages) {
   const themeLabel = { auto: t('themeAuto'), light: t('themeLight'), dark: t('themeDark') };
   menu(anchor, [
     { label: t('import'), onClick: importFile },
-    { label: t('backup'), onClick: () => download(notebookFile(notebooks, pages), `kahie-backup-${new Date().toISOString().slice(0, 10)}.kahie`) },
+    { label: t('backup'), onClick: async () => download(await notebookFile(notebooks, pages), `kahie-backup-${new Date().toISOString().slice(0, 10)}.kahie`) },
     { sep: true }, { header: t('theme') },
     ...THEMES.map((k) => ({ label: themeLabel[k], checked: settings.theme === k, onClick: () => { settings.theme = k; saveSettings(); applyTheme(k); } })),
     { sep: true }, { header: t('mode') },
@@ -141,7 +145,7 @@ function libraryMenu(anchor, notebooks, pages) {
     { label: t('advanced'), checked: settings.mode === 'advanced', onClick: () => { settings.mode = 'advanced'; saveSettings(); } },
     { sep: true }, { header: t('language') },
     ...Object.entries(LANGS).map(([k, v]) => ({ label: v, checked: getLang() === k, onClick: () => { setLang(k); route(); } })),
-    { sep: true }, { label: t('extrasMenu'), onClick: () => openExtrasDialog(async (on) => { if (on) extras = await loadExtras(); else { extras = null; unregisterTemplates(); } route(); }) },
+    { sep: true }, { label: t('extrasMenu'), onClick: openExtras },
     ...(deferredInstall ? [{ label: t('install'), onClick: () => deferredInstall.prompt() }] : []),
     { sep: true }, { label: t('shortcuts'), hint: '?', onClick: showHelp },
   ]);
@@ -164,7 +168,7 @@ function notebookMenu(anchor, nb, pages = null) {
     { header: t('color') },
     { label: t('color'), swatches: COVERS, current: nb.color, onPick: async (c) => { nb.color = c; await store.putNotebook(nb); route(); } },
     { sep: true },
-    { label: t('exportNotebook'), onClick: async () => download(notebookFile([nb], await store.listPages(nb.id)), safeName(nb.title) + '.kahie') },
+    { label: t('exportNotebook'), onClick: async () => download(await notebookFile([nb], await store.listPages(nb.id)), safeName(nb.title) + '.kahie') },
     { label: t('printNotebook'), onClick: async () => printPages(await store.listPages(nb.id)) },
     { sep: true },
     { label: t('delete'), danger: true, onClick: async () => { if (await confirmBox(t('confirmDeleteNotebook', nb.title))) { await store.deleteNotebook(nb.id); route(); } } },
@@ -175,7 +179,11 @@ async function importFile() {
   const file = await pickFile('.kahie,.json,application/json');
   if (!file) return;
   try {
-    const data = normaliseImport(JSON.parse(await file.text()));
+    const raw = JSON.parse(await file.text());
+    const data = normaliseImport(raw);
+    for (const id of new Set(data.pages.map((p) => p.background?.pdf).filter(Boolean))) {
+      if (typeof raw.pdfs?.[id] === 'string') await store.putBlob(id, base64ToBytes(raw.pdfs[id]));
+    }
     await store.putMany(data.notebooks, data.pages);
     toast(t('importDone', data.notebooks.length));
     route();
@@ -230,7 +238,8 @@ async function showNotebook(id, my) {
   const draw = () => thumbs.forEach(([c, p]) => drawThumb(c, p));
   draw();
   const off = onMathReady(draw);
-  window.addEventListener('hashchange', off, { once: true });
+  const offPdf = onPdfReady(draw); // PDF thumbnails fill in as their pages are drawn
+  window.addEventListener('hashchange', () => { off(); offPdf(); }, { once: true });
 }
 
 function drawThumb(canvas, page) {
@@ -303,29 +312,19 @@ async function importPdf(nb, pages) {
   if (created[0]) go(`#/page/${created[0].id}`);
 }
 
-// Each PDF page becomes a Kahie page with the rendered PDF as its background.
+// The PDF is stored once; each of its pages becomes a Kahie page of the same size (A4 stays A4) whose background is that
+// PDF page, drawn as vectors at the zoom you are using (src/pdfbg.js). Nothing is rendered at import, so it is fast.
 export async function pdfToPages(nb, pages, data, name, onProgress = () => {}) {
-  const pdfjs = await import('../vendor/pdfjs/pdf.min.mjs');
-  pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
-  const doc = await pdfjs.getDocument({ data, isEvalSupported: false }).promise;
-  const created = [];
-  for (let n = 1; n <= doc.numPages; n++) {
-    onProgress(n, doc.numPages);
-    const pg = await doc.getPage(n);
-    const vp1 = pg.getViewport({ scale: 1 });
-    const w = 794, k = w / vp1.width, hh = Math.round(vp1.height * k);
-    const vp = pg.getViewport({ scale: k * 2 });
-    const c = document.createElement('canvas');
-    c.width = Math.round(vp.width); c.height = Math.round(vp.height);
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-    // 'print' intent renders without requestAnimationFrame, so imports finish in background tabs.
-    await pg.render({ canvasContext: ctx, viewport: vp, intent: 'print' }).promise;
-    const page = newPage(nb.id, { title: `${name} — ${n}`, template: 'blank', size: 'custom', order: pages.length + n });
-    page.w = w; page.h = hh;
-    page.background = { src: c.toDataURL('image/jpeg', 0.85), w, h: hh };
-    created.push(page);
-  }
+  const sizes = await pdfSizes(data);
+  const blobId = uid();
+  await store.putBlob(blobId, data);
+  const created = sizes.map((sz, i) => {
+    onProgress(i + 1, sizes.length);
+    const page = newPage(nb.id, { title: `${name} — ${i + 1}`, template: 'blank', size: 'custom', order: pages.length + i + 1 });
+    page.w = sz.w; page.h = sz.h;
+    page.background = { pdf: blobId, n: i + 1, w: sz.w, h: sz.h };
+    return page;
+  });
   const all = [...pages, ...created];
   all.forEach((p, k) => (p.order = k));
   nb.updated = Date.now();
@@ -344,7 +343,7 @@ async function showPage(id, my) {
   app.className = 'view-editor';
   editor = new Editor(app, {
     page, notebook: nb, pageIds: pages.map((p) => p.id), settings,
-    saveSettings, extras,
+    saveSettings, extras, openExtras,
     save: async (p) => { await store.putPage(p); nb.updated = Date.now(); await store.putNotebook(nb); },
     back: () => go(`#/nb/${nb.id}`),
     goto: (pid) => go(`#/page/${pid}`),

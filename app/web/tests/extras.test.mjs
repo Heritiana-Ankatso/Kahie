@@ -124,3 +124,43 @@ test('extras strings: English and French have the same keys', async () => {
   const { STRINGS } = await import('../src/extras/strings.js');
   assert.deepEqual(Object.keys(STRINGS.fr).sort(), Object.keys(STRINGS.en).sort());
 });
+
+// ---- tools by category and level ----
+test('tools: the strip follows the profile, gathers by category and adds the latest other tools', async () => {
+  const { stripIds, usable, byCategory, pushRecent, PROFILES, CATEGORIES } = await import('../src/tools.js');
+  const d = (id, cat, level) => ({ id, cat, level });
+  const all = [d('pen', 'write', 1), d('highlighter', 'write', 1), d('eraser', 'erase', 1), d('select', 'erase', 1), d('hand', 'erase', 2), d('text', 'insert', 1),
+    d('image', 'insert', 2), d('math', 'maths', 2), d('plot', 'maths', 2), d('shapes', 'maths', 2), d('ruler', 'geometry', 3)];
+  const simple = usable(all, 'simple');
+  assert.deepEqual(simple.map((x) => x.id), ['pen', 'highlighter', 'eraser', 'select', 'text', 'ruler']);
+  // No profile: unchanged default (basic tools); Advanced adds the advanced ones, still gathered by category.
+  assert.deepEqual(stripIds({ defs: usable(all, 'simple').filter((x) => x.level < 3) }), ['pen', 'highlighter', 'eraser', 'select', 'text']);
+  assert.deepEqual(stripIds({ defs: usable(all, 'advanced').filter((x) => x.level < 3) }), ['pen', 'highlighter', 'eraser', 'select', 'hand', 'text', 'image', 'math', 'plot', 'shapes']);
+  // A profile lists its pins that exist; ones that do not (no extras) are skipped.
+  const maths = stripIds({ profile: 'maths', defs: usable(all, 'advanced') });
+  assert.deepEqual(maths, ['pen', 'eraser', 'select', 'math', 'plot', 'shapes', 'ruler']);
+  // Recent tools join after the pins (in their category), at most two, the active one first.
+  assert.deepEqual(stripIds({ profile: 'notes', defs: usable(all, 'advanced'), active: 'math', recent: ['hand', 'plot'] }), ['pen', 'highlighter', 'eraser', 'select', 'hand', 'text', 'math']);
+  assert.deepEqual(byCategory(usable(all, 'advanced')).map((g) => g.cat), ['write', 'erase', 'insert', 'maths', 'geometry']);
+  assert.deepEqual(byCategory(all).find((g) => g.cat === 'erase').items.map((x) => x.id), ['eraser', 'select', 'hand'], 'basic before advanced');
+  assert.deepEqual(pushRecent(['a', 'b', 'c'], 'b'), ['b', 'a', 'c']);
+  assert.equal(pushRecent(['1', '2', '3', '4', '5', '6'], '7').length, 6);
+  for (const p of Object.values(PROFILES)) assert.ok(p.pins.length >= 5 && ['simple', 'advanced'].includes(p.mode));
+  assert.equal(CATEGORIES.length, 6);
+});
+
+test('tools: every category and profile has an English and a French label', async () => {
+  const src = fs.readFileSync(new URL('../src/i18n.js', import.meta.url), 'utf8');
+  for (const k of ['cWrite', 'cErase', 'cInsert', 'cMaths', 'cGeometry', 'cPresent', 'pNotes', 'pMaths', 'pTeach', 'pSketch', 'allTools']) {
+    assert.equal(src.split(`${k}:`).length - 1, 2, `${k} in both languages`);
+  }
+});
+
+// ---- PDF pages as vectors ----
+test('pdf backdrop: zoom steps are half-octaves, so a small zoom change reuses what is drawn', async () => {
+  const { quantise } = await import('../src/pdfbg.js');
+  assert.equal(quantise(1), 1);
+  assert.ok(quantise(1.05) > 1.05 && quantise(1.05) <= 1.05 * 1.42);
+  assert.equal(quantise(quantise(3.3)), quantise(3.3), 'stable');
+  assert.ok(quantise(0.01) > 0);
+});

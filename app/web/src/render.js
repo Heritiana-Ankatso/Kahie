@@ -4,6 +4,7 @@ import { outline, radiusAt } from './ink.js';
 import { PAGE_SIZES, interpPoints } from './model.js';
 import { compile, sample, tickStep } from './expr.js';
 import { mathImage } from './mathtex.js';
+import { backdrop } from './pdfbg.js';
 
 export const TEXT_FONT = '"Atkinson Hyperlegible", system-ui, sans-serif';
 
@@ -282,8 +283,14 @@ export function drawPage(ctx, page, { visible, scale = 1, hidden = null, paperSh
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, paper.w, paper.h);
     ctx.restore();
-    if (page.background) {
-      const img = getImage(page.background.src);
+    const bg = page.background;
+    if (bg?.pdf) {
+      // A PDF page: drawn by pdf.js for the part in view at the current zoom (vector, so always sharp).
+      const m = ctx.getTransform();
+      const b = backdrop(bg, visible || { x: 0, y: 0, w: paper.w, h: paper.h }, Math.hypot(m.a, m.b));
+      if (b) ctx.drawImage(b.canvas, b.x, b.y, b.w, b.h);
+    } else if (bg) {
+      const img = getImage(bg.src);
       if (img) ctx.drawImage(img, 0, 0, paper.w, paper.h);
     }
     ctx.save();

@@ -4,13 +4,18 @@
 
 import { t, addStrings } from '../i18n.js';
 import { registerTemplate } from '../render.js';
-import { menu } from '../ui.js';
 import { STRINGS } from './strings.js';
 import { PAPERS } from './papers.js';
 import { createInstruments } from './instruments.js';
 import { createPresent } from './present.js';
 
 const ICONS = {
+  ruler: '<path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z" /><path d="m14.5 12.5 2-2" /><path d="m11.5 9.5 2-2" /><path d="m8.5 6.5 2-2" /><path d="m17.5 15.5 2-2" />',
+  protractor: '<path d="M3 19a9 9 0 0 1 18 0Z" /><path d="M12 19v-3" /><path d="m7.5 17 1-1.7" /><path d="m16.5 17-1-1.7" />',
+  laser: '<circle cx="12" cy="12" r="3" /><circle cx="12" cy="12" r="8" opacity=".45" />',
+  curtain: '<rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 12h18" /><path d="m9 16 3 2 3-2" />',
+  timer: '<path d="M10 2h4" /><path d="M12 14l3-3" /><circle cx="12" cy="14" r="8" />',
+  replay: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="m10 9 5 3-5 3z" />',
   toolbox: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9L6.9 19.1a2.1 2.1 0 0 1-3-3l7.7-7.7a6 6 0 0 1 7.9-7.9z" />',
 };
 function toolIcon(name, size = 22) {
@@ -43,37 +48,39 @@ export function create(ed) {
       present = createPresent(ed, layer);
     },
 
-    toolbarButton() {
-      const active = ['ruler', 'protractor'].some((n) => inst?.isOn(n)) || ed.tool === 'laser' || ['curtain', 'timer', 'replay'].some((n) => present?.isOn(n));
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'tool' + (active ? ' active' : '');
-      b.title = t('extras');
-      b.setAttribute('aria-label', t('extras'));
-      b.setAttribute('aria-haspopup', 'menu');
-      b.innerHTML = toolIcon('toolbox');
-      b.addEventListener('click', () => api.menu(b));
-      return b;
+    // The extras' tools, for the editor's toolbar and Tools panel (same shape as the editor's own).
+    defs() {
+      const mk = (id, cat, icon, label, extra) => ({ id, cat, level: 3, kind: 'toggle', icon: id, iconHtml: toolIcon(icon), label, ...extra });
+      const refresh = () => ed.renderToolbar();
+      return [
+        mk('ruler', 'geometry', 'ruler', t('exRuler'), { active: () => !!inst?.isOn('ruler'), run: () => { inst.toggle('ruler'); refresh(); } }),
+        mk('protractor', 'geometry', 'protractor', t('exProtractor'), { active: () => !!inst?.isOn('protractor'), run: () => { inst.toggle('protractor'); refresh(); } }),
+        mk('laser', 'present', 'laser', t('exLaser'), { kind: 'tool' }),
+        mk('curtain', 'present', 'curtain', t('exCurtain'), { active: () => !!present?.isOn('curtain'), run: () => { present.curtain(); refresh(); } }),
+        mk('timer', 'present', 'timer', t('exTimer'), { active: () => !!present?.isOn('timer'), run: () => { present.timer(); refresh(); } }),
+        mk('replay', 'present', 'replay', t('exReplay'), { kind: 'action', run: () => { present.replay(true); refresh(); } }),
+      ];
     },
 
-    menu(anchor) {
-      const on = (n) => (inst.isOn(n) || present.isOn(n));
-      const refresh = () => ed.renderToolbar();
-      const stab = (v, label) => ({ label, checked: (ed.settings.stabilize | 0) === v, onClick: () => { ed.settings.stabilize = v; ed.saveSettings(); } });
-      menu(anchor, [
-        { header: t('exGeo') },
-        { label: t('exRuler'), checked: on('ruler'), toggle: true, onClick: () => { inst.toggle('ruler'); refresh(); } },
-        { label: t('exProtractor'), checked: on('protractor'), toggle: true, onClick: () => { inst.toggle('protractor'); refresh(); } },
-        { sep: true }, { header: t('exPres') },
-        { label: t('exLaser'), checked: ed.tool === 'laser', toggle: true, onClick: () => ed.setTool(ed.tool === 'laser' ? 'pen' : 'laser') },
-        { label: t('exCurtain'), checked: on('curtain'), toggle: true, onClick: () => { present.curtain(); refresh(); } },
-        { label: t('exTimer'), checked: on('timer'), toggle: true, onClick: () => { present.timer(); refresh(); } },
-        { label: t('exReplay'), onClick: () => { present.replay(true); refresh(); } },
-        { sep: true }, { header: t('exStab') },
-        stab(0, t('exStabOff')), stab(1, t('exStabLight')), stab(2, t('exStabStrong')),
-        { sep: true }, { header: t('exWrite') },
-        { label: t('exSnap'), checked: !!ed.settings.snapGrid, toggle: true, onClick: () => { ed.settings.snapGrid = !ed.settings.snapGrid; ed.saveSettings(); } },
-      ]);
+    // Writing comfort, shown in the Tools panel: stabilisation and grid snapping.
+    optionsEl() {
+      const wrap = document.createElement('div');
+      wrap.className = 'tp-options';
+      const paint = () => {
+        const chip = (label, on, fn) => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'chip' + (on ? ' active' : ''); b.setAttribute('aria-pressed', String(on)); b.textContent = label;
+          b.addEventListener('click', () => { fn(); ed.saveSettings(); paint(); });
+          return b;
+        };
+        const lbl = document.createElement('span');
+        lbl.className = 'tp-lead'; lbl.textContent = t('exStab');
+        wrap.replaceChildren(lbl,
+          ...[[0, 'exStabOff'], [1, 'exStabLight'], [2, 'exStabStrong']].map(([v, k]) => chip(t(k), (ed.settings.stabilize | 0) === v, () => { ed.settings.stabilize = v; })),
+          chip(t('exSnap'), !!ed.settings.snapGrid, () => { ed.settings.snapGrid = !ed.settings.snapGrid; }));
+      };
+      paint();
+      return wrap;
     },
 
     // The pen on the ruler's edge, and the laser pointer, take the pointer before the normal tools.

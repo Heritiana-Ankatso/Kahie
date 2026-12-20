@@ -93,7 +93,7 @@ export function createPresent(ed, layer) {
     };
   };
   const laserHover = (e, sx, sy) => {
-    const L = state.laser;
+    const L = sx === null ? state.laser : laser();
     if (!L) return;
     L.pos = sx === null ? null : [sx, sy]; L.kick();
   };

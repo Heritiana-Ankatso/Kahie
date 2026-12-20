@@ -14,10 +14,11 @@ An offline, installable notebook and maths workspace for stylus, touch and keybo
 | Text | Typed text boxes, wrapped and editable |
 | Maths | LaTeX blocks rendered by MathJax, with a live preview and a snippet bar |
 | Plots | Functions of `x` (`y = x^2 - 2`, `2sin(x)`, `1/x`, …) over a chosen window; a line that cannot be read is flagged while typing. The expression parser is safe (no `eval`) |
-| Images and PDF | Insert photos (downscaled), or paste them (`Ctrl+V`, screenshots too) or drop them on the page; pasted text becomes a text box; import a PDF as pages to annotate |
+| Images and PDF | Insert photos (downscaled), or paste them (`Ctrl+V`, screenshots too) or drop them on the page; pasted text becomes a text box; import a PDF as pages to annotate. PDF pages stay **vector**: the PDF is stored once and each page is redrawn by pdf.js for the part in view at the current zoom, so text and drawings stay sharp at any zoom (see `src/pdfbg.js`) |
 | Selection | Tap or drag a box to select; move, duplicate, recolour, delete; resize images, plots, maths and text |
 | Search | Across notebook titles, page titles, text and LaTeX; accent-insensitive |
 | Export | PNG, SVG, print/PDF for a page or a whole notebook; `.kahie` backup and import |
+| Tools | Gathered by **category** (Write, Erase and select, Insert, Maths and shapes, and with the extras Geometry and Presenting) and by **level** (basic, Advanced, Extras). The bar shows the tools of the chosen way of working plus the last two others you used; the *Tools* button opens every tool by category |
 | Modes | Simple (the essential tools) and Advanced (maths, plots, images, shapes, pan tool, custom colours) |
 | Languages | French and English (follows the device, switchable in the library menu) |
 | Offline | A service worker caches the whole app; data stays in IndexedDB on the device |
@@ -26,6 +27,10 @@ An offline, installable notebook and maths workspace for stylus, touch and keybo
 The page's *More* menu holds *Paper and size…*, export, *Draw with finger* and *Clear page*. In the maths and plot dialogs, `Ctrl+Enter` confirms.
 
 Shortcuts: `P` pen, `H` highlighter, `E` eraser, `V` select, `T` text, `M` maths, `G` plot (the last two in Advanced mode), `F` full screen, `Ctrl+V` paste an image or text, `Ctrl+Z` / `Ctrl+Shift+Z` undo/redo, `Delete` delete the selection, `Ctrl+D` duplicate, `+`/`-`/`0` zoom, hold `Space` to pan with the mouse.
+
+## Tools: categories, levels, ways of working
+
+The default bar is five tools (pen, highlighter, eraser, select, text) and a *Tools* button. *Tools* opens a panel with every available tool by category, basic ones first, and at the top **Set up for**: *Notes*, *Maths*, *Teaching*, *Sketching*. A choice puts that work's tools on the bar (Maths: maths, plot, tidy shapes, ruler, protractor…) and sets Simple or Advanced to match; whatever you then use from the panel joins the bar for next time (the two most recent), so the tool you need is one tap away without a long bar. With no choice made the bar is as before (Advanced adds its tools). The registry is in `src/tools.js` (pure, unit-tested); the editor's tools and the extras' tools share its shape `{ id, cat, level, kind, label, icon }`.
 
 ## Kahie Extras (optional download)
 
@@ -38,7 +43,7 @@ The app is complete without them and shows nothing about them except one line in
 | More paper | Seyès, Cornell notes, weekly planner, checklist, meeting notes. |
 | Writing comfort | Pen stabilisation (off, light, strong) and snapping tidy shapes to the grid. |
 
-With the extras installed a wrench button appears next to *Fit*; every extra tool is in its menu. Instruments, curtain and timer float over the page and are not saved with it.
+With the extras installed, their tools appear in the *Tools* panel under *Geometry* and *Presenting* (and their *Writing comfort* options at its end), and in the profiles that use them. Instruments, curtain and timer float over the page and are not saved with it.
 
 How it works: `src/extras/` is not in the service worker's list and nothing from it is requested until the download. *Download* (`src/extras-store.js`, dialog in `src/extras-ui.js`) fetches the files into their own cache, `kahie-extras`, which app updates never delete; `loadExtras()` then imports `extras/index.js`. The editor only calls a few optional hooks (`startTool`, `hover`, `render`, `toolChanged`, `snapInterp`, `toolbarButton`), so the app behaves the same without it. A page keeps its paper's name in the file; without the extras it shows as blank paper. Add a file to `src/extras/` ⇒ add it to `EXTRAS_FILES` (a test checks).
 

@@ -7,6 +7,14 @@ Ideas taken from a teacher's whiteboard app and from Notewise, kept out of the w
 - **Paste and drop.** `Ctrl+V` pastes an image or screenshot as an image and text as a text box; image files can be dropped on the page.
 - **Full screen**: `F`, or *More → Full screen*.
 
+### Tools by category and level
+- The bar keeps the five basic tools and gets a **Tools** button: every tool by category (Write, Erase and select, Insert, Maths and shapes, with the extras Geometry and Presenting), basic before advanced.
+- **Set up for** Notes, Maths, Teaching or Sketching puts that work's tools on the bar. The two most recently used other tools join it, so what you need is one tap away.
+
+### PDF pages are vector
+- An imported PDF is stored once and each page is drawn by pdf.js for the part in view at the current zoom: sharp at any zoom, much faster to import, and smaller (no big bitmap per page). Backups carry the PDFs. PNG export uses the same sharp rendering; SVG export embeds a high-resolution picture of the page.
+- Old imports (bitmap pages) still open as before.
+
 ### Kahie Extras (optional, about 36 KB, works offline once downloaded)
 Library → settings → *Extras (optional download)…*
 - **Geometry**: ruler and protractor in centimetres; the pen follows the ruler's edge for straight lines, with their length.

@@ -6,8 +6,10 @@ import { icon } from './icons.js';
 import { History, opAdd, opRemove, opUpdate, opBatch, uid, itemBounds, interpPoints, translateItem, rectsIntersect, unionBounds, TEMPLATES, PAGE_SIZES } from './model.js';
 import { finishPoints, hitPolyline, segmentHitsPolyline, erasePieces } from './ink.js';
 import { recognize } from './shapes.js';
+import { stripIds, usable, byCategory, pushRecent, PROFILES, PROFILE_IDS } from './tools.js';
 import { drawPage, drawItem, drawWetSegment, drawStroke, pageSize, textHeight, setImageLoadHandler, extraTemplateNames } from './render.js';
 import { onMathReady, texToSvg } from './mathtex.js';
+import { onPdfReady } from './pdfbg.js';
 import { compile } from './expr.js';
 import { pageToPngBlob, pageToSvg, download, safeName, printPages } from './export.js';
 
@@ -17,8 +19,8 @@ const WIDTHS = { pen: [1.6, 3, 6], highlighter: [12, 20, 32], eraser: [8, 18, 40
 const MATH_SNIPPETS = ['\\frac{a}{b}', '\\sqrt{x}', 'x^{2}', 'x_{n}', '\\int_{a}^{b}', '\\sum_{k=1}^{n}', '\\lim_{x\\to 0}', '\\pi', '\\le', '\\ge', '\\ne', '\\infty', '\\to', '\\vec{u}', '\\in', '\\mathbb{R}'];
 
 export class Editor {
-  constructor(root, { page, notebook, pageIds, settings, saveSettings, save, back, goto, addPage, extras = null }) {
-    Object.assign(this, { root, page, notebook, pageIds, settings, saveSettings, saveFn: save, back, goto, addPage });
+  constructor(root, { page, notebook, pageIds, settings, saveSettings, save, back, goto, addPage, extras = null, openExtras = null }) {
+    Object.assign(this, { root, page, notebook, pageIds, settings, saveSettings, saveFn: save, back, goto, addPage, openExtras });
     this.history = new History(page);
     this.view = { s: 1, ox: 0, oy: 0 };
     this.tool = settings.tool || 'pen';
@@ -37,6 +39,7 @@ export class Editor {
     const ro = new ResizeObserver(() => this.resize());
     ro.observe(this.stage);
     this.cleanup.push(() => ro.disconnect());
+    this.cleanup.push(onPdfReady(() => this.requestRender())); // a PDF page redrawn sharp for this zoom
     const onKey = (e) => this.onKey(e);
     const onKeyUp = (e) => { if (e.code === 'Space') this.spaceDown = false; };
     document.addEventListener('keydown', onKey);
@@ -105,20 +108,22 @@ export class Editor {
 
   renderToolbar() {
     const adv = this.settings.mode === 'advanced';
-    const KEY = { pen: 'P', highlighter: 'H', eraser: 'E', select: 'V', text: 'T', math: 'M', plot: 'G' };
-    const toolBtn = (name) => h('button', {
-      class: 'tool' + (this.tool === name ? ' active' : ''), title: t(name) + (KEY[name] ? ` (${KEY[name]})` : ''), 'aria-label': t(name), 'aria-pressed': String(this.tool === name),
-      'aria-keyshortcuts': KEY[name] || null,
-      html: icon(name), onclick: () => this.setTool(name),
+    // The strip: the profile's tools plus the latest others used, gathered by category (see tools.js). Everything else is in the panel.
+    const defs = this.usableDefs();
+    const ids = stripIds({ profile: this.settings.profile, defs, active: this.tool, recent: this.settings.recent });
+    const items = [];
+    let lastCat = null;
+    for (const id of ids) {
+      const d = defs.find((x) => x.id === id);
+      if (lastCat && d.cat !== lastCat) items.push(h('span', { class: 'tb-sep', role: 'separator' }));
+      lastCat = d.cat;
+      items.push(this.defButton(d));
+    }
+    const panelBtn = h('button', {
+      class: 'tool tools-btn', title: t('allTools'), 'aria-label': t('allTools'), 'aria-haspopup': 'dialog', html: icon('toolbox'),
+      onclick: (e) => this.openToolPanel(e.currentTarget),
     });
-    const tools = ['pen', 'highlighter', 'eraser', 'select', 'text'];
-    if (adv) tools.push('math', 'plot', 'hand');
-    const group1 = h('div', { class: 'tb-group', role: 'group' }, tools.map(toolBtn),
-      adv ? h('button', { class: 'tool', title: t('image'), 'aria-label': t('image'), html: icon('image'), onclick: () => this.insertImage() }) : null,
-      adv ? h('button', {
-        class: 'tool toggle' + (this.settings.autoShapes ? ' active' : ''), title: t('shapes'), 'aria-label': t('shapes'), 'aria-pressed': String(!!this.settings.autoShapes),
-        html: icon('wand'), onclick: () => { this.settings.autoShapes = !this.settings.autoShapes; this.saveSettings(); this.renderToolbar(); toast(t(this.settings.autoShapes ? 'shapesOn' : 'shapesOff')); },
-      }) : null);
+    const group1 = h('div', { class: 'tb-group', role: 'group' }, items, panelBtn);
 
     const isHl = this.tool === 'highlighter';
     const palette = isHl ? HL_COLORS : COLORS;
@@ -154,8 +159,7 @@ export class Editor {
     const prev = [...this.toolbar.querySelectorAll('.tb-scroll')].map((s) => s.scrollLeft);
     const toolsStrip = h('div', { class: 'tb-scroll tb-tools' }, group1);
     const styleStrip = h('div', { class: 'tb-scroll tb-style', role: 'group', 'aria-label': t('style') }, colors, widths, eraserModes);
-    const extrasBtn = this.ext?.toolbarButton?.() || null; // only when the Extras are downloaded
-    const pin = h('div', { class: 'tb-pin' }, h('div', { class: 'tb-group' }, this.undoBtn, this.redoBtn, fit, extrasBtn, more));
+    const pin = h('div', { class: 'tb-pin' }, h('div', { class: 'tb-group' }, this.undoBtn, this.redoBtn, fit, more));
     this.toolbar.replaceChildren(toolsStrip, styleStrip, pin, modeBtn);
     this.stripFades?.disconnect();
     this.stripFades = new ResizeObserver(() => { this.layoutToolbar(); [toolsStrip, styleStrip].forEach(fades); });
@@ -192,6 +196,96 @@ export class Editor {
     tb.classList.toggle('stacked', !one && need + 16 > W);
   }
 
+  // ---------- tools by category and level (tools.js) ----------
+  // Every tool the editor offers: { id, cat, level, kind: 'tool' | 'toggle' | 'action', label, key, icon, active(), run() }.
+  allDefs() {
+    const toggleShapes = () => { this.settings.autoShapes = !this.settings.autoShapes; this.saveSettings(); this.renderToolbar(); toast(t(this.settings.autoShapes ? 'shapesOn' : 'shapesOff')); };
+    const defs = [
+      { id: 'pen', cat: 'write', level: 1, kind: 'tool', key: 'P' },
+      { id: 'highlighter', cat: 'write', level: 1, kind: 'tool', key: 'H' },
+      { id: 'eraser', cat: 'erase', level: 1, kind: 'tool', key: 'E' },
+      { id: 'select', cat: 'erase', level: 1, kind: 'tool', key: 'V' },
+      { id: 'hand', cat: 'erase', level: 2, kind: 'tool' },
+      { id: 'text', cat: 'insert', level: 1, kind: 'tool', key: 'T' },
+      { id: 'image', cat: 'insert', level: 2, kind: 'action', run: () => this.insertImage() },
+      { id: 'math', cat: 'maths', level: 2, kind: 'tool', key: 'M' },
+      { id: 'plot', cat: 'maths', level: 2, kind: 'tool', key: 'G' },
+      { id: 'shapes', cat: 'maths', level: 2, kind: 'toggle', icon: 'wand', active: () => !!this.settings.autoShapes, run: toggleShapes },
+    ].map((d) => ({ icon: d.id, label: t(d.id), ...d }));
+    return [...defs, ...(this.ext?.defs?.() || [])];
+  }
+  usableDefs() { return usable(this.allDefs(), this.settings.mode === 'advanced' ? 'advanced' : 'simple'); }
+
+  isDefActive(d) { return d.kind === 'tool' ? this.tool === d.id : d.kind === 'toggle' ? !!d.active?.() : false; }
+
+  runDef(d) {
+    if (d.kind === 'tool') this.setTool(d.id);
+    else { d.run(); this.noteRecent(d.id); this.renderToolbar(); }
+  }
+
+  noteRecent(id) {
+    this.settings.recent = pushRecent(this.settings.recent, id);
+    this.saveSettings();
+  }
+
+  defButton(d) {
+    const on = this.isDefActive(d);
+    return h('button', {
+      class: 'tool' + (d.kind === 'toggle' ? ' toggle' : '') + (on ? ' active' : ''), type: 'button',
+      title: d.label + (d.key ? ` (${d.key})` : ''), 'aria-label': d.label, 'aria-keyshortcuts': d.key || null,
+      'aria-pressed': d.kind === 'action' ? null : String(on), html: d.iconHtml || icon(d.icon), onclick: () => this.runDef(d),
+    });
+  }
+
+  // The panel of every tool available, by category, basic ones first. Also where the way of working is chosen.
+  openToolPanel(anchor) {
+    document.querySelectorAll('.tool-panel').forEach((m) => m.remove());
+    const adv = this.settings.mode === 'advanced';
+    const all = this.allDefs();
+    const groups = byCategory(usable(all, adv ? 'advanced' : 'simple'));
+    const hiddenAdvanced = !adv && all.some((d) => d.level === 2);
+    const catLabel = { write: 'cWrite', erase: 'cErase', insert: 'cInsert', maths: 'cMaths', geometry: 'cGeometry', present: 'cPresent' };
+    const profileKey = { notes: 'pNotes', maths: 'pMaths', teach: 'pTeach', sketch: 'pSketch' };
+    let panel;
+    const close = () => { panel.remove(); document.removeEventListener('pointerdown', off, true); document.removeEventListener('keydown', onKey, true); anchor.focus?.(); };
+    const off = (e) => { if (!panel.contains(e.target) && !anchor.contains(e.target)) { panel.remove(); document.removeEventListener('pointerdown', off, true); document.removeEventListener('keydown', onKey, true); } };
+    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    const item = (d) => h('button', {
+      class: 'tp-item' + (this.isDefActive(d) ? ' active' : ''), type: 'button', 'aria-pressed': d.kind === 'action' ? null : String(this.isDefActive(d)),
+      onclick: () => { close(); this.runDef(d); },
+    }, h('span', { class: 'tp-ico', html: d.iconHtml || icon(d.icon, 20) }), h('span', { class: 'tp-name' }, d.label),
+    d.level === 3 ? h('span', { class: 'tp-tag' }, t('tagExtra')) : null, d.key ? h('kbd', {}, d.key) : null);
+    panel = h('div', { class: 'tool-panel', role: 'dialog', 'aria-label': t('allTools') },
+      h('div', { class: 'tp-profiles', role: 'group', 'aria-label': t('toolsSetup') }, h('span', { class: 'tp-lead' }, t('toolsSetup')),
+        PROFILE_IDS.map((p) => h('button', {
+          class: 'chip' + (this.settings.profile === p ? ' active' : ''), type: 'button', 'aria-pressed': String(this.settings.profile === p),
+          onclick: () => { close(); this.applyProfile(p); },
+        }, t(profileKey[p])))),
+      groups.map((g) => h('section', { class: 'tp-cat' }, h('h3', {}, t(catLabel[g.cat])), h('div', { class: 'tp-grid' }, g.items.map(item)))),
+      this.ext?.optionsEl ? h('section', { class: 'tp-cat' }, h('h3', {}, t('cOptions')), this.ext.optionsEl()) : null,
+      hiddenAdvanced ? h('button', { class: 'tp-link', type: 'button', onclick: () => { close(); this.toggleMode(); } }, t('showAdvanced')) : null,
+      !this.ext && this.openExtras ? h('button', { class: 'tp-link', type: 'button', onclick: () => { close(); this.openExtras(); } }, t('getExtras')) : null);
+    document.body.appendChild(panel);
+    const r = anchor.getBoundingClientRect();
+    const w = panel.offsetWidth, hh = panel.offsetHeight;
+    panel.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + 'px';
+    panel.style.top = Math.max(8, Math.min(window.innerHeight - hh - 8, r.bottom + 6)) + 'px';
+    setTimeout(() => document.addEventListener('pointerdown', off, true), 0);
+    document.addEventListener('keydown', onKey, true);
+    (panel.querySelector('.tp-item.active') || panel.querySelector('.tp-item'))?.focus();
+  }
+
+  // A profile sets the toolbar's tools and the level (Advanced or not); nothing is lost: the panel still lists every tool.
+  applyProfile(id) {
+    const p = PROFILES[id];
+    if (!p) return;
+    this.settings.profile = id;
+    this.settings.mode = p.mode;
+    this.saveSettings();
+    const stillThere = this.usableDefs().some((d) => d.id === this.tool);
+    if (!stillThere) this.setTool('pen'); else this.renderToolbar();
+  }
+
   toggleMode() {
     this.settings.mode = this.settings.mode === 'advanced' ? 'simple' : 'advanced';
     if (this.settings.mode === 'simple' && ['math', 'plot', 'hand'].includes(this.tool)) this.tool = 'pen';
@@ -219,6 +313,7 @@ export class Editor {
     this.commitInline();
     this.ext?.toolChanged?.(name, this.tool);
     this.tool = name;
+    if (this.allDefs().some((d) => d.id === name && d.kind === 'tool')) this.noteRecent(name);
     if (name !== 'select') this.clearSelection();
     this.settings.tool = ['pen', 'highlighter', 'eraser', 'select', 'text'].includes(name) ? name : this.settings.tool;
     this.saveSettings();

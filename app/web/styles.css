@@ -526,3 +526,30 @@ textarea.field { resize: vertical; }
 .ex-replay-ctl { display: flex; align-items: center; justify-content: center; gap: 6px; }
 .ex-replay-count { min-width: 56px; text-align: center; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .ex-timer-done { animation: none; } }
+
+/* ---------- tools by category: strip separators and the Tools panel ---------- */
+.tb-sep { align-self: stretch; width: 1px; margin: 6px 3px; background: var(--line); flex: none; }
+.tool-panel {
+  position: fixed; z-index: 30; width: min(440px, calc(100vw - 16px)); max-height: calc(100vh - 24px); overflow: auto; padding: var(--s3) var(--s4) var(--s4);
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--e3); animation: pop var(--dur) var(--ease);
+}
+.tp-profiles, .tp-options { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tp-profiles { padding-bottom: var(--s3); border-bottom: 1px solid var(--line); }
+.tp-lead { font-size: 12px; font-weight: 600; color: var(--muted); margin-right: 4px; text-transform: uppercase; letter-spacing: .04em; }
+.tp-cat { padding-top: var(--s3); }
+.tp-cat h3 { margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.tp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px; }
+.tp-item {
+  display: flex; align-items: center; gap: 10px; min-height: var(--hit); padding: 0 10px; border: 1px solid transparent; border-radius: var(--r-sm);
+  background: none; color: var(--text); cursor: pointer; font: inherit; font-size: 14px; text-align: left;
+}
+.tp-item:hover { background: var(--panel-2); }
+.tp-item.active { background: var(--accent-soft); border-color: var(--accent); }
+.tp-ico { display: grid; place-items: center; flex: none; }
+.tp-name { flex: 1; }
+.tp-tag { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: var(--r-pill); background: var(--panel-2); color: var(--muted); }
+.tp-item kbd { font-size: 11px; color: var(--muted); }
+.tp-link {
+  display: block; margin-top: var(--s3); padding: 8px 0 0; border: 0; border-top: 1px solid var(--line); background: none; width: 100%; text-align: left;
+  color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+}

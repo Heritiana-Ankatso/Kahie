@@ -4,6 +4,8 @@ import { drawPage, pageSize, templateLines, plotPrimitives, layoutText, PLOT_COL
 import { outline, polyToSvgPath } from './ink.js';
 import { interpPoints, unionBounds } from './model.js';
 import { ensureMath, texToSvg } from './mathtex.js';
+import { ensureBackdrop, pdfPageToDataUrl } from './pdfbg.js';
+import * as store from './store.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -18,7 +20,8 @@ export function exportRect(page) {
 
 export async function pageToCanvas(page, scale = 2) {
   await ensureMath(page.items);
-  if (page.background) await loadImage(page.background.src);
+  if (page.background?.pdf) await ensureBackdrop(page.background, exportRect(page), scale);
+  else if (page.background) await loadImage(page.background.src);
   await Promise.all(page.items.filter((i) => i.type === 'image').map((i) => loadImage(i.src)));
   const r = exportRect(page);
   const c = document.createElement('canvas');
@@ -49,7 +52,8 @@ export async function pageToSvg(page) {
   const out = [];
   out.push(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${r.w}" height="${r.h}" viewBox="${r.x} ${r.y} ${r.w} ${r.h}">`);
   out.push(`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="#fff"/>`);
-  if (page.background) out.push(`<image x="0" y="0" width="${paper.w}" height="${paper.h}" href="${esc(page.background.src)}"/>`);
+  if (page.background?.pdf) out.push(`<image x="0" y="0" width="${paper.w}" height="${paper.h}" href="${await pdfPageToDataUrl(page.background, 3)}"/>`);
+  else if (page.background) out.push(`<image x="0" y="0" width="${paper.w}" height="${paper.h}" href="${esc(page.background.src)}"/>`);
   const { lines, dots, texts } = templateLines(page.template, r, paper);
   for (const l of lines) out.push(`<line x1="${l.a[0]}" y1="${l.a[1]}" x2="${l.b[0]}" y2="${l.b[1]}" stroke="${l.c}" stroke-width="${l.wd}"/>`);
   if (dots.length < 40000) for (const d of dots) out.push(`<circle cx="${d[0]}" cy="${d[1]}" r="1.3" fill="#b8c0cc"/>`);
@@ -106,9 +110,26 @@ export function safeName(s) {
   return (String(s || 'kahie').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9-_ ]/gi, '').trim().replace(/\s+/g, '-') || 'kahie').slice(0, 60);
 }
 
-export function notebookFile(notebooks, pages) {
-  const data = { format: 'kahie', version: 1, exported: new Date().toISOString(), notebooks, pages };
+// The backup carries the PDFs the pages use (base64, under `pdfs`), so imported PDFs survive a restore.
+export async function notebookFile(notebooks, pages) {
+  const pdfs = {};
+  for (const id of new Set(pages.map((p) => p.background?.pdf).filter(Boolean))) {
+    const bytes = await store.getBlob(id);
+    if (bytes) pdfs[id] = bytesToBase64(new Uint8Array(bytes));
+  }
+  const data = { format: 'kahie', version: 1, exported: new Date().toISOString(), notebooks, pages, ...(Object.keys(pdfs).length ? { pdfs } : {}) };
   return new Blob([JSON.stringify(data)], { type: 'application/json' });
+}
+
+export function bytesToBase64(u8) {
+  let s = '';
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+export function base64ToBytes(b64) {
+  const s = atob(b64), u8 = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
+  return u8.buffer;
 }
 
 // Print one or more pages (browser "Save as PDF" gives a PDF).
