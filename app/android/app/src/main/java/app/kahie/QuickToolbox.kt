@@ -36,7 +36,7 @@ class QuickToolStore(private val prefs: SharedPreferences) {
     }
 
     var enabled: Boolean
-        get() = prefs.getBoolean(PREF_ON, true)
+        get() = prefs.getBoolean(PREF_ON, false) // off by default: the bar already has these tools
         set(v) { prefs.edit().putBoolean(PREF_ON, v).apply() }
     var usage: Map<QuickTool, Double>
         get() = QuickTools.parseUsage(prefs.getString(PREF_USAGE, null))
@@ -62,9 +62,9 @@ class QuickToolStore(private val prefs: SharedPreferences) {
     /** One more use of [tool] (from the bar, More, the focus pill or the toolbox itself). */
     fun note(tool: QuickTool) { usage = QuickTools.record(usage, tool) }
 
-    /** Back to a fresh install: no pins, nothing learned, default size. Position and folding stay. */
+    /** Back to a fresh install: off, no pins, nothing learned, default size. Position and folding stay. */
     fun reset() {
-        prefs.edit().remove(PREF_USAGE).remove(PREF_PINS).remove(PREF_SLOTS).remove(PREF_SUGGEST).putBoolean(PREF_ON, true).apply()
+        prefs.edit().remove(PREF_USAGE).remove(PREF_PINS).remove(PREF_SLOTS).remove(PREF_SUGGEST).apply()
     }
 }
 
