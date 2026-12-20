@@ -1,0 +1,53 @@
+name: Web app on GitHub Pages
+
+# Publishes app/web (plain static files, no build) to https://<owner>.github.io/Kahie/
+# on every push to main that touches the web app. The app uses relative paths only,
+# so it works from the /Kahie/ sub-path, and the service worker makes it installable and offline.
+
+on:
+  push:
+    branches: [main]
+    paths: ['app/web/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Test
+        run: cd app/web && node --test tests/*.test.mjs
+      - name: Stage the site
+        run: |
+          mkdir _site
+          rsync -a --exclude tests --exclude tools --exclude package.json --exclude '*.md' app/web/ _site/
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  # Separate job, as in GitHub's template.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

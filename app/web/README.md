@@ -26,6 +26,10 @@ The page's *More* menu holds *Paper and size…*, export, *Draw with finger* and
 
 Shortcuts: `P` pen, `H` highlighter, `E` eraser, `V` select, `T` text, `M` maths, `G` plot (the last two in Advanced mode), `Ctrl+Z` / `Ctrl+Shift+Z` undo/redo, `Delete` delete the selection, `Ctrl+D` duplicate, `+`/`-`/`0` zoom, hold `Space` to pan with the mouse.
 
+## Use it online
+
+Open <https://heritiana-ankatso.github.io/Kahie/> and, in Chrome, Edge or Safari, choose *Install* / *Add to Home Screen*. It is published from `main` by `.github/workflows/pages.yml` (the app is static and uses relative paths, so it works from the `/Kahie/` sub-path). One-time setup if Pages is not enabled yet: Settings → Pages → Source: GitHub Actions.
+
 ## Run locally
 
 ```bash

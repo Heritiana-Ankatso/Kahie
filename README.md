@@ -4,6 +4,8 @@ An offline-first, stylus-first digital notebook and mathematical workspace — A
 
 > A beginner should be able to use it without instructions, while an expert should never feel constrained by it.
 
+**Try it in your browser: <https://heritiana-ankatso.github.io/Kahie/>** (Kahie Web, published from `main` by GitHub Pages; installable and works offline).
+
 ## Project status
 
 **Kahie Web v0.1** is the first usable release: an offline, installable notebook with ink, shapes, maths, plots, PDF annotation, search and export. See [`app/web/`](app/web/README.md) and [ADR-0007](docs/adr/0007-web-pwa-first-release.md). The native Android app (Rust core + Kotlin, `core/` and `app/android/`) is in progress.
