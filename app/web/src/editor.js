@@ -86,7 +86,10 @@ export class Editor {
     this.stage = h('div', { class: 'stage', tabindex: '0', 'aria-label': t('page') }, this.main, this.wet, this.overlay);
     this.root.append(top, this.toolbar, this.stage);
     this.ctx = this.main.getContext('2d');
-    this.wctx = this.wet.getContext('2d', { desynchronized: true }) || this.wet.getContext('2d');
+    // The wet layer is a transparent canvas under the overlay, so it must be an ordinary 2D context.
+    // A desynchronized (low-latency) context may skip compositing with what lies below it: on some Android
+    // phones (seen in Brave) the whole page then turned black at the first touch. See tests/canvas.test.mjs.
+    this.wctx = this.wet.getContext('2d');
     for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) this.stage.addEventListener(ev, (e) => this['on' + ev](e));
     this.stage.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
     this.stage.addEventListener('contextmenu', (e) => e.preventDefault());
