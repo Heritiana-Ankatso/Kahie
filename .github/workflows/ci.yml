@@ -19,7 +19,7 @@ jobs:
         with:
           node-version: 22
       - name: Syntax check
-        run: for f in app/web/src/*.js app/web/sw.js; do node --check "$f"; done
+        run: for f in app/web/src/*.js app/web/src/extras/*.js app/web/sw.js; do node --check "$f"; done
       - name: Unit tests
         working-directory: app/web
         run: node --test tests/*.test.mjs

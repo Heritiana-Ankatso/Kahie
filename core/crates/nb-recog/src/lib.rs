@@ -2,6 +2,7 @@
 //! interpretation. Raw ink is never modified (ADR-0003). Port of `app/web/src/shapes.js`.
 
 pub mod align;
+pub mod curve;
 pub mod figure;
 pub mod glyph;
 pub mod hwr;
@@ -44,6 +45,12 @@ pub enum Shape {
         angle: f64,
         label: Option<ShapeLabel>,
     },
+    /// A smooth hand-drawn curve, fitted with cubic Béziers and stored as a dense polyline
+    /// (see [`curve`]); real corners stay sharp. `closed` repeats the first point at the end.
+    Curve {
+        points: Vec<Point>,
+        closed: bool,
+    },
     /// A shape drawn with the shape tool (exact, with draggable points), see [`figure`].
     Figure(figure::Figure),
 }
@@ -53,6 +60,7 @@ impl Shape {
         match self {
             Shape::Line { .. } | Shape::Figure(_) => None,
             Shape::Polygon { label, .. } | Shape::Ellipse { label, .. } => *label,
+            Shape::Curve { .. } => None,
         }
     }
 
@@ -82,7 +90,10 @@ impl Shape {
     pub fn closed(&self) -> bool {
         !matches!(
             self,
-            Shape::Line { .. } | Shape::Polygon { closed: false, .. } | Shape::Figure(_)
+            Shape::Line { .. }
+                | Shape::Polygon { closed: false, .. }
+                | Shape::Curve { closed: false, .. }
+                | Shape::Figure(_)
         )
     }
 
@@ -100,6 +111,7 @@ impl Shape {
         match self {
             Shape::Figure(f) => f.paths().concat(),
             Shape::Line { a, b } => vec![*a, *b],
+            Shape::Curve { points, .. } => points.clone(),
             Shape::Polygon { points, closed, .. } => {
                 let mut v = points.clone();
                 if *closed {
@@ -132,7 +144,7 @@ impl Shape {
                 m(a);
                 m(b);
             }
-            Shape::Polygon { points, .. } => points.iter_mut().for_each(m),
+            Shape::Polygon { points, .. } | Shape::Curve { points, .. } => points.iter_mut().for_each(m),
             Shape::Ellipse { cx, cy, .. } => {
                 *cx += dx;
                 *cy += dy;
@@ -165,14 +177,15 @@ pub fn recognize(points: &[Point]) -> Option<Shape> {
     let closed = d < (0.2 * l).max(18.0);
     if !closed {
         let poly = corners(&pts, l);
-        if (3..=4).contains(&poly.len()) && fits_polyline(&pts, &poly, l) {
+        if (3..=4).contains(&poly.len()) && fits_polyline(&pts, &poly, l) && straight_sides(&pts, &poly) {
             return Some(Shape::Polygon {
                 points: poly,
                 closed: false,
                 label: None,
             });
         }
-        return None;
+        // No clear corners: a curve. Smooth Béziers, not segments joined end to end.
+        return smooth_curve(&pts, l, false);
     }
 
     let mut ring = pts.clone();
@@ -190,8 +203,43 @@ pub fn recognize(points: &[Point]) -> Option<Shape> {
         Some((_, err)) if poly_ok && poly.len() <= 4 && err > 0.05 => Some(tidy_polygon(poly)),
         None if poly_ok => Some(tidy_polygon(poly)),
         Some((e, _)) => Some(e),
-        None => None,
+        None => smooth_curve(&pts, l, true),
     }
+}
+
+/// A stroke that is one smooth curve (with at most a few sharp corners): its Bézier fit.
+/// Handwriting-like tangles (crossings, many turns) are left as ink.
+fn smooth_curve(pts: &[Point], l: f64, closed: bool) -> Option<Shape> {
+    if l < 40.0 || curve::self_intersects(pts) {
+        return None;
+    }
+    let turning = curve::total_turning(pts);
+    if turning > if closed { 450.0 } else { 220.0 } {
+        return None;
+    }
+    let points = curve::fit(pts, closed)?;
+    Some(Shape::Curve { points, closed })
+}
+
+/// Each side of a polyline fitted to [`pts`] is itself straight (a gentle arc cut in two by
+/// the simplifier is a curve, not a corner).
+fn straight_sides(pts: &[Point], poly: &[Point]) -> bool {
+    let mut from = 0;
+    for w in poly.windows(2) {
+        let Some(to) = (from..pts.len()).find(|&i| pts[i].x == w[1].x && pts[i].y == w[1].y) else {
+            return false;
+        };
+        let seg = dist(w[0], w[1]);
+        let dev = pts[from..=to]
+            .iter()
+            .map(|p| dist_to_segment(*p, w[0], w[1]))
+            .fold(0.0, f64::max);
+        if dev > (0.03 * seg).max(3.0) {
+            return false;
+        }
+        from = to;
+    }
+    true
 }
 
 fn corners(pts: &[Point], l: f64) -> Vec<Point> {
@@ -438,5 +486,68 @@ mod tests {
             .map(|i| Point::xy(i as f64 * 3.0, 40.0 * (i as f64 / 3.0).sin() + (i % 7) as f64 * 5.0))
             .collect();
         assert_eq!(recognize(&pts), None);
+    }
+
+    fn arc_pts(r: f64, to: f64) -> Vec<(f64, f64)> {
+        (0..=60)
+            .map(|i| {
+                let a = i as f64 / 60.0 * to;
+                (100.0 + r * a.cos(), 100.0 + r * a.sin())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn open_arc_tidies_to_a_smooth_curve() {
+        for to in [1.2, 2.0, 2.8] {
+            let s = recognize(&jitter(&arc_pts(100.0, to), 1.0)).expect("a shape");
+            let Shape::Curve { points, closed } = s else {
+                panic!("{to}: not a curve: {s:?}")
+            };
+            assert!(!closed);
+            assert!(points.len() > 20);
+            for p in &points {
+                assert!(((p.x - 100.0).hypot(p.y - 100.0) - 100.0).abs() < 4.0);
+            }
+        }
+    }
+
+    #[test]
+    fn wavy_stroke_is_a_curve_too() {
+        let pts: Vec<(f64, f64)> = (0..=80)
+            .map(|i| (i as f64 * 3.0, 30.0 * (i as f64 / 80.0 * 2.0 * PI).sin()))
+            .collect();
+        assert!(matches!(recognize(&jitter(&pts, 0.8)), Some(Shape::Curve { .. })));
+    }
+
+    #[test]
+    fn corners_still_make_polylines() {
+        let z = along(&[(0.0, 0.0), (100.0, 0.0), (0.0, 80.0), (100.0, 80.0)]);
+        assert!(matches!(
+            recognize(&jitter(&z, 0.6)),
+            Some(Shape::Polygon { closed: false, .. })
+        ));
+        let v = along(&[(0.0, 0.0), (60.0, 90.0), (120.0, 0.0)]);
+        assert!(matches!(
+            recognize(&jitter(&v, 0.6)),
+            Some(Shape::Polygon { closed: false, .. })
+        ));
+    }
+
+    #[test]
+    fn freeform_loop_is_a_closed_curve() {
+        // A kidney shape: neither an ellipse nor a polygon.
+        let pts: Vec<(f64, f64)> = (0..=100)
+            .map(|i| {
+                let a = i as f64 / 100.0 * 2.0 * PI;
+                let r = 80.0 * (1.0 + 0.3 * a.cos() + 0.2 * (2.0 * a).sin());
+                (200.0 + r * a.cos(), 200.0 + r * a.sin())
+            })
+            .collect();
+        match recognize(&jitter(&pts, 0.5)) {
+            Some(Shape::Curve { closed: true, points }) => assert_eq!(points.first(), points.last()),
+            Some(Shape::Ellipse { .. }) => {} // close enough to an ellipse is fine too
+            other => panic!("{other:?}"),
+        }
     }
 }

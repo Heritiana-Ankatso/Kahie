@@ -19,6 +19,8 @@ import android.widget.Toast
  */
 object Settings {
     const val PREF_THEME = "theme" // "" (system), "light", "dark"
+    /** Kahie Extras: smooth the pen's points while writing (only offered with [Extras] on, and only used then). */
+    const val PEN_STABILISE = "penStabilise"
 
     fun show(a: Activity, prefs: SharedPreferences, relayout: () -> Unit) {
         val pad = a.resources.getDimensionPixelSize(R.dimen.kahie_space_l)
@@ -86,6 +88,13 @@ object Settings {
             TextSizes.CONVERT_CHOICES.indexOfFirst { kotlin.math.abs(it - sizeNow) < 0.01f }.coerceAtLeast(0),
         )
         box.addView(convertSize)
+
+        box.addView(heading(R.drawable.ic_m_toolbar, R.string.settings_extras))
+        val extras = CheckBox(a).apply { text = a.getString(R.string.settings_extras_switch); isChecked = Extras.on(prefs) }
+        box.addView(extras)
+        val stabilise = CheckBox(a).apply { text = a.getString(R.string.settings_stabilise); isChecked = prefs.getBoolean(PEN_STABILISE, false) }
+        box.addView(stabilise)
+        box.addView(TextView(a).apply { text = a.getString(R.string.settings_extras_explain) })
 
         box.addView(heading(R.drawable.ic_m_tutorial, R.string.tutorials))
         box.addView(Button(a).apply {
@@ -175,11 +184,13 @@ object Settings {
                     .putString("hwrLang", hwrLangs[hwrLang.index().coerceIn(0, 2)])
                     .putString("hwrNumbering", numberings[hwrNum.index().coerceIn(0, 2)])
                     .putFloat(TextSizes.PREF_CONVERT, TextSizes.CONVERT_CHOICES[convertSize.index().coerceIn(0, TextSizes.CONVERT_CHOICES.lastIndex)])
+                    .putBoolean(Extras.PREF, extras.isChecked)
+                    .putBoolean(PEN_STABILISE, stabilise.isChecked)
                     .putBoolean(CrashReports.PREF_ENABLED, crash.isChecked)
                     .putBoolean(Updates.PREF_AUTO, updates.isChecked)
                     .commit()
                 if (!crash.isChecked) CrashReports.clear(a) // turning reports off deletes them
-                val layoutKeys = listOf(Toolbar.PREF_MODE, Toolbar.PREF_POSITION, Toolbar.PREF_LEFT_HANDED, PREF_THEME, TypesetFont.PREF)
+                val layoutKeys = listOf(Toolbar.PREF_MODE, Toolbar.PREF_POSITION, Toolbar.PREF_LEFT_HANDED, PREF_THEME, TypesetFont.PREF, Extras.PREF)
                 if (layoutKeys.any { before[it] != prefs.all[it] }) relayout()
             }
             .show()

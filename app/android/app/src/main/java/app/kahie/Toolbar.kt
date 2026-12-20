@@ -97,6 +97,8 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         val relayout: () -> Unit = {},
         /** The notebook's new name, typed in place over the name at the top. */
         val rename: (String) -> Unit = {},
+        /** Presenting (Kahie Extras): "laser", "curtain" or "timer". */
+        val present: (String) -> Unit = {},
     )
 
     companion object {
@@ -1499,6 +1501,30 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         render()
 
         val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        // *Set up for*: one tap puts a way of working's tools on the bar (the others stay in More).
+        box.addView(TextView(a).apply {
+            text = a.getString(R.string.setup_for)
+            textSize = 14f
+            setTextColor(color(R.color.kahie_on_surface_muted))
+            setPadding(px(20), px(4), px(20), px(0))
+        })
+        box.addView(android.widget.HorizontalScrollView(a).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(LinearLayout(a).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(px(16), px(4), px(16), px(4))
+                for ((preset, label) in listOf(
+                    ToolbarLayout.Preset.NOTES to R.string.preset_notes,
+                    ToolbarLayout.Preset.MATHS to R.string.preset_maths,
+                    ToolbarLayout.Preset.TEACHING to R.string.preset_teaching,
+                    ToolbarLayout.Preset.SKETCHING to R.string.preset_sketching,
+                )) addView(android.widget.Button(a).apply {
+                    text = a.getString(label)
+                    isAllCaps = false
+                    setOnClickListener { list = ToolbarLayout.apply(list, preset); render() }
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = px(8) })
+            })
+        })
         box.addView(TextView(a).apply {
             text = a.getString(R.string.customize_toolbar_hint)
             textSize = 14f
@@ -1572,6 +1598,12 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         if (!advanced) drawing += MoreItem(R.drawable.ic_m_customize, R.string.customize_toolbar, action = { showCustomize() })
         drawing += MoreItem(R.drawable.ic_m_toolbar, R.string.quick_customize, action = { quickBox?.showEditor() })
         groups += MoreGroup(R.string.more_tools, drawing)
+        // Kahie Extras (off by default): presenting tools, shown only once switched on in Settings.
+        if (Extras.on(prefs)) groups += MoreGroup(R.string.more_present, listOf(
+            MoreItem(R.drawable.ic_m_laser, R.string.present_laser, action = { act.present("laser") }),
+            MoreItem(R.drawable.ic_m_curtain, R.string.present_curtain, action = { act.present("curtain") }),
+            MoreItem(R.drawable.ic_m_timer, R.string.present_timer, action = { act.present("timer") }),
+        ))
         val page = ArrayList<MoreItem>()
         page += MoreItem(R.drawable.ic_fit, R.string.fit, action = act.fit)
         if (advanced) page += MoreItem(R.drawable.ic_focus, R.string.focus_mode, action = act.focus)

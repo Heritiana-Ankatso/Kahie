@@ -473,6 +473,10 @@ class InkView(context: Context) : View(context) {
     private var lastPressure = 0.5f
     /** Draws the stroke one frame ahead of the pen (pref `inkPrediction`, on by default). */
     private val predictor = InkPredictor()
+    /** Kahie Extras' pen stabilisation: on for the stroke being written when both prefs are on. */
+    private val kprefs = context.getSharedPreferences("kahie", android.content.Context.MODE_PRIVATE)
+    private val stabiliser = PenStabiliser()
+    private var stabilising = false
     private val predict = context.getSharedPreferences("kahie", android.content.Context.MODE_PRIVATE).getBoolean("inkPrediction", true)
     private var wetTool = Tool.PEN
     private var snapPreview: CachedPath? = null
@@ -688,7 +692,43 @@ class InkView(context: Context) : View(context) {
         Diagnostics.time("page draw", (System.nanoTime() - t0) / 1e6)
     }
 
+    /**
+     * While a stroke is being written, everything under it is the same on every frame. It is
+     * recorded once (a hardware display list) and replayed, so each frame only rebuilds the
+     * wet stroke instead of walking the whole page again. Dropped when the stroke ends, the
+     * view changes, or something under the stroke is still loading ([underStale]).
+     */
+    private var underNode: android.graphics.RenderNode? = null
+    private var underStale = false
+
+    private fun dropUnder() { underNode = null }
+
     private fun drawAll(canvas: Canvas) {
+        if (drawing && !fastWet && canvas.isHardwareAccelerated && width > 0 && height > 0) {
+            var node = underNode
+            if (node == null || underStale || node.width != width || node.height != height) {
+                underStale = false
+                node = node ?: android.graphics.RenderNode("kahie-under")
+                node.setPosition(0, 0, width, height)
+                val rc = node.beginRecording(width, height)
+                try { drawUnder(rc) } finally { node.endRecording() }
+                underNode = node
+            }
+            canvas.drawRenderNode(node)
+        } else {
+            dropUnder()
+            drawUnder(canvas)
+        }
+        canvas.save()
+        canvas.translate(ox, oy)
+        canvas.scale(s, s)
+        drawOver(canvas)
+        canvas.restore()
+        eraserCursor?.let { canvas.drawCircle(it[0], it[1], (if (erasing) erasingRadius() else eraserRadius).toFloat() * density, eraserPaint) }
+    }
+
+    /** The page and its ink, without the stroke in progress and what is drawn on top of it. */
+    private fun drawUnder(canvas: Canvas) {
         canvas.save()
         if (infinite) canvas.drawColor(Color.WHITE)
         canvas.translate(ox, oy)
@@ -710,7 +750,7 @@ class InkView(context: Context) : View(context) {
             canvas.drawRect(0f, 0f, pageW, pageH, pagePaint)
             drawTemplate(canvas, doc?.template() ?: "lined")
         }
-        doc?.let { PageRenderer.drawBackground(canvas, it, PageRenderer.Live(s, view) { invalidate() }) }
+        doc?.let { PageRenderer.drawBackground(canvas, it, PageRenderer.Live(s, view) { underStale = true; invalidate() }) }
         val moving = (dragFrom != null || handle != 0) && selection.isNotEmpty()
         doc?.let { d ->
             for (img in images) { // under the ink, so it can be annotated
@@ -764,6 +804,11 @@ class InkView(context: Context) : View(context) {
             canvas.restore()
         }
         drawPdfSelection(canvas)
+        canvas.restore()
+    }
+
+    /** The stroke in progress, then the selection, guides and other overlays, in page units. */
+    private fun drawOver(canvas: Canvas) {
         drawWet(canvas)
         if (tool == Tool.SHAPE) shapes.draw(canvas, s)
         bandPaint.strokeWidth = 1.5f * density / s
@@ -809,8 +854,6 @@ class InkView(context: Context) : View(context) {
                 instruments.drawReading(canvas, s, value, last[0], last[1])
             }
         }
-        canvas.restore()
-        eraserCursor?.let { canvas.drawCircle(it[0], it[1], (if (erasing) erasingRadius() else eraserRadius).toFloat() * density, eraserPaint) }
     }
 
     /** The strokes in `cull` (page units), straight from their paths. `moving` ones follow [selMatrix]. */
@@ -857,7 +900,7 @@ class InkView(context: Context) : View(context) {
         }
         val more = tiles.draw(canvas, view, s, ox, oy, d, tileExcluded) { c, r -> drawStrokes(c, r, moving, Strokes.STILL) }
         if (moving) drawStrokes(canvas, view, true, Strokes.MOVING)
-        if (more) postInvalidateOnAnimation()
+        if (more) { underStale = true; postInvalidateOnAnimation() }
     }
 
     private fun drawTemplate(canvas: Canvas, template: String) {
@@ -1562,13 +1605,19 @@ class InkView(context: Context) : View(context) {
         wet.add(floatArrayOf(wx, wy, p, t))
         lastPressure = p
         predictor.reset()
-        predictor.horizonMs = (1000f / (display?.refreshRate ?: 60f)).coerceIn(8f, 17f)
+        stabilising = Extras.on(kprefs) && kprefs.getBoolean(Settings.PEN_STABILISE, false) && !guided
+        stabiliser.reset()
+        if (stabilising) stabiliser.next(wx, wy, last = false)
+        predictor.horizonMs = InkPredictor.horizonFor(display?.refreshRate ?: 60f)
         predictor.maxDistance = 24f * density / s
         predictor.add(wx, wy, e.eventTime)
         wetPath = null
         wetDirty = true
         snapPreview = null
+        dropUnder()
         drawing = true
+        // On a variable-refresh screen, ask for the highest rate while writing (API 35).
+        if (android.os.Build.VERSION.SDK_INT >= 35) requestedFrameRate = View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
         val color = if (hl) (highlighterColor and 0xFFFFFF) or (90 shl 24) else colorFor(wetTool)
         val sizePx = (widthFor(wetTool) * s).toFloat()
         // Dashed and dotted ink is drawn by the core (its live geometry is already cut into dashes).
@@ -1588,9 +1637,10 @@ class InkView(context: Context) : View(context) {
         val d = doc ?: return
         val n = e.historySize + 1
         val xypt = ArrayList<Double>(n * 4)
-        fun put(x: Float, y: Float, p: Float, t: Float, time: Long) {
-            val px = toPageX(x)
-            val py = toPageY(y)
+        fun put(x: Float, y: Float, p: Float, t: Float, time: Long, last: Boolean = false) {
+            var px = toPageX(x)
+            var py = toPageY(y)
+            if (stabilising) { val o = stabiliser.next(px, py, last); px = o.first; py = o.second }
             xypt.add(px.toDouble()); xypt.add(py.toDouble()); xypt.add(p.toDouble()); xypt.add(t.toDouble())
             predictor.add(px, py, time)
             lastPressure = p
@@ -1599,7 +1649,7 @@ class InkView(context: Context) : View(context) {
             put(e.getHistoricalX(idx, h), e.getHistoricalY(idx, h), pressureOf(e, idx, h), tiltOf(e, idx, h), e.getHistoricalEventTime(h))
         }
         val p = pressureOf(e, idx)
-        put(e.getX(idx), e.getY(idx), if (lifting && p <= 0.01f) lastPressure else p, tiltOf(e, idx), e.eventTime)
+        put(e.getX(idx), e.getY(idx), if (lifting && p <= 0.01f) lastPressure else p, tiltOf(e, idx), e.eventTime, last = lifting)
         val accepted = d.addPointsTilt(xypt)
         var i = 0
         while (i + 3 < accepted.size) {
@@ -1643,6 +1693,8 @@ class InkView(context: Context) : View(context) {
         val idx = e.findPointerIndex(activePointer)
         if (idx >= 0) addInkPoints(e, idx, lifting = true)
         drawing = false
+        dropUnder()
+        if (android.os.Build.VERSION.SDK_INT >= 35) requestedFrameRate = View.REQUESTED_FRAME_RATE_CATEGORY_NO_PREFERENCE
         wetPath = null
         if (fastWet) { wetInk?.finish(e, activePointer); fastWet = false }
         val suggested = doc?.endStrokeTidy((s / density).toDouble(), tidyMode, snapping, (12f * density / s).toDouble())
@@ -1663,6 +1715,8 @@ class InkView(context: Context) : View(context) {
         dropEraseView()
         guidedStart = null
         drawing = false
+        dropUnder()
+        if (android.os.Build.VERSION.SDK_INT >= 35) requestedFrameRate = View.REQUESTED_FRAME_RATE_CATEGORY_NO_PREFERENCE
         wetPath = null
         erasing = false
         wet.clear()

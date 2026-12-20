@@ -420,9 +420,9 @@ echo "smoke: page drag OK"
 step "customize toolbar"; press "More"; sleep 2; press "Customize toolbar"; sleep 2; dump
 has "Hide Pen from the bar" || { echo "customize toolbar dialog did not open"; false; }
 shot customize 0; press "Cancel"; sleep 2
-# The quick toolbox floats on the page; its customize dialog opens from More and closes.
+# The quick toolbox repeats the bar's tools, so it is off by default; its customize dialog opens from More and closes.
 step "quick toolbox"; dump
-has "Quick toolbox: drag to move, tap to fold" || { echo "quick toolbox is not on the page"; false; }
+has "Quick toolbox: drag to move, tap to fold" && { echo "quick toolbox is on the page by default"; false; }
 press "More"; sleep 2; press "Customize quick toolbox"; sleep 2; dump
 has "Suggest the tools I use most" || { echo "customize quick toolbox dialog did not open"; false; }
 press "Cancel"; sleep 2
