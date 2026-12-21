@@ -1,5 +1,5 @@
 // Offline cache for the app shell. Bump VERSION on every release.
-const VERSION = 'kahie-v0.4.0';
+const VERSION = 'kahie-v0.4.1';
 // The optional Kahie Extras live in their own cache: not precached, and kept when the app updates (src/extras-store.js).
 const EXTRAS = 'kahie-extras';
 const SHELL = [

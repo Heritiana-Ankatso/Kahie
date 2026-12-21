@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Écran d’accueil et en-tête de la bibliothèque (2026-12-19). -->
+<resources>
+    <string name="home">Accueil</string>
+    <string name="home_menu_open">Ouvrir le menu</string>
+    <string name="home_menu_close">Fermer le menu</string>
+    <string name="home_recent">Récents</string>
+    <string name="home_continue">Revenir au cahier</string>
+    <string name="home_options">Options de la bibliothèque</string>
+    <string name="home_view_list">Afficher en liste</string>
+    <string name="home_view_grid">Afficher en grille</string>
+    <string name="home_notebook_actions">Cahier ouvert : importer, exporter, synchroniser…</string>
+    <string name="home_no_folders">Aucun dossier pour l’instant</string>
+    <string name="home_app">Application</string>
+</resources>

@@ -171,3 +171,22 @@ test('pdf backdrop: zoom steps are half-octaves, so a small zoom change reuses w
   assert.equal(quantise(quantise(3.3)), quantise(3.3), 'stable');
   assert.ok(quantise(0.01) > 0);
 });
+
+// ---- line styles and arrows ----
+test('drawStroke: dashed and dotted strokes set a dash pattern, an arrow adds a head, a plain stroke keeps filling its outline', async () => {
+  const { drawStroke } = await import('../src/render.js');
+  const mk = () => {
+    const calls = [];
+    return new Proxy({ calls }, { get: (o, k) => (k === 'calls' ? calls : (...a) => { calls.push([k, a]); }), set: (o, k, v) => { calls.push(['set:' + k, v]); return true; } });
+  };
+  const base = { id: 'a', type: 'stroke', tool: 'pen', color: '#000', width: 3, points: [[0, 0, 0.5], [100, 0, 0.5]] };
+  const dashed = mk(); drawStroke(dashed, { ...base, dash: 'dashed' });
+  assert.ok(dashed.calls.some(([k, a]) => k === 'setLineDash' && a[0].length === 2 && a[0][0] > 1));
+  const dotted = mk(); drawStroke(dotted, { ...base, dash: 'dotted' });
+  assert.ok(dotted.calls.some(([k, a]) => k === 'setLineDash' && a[0][0] < 0.1));
+  const arrow = mk(); drawStroke(arrow, { ...base, arrow: 'both', interp: { kind: 'line', a: [0, 0], b: [100, 0], show: true } });
+  assert.equal(arrow.calls.filter(([k]) => k === 'fill').length, 2, 'a head at each end');
+  globalThis.Path2D ??= class { moveTo() {} lineTo() {} closePath() {} quadraticCurveTo() {} arc() {} };
+  const plain = mk(); drawStroke(plain, base);
+  assert.ok(!plain.calls.some(([k]) => k === 'setLineDash'));
+});

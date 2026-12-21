@@ -17,7 +17,7 @@ const DEG: f64 = PI / 180.0;
 /// Grid spacing (page units) of a paper template, if it has a grid to snap to.
 pub fn grid_step(template: &str) -> Option<f64> {
     match template {
-        "grid" | "dots" => Some(24.0),
+        "grid" | "dots" | "axes" => Some(24.0),
         // Millimetre paper: snap to half centimetres.
         "graph" | "graph_red" | "graph_grey" | "squares5" => Some(794.0 / 210.0 * 5.0),
         // Seyès: the 8 mm squares.
