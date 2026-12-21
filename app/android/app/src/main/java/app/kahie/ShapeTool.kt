@@ -29,6 +29,9 @@ class ShapeTool(private val ctx: Context, private val density: Float) {
     var advanced = false
     /** Line style of the next shape: `solid`, `dashed` or `dotted` (see [LineStyles]). */
     var lineStyle = ToolSettings.SOLID
+    /** Advanced: stretch of the dashes and of the gaps (or the space between dots) of [lineStyle], 1 = usual. */
+    var dashLength = 1f
+    var dashGap = 1f
     /** The figure whose points show, and can be dragged. */
     var active: String? = null
         private set
@@ -98,7 +101,7 @@ class ShapeTool(private val ctx: Context, private val density: Float) {
     fun touch(d: PageDoc, action: Int, x: Float, y: Float, s: Float, snap: Boolean, tool: InkTool, color: Int, width: Double): Boolean {
         val c = color.toUInt()
         // The core reads the style for the previews and the shape added (a pen stroke sets its own).
-        d.setLineStyle(LineStyles.of(lineStyle))
+        LineStyles.apply(d, lineStyle, dashLength, dashGap)
         when (action) {
             MotionEvent.ACTION_DOWN -> {
                 downX = x; downY = y; lastX = x; lastY = y
@@ -197,7 +200,7 @@ class ShapeTool(private val ctx: Context, private val density: Float) {
         placed.clear()
         preview = null
         if (d == null || pts.isEmpty()) return
-        d.setLineStyle(LineStyles.of(lineStyle))
+        LineStyles.apply(d, lineStyle, dashLength, dashGap)
         val id = d.addShapePoints(kind, pts, false, 0.0, tool, color, width)
         if (id != null) { activate(d, id); onChanged() }
     }

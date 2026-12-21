@@ -35,7 +35,7 @@ const GRID_STEP = 24; // the squared, dotted and axes papers
 const GRID_PAPERS = ['grid', 'dots', 'axes'];
 
 export function create(ed) {
-  let layer = null, inst = null, present = null;
+  let layer = null, inst = null, present = null, advOpen = false;
 
   const snap = (v) => Math.round(v / GRID_STEP) * GRID_STEP;
   const snapPt = (p) => [snap(p[0]), snap(p[1])];
@@ -44,8 +44,23 @@ export function create(ed) {
   function setLineStyle(v) {
     ed.settings.lineStyle = v;
     const next = ed.selectedItems().filter((it) => it.type === 'stroke').map((it) => {
-      const { dash, ...rest } = it;
-      return v === 'solid' ? rest : { ...rest, dash: v };
+      const { dash, dashLen, dashGap, ...rest } = it;
+      return v === 'solid' ? rest : { ...rest, dash: v, ...dashAdvanced() };
+    });
+    if (next.length) ed.apply(opUpdate(ed.page, next));
+  }
+
+  // The advanced pattern (stretch of the dashes and of the gaps, 1 = usual): only the values that differ are stored.
+  const clampScale = (v) => (Number.isFinite(v) ? Math.min(4, Math.max(0.25, v)) : 1);
+  function dashAdvanced() {
+    const len = clampScale(ed.settings.dashLen), gap = clampScale(ed.settings.dashGap);
+    return { ...(len !== 1 ? { dashLen: len } : {}), ...(gap !== 1 ? { dashGap: gap } : {}) };
+  }
+  function setDashAdvanced(key, v) {
+    ed.settings[key] = clampScale(v);
+    const next = ed.selectedItems().filter((it) => it.type === 'stroke' && it.dash).map((it) => {
+      const { dashLen, dashGap, ...rest } = it;
+      return { ...rest, ...dashAdvanced() };
     });
     if (next.length) ed.apply(opUpdate(ed.page, next));
   }
@@ -72,7 +87,7 @@ export function create(ed) {
             id: uid(), type: 'stroke', tool: 'pen', color, width, points: [[ip.a[0], ip.a[1], 0.5], [ip.b[0], ip.b[1], 0.5]],
             interp: { ...ip, show: true }, arrow: both ? 'both' : 'end',
           };
-          if (ed.settings.lineStyle && ed.settings.lineStyle !== 'solid') item.dash = ed.settings.lineStyle;
+          if (ed.settings.lineStyle && ed.settings.lineStyle !== 'solid') Object.assign(item, { dash: ed.settings.lineStyle }, dashAdvanced());
           ed.apply(opAdd(ed.page, [item]));
         }
         requestAnimationFrame(() => { if (!ed.action) ed.clearWet(); });
@@ -108,6 +123,9 @@ export function create(ed) {
       ];
     },
 
+    // The advanced dash pattern of the line style now chosen, for the editor to put on the strokes it draws.
+    dashAdvanced,
+
     // Writing comfort, shown in the Tools panel: stabilisation and grid snapping.
     optionsEl() {
       const wrap = document.createElement('div');
@@ -124,8 +142,38 @@ export function create(ed) {
         const ls = document.createElement('span');
         ls.className = 'tp-lead'; ls.textContent = t('exLineStyle');
         const style = (ed.settings.lineStyle || 'solid');
+        // Advanced (closed until opened): how long the dashes are and how far apart, for dashed and dotted lines only.
+        const adv = document.createElement('details');
+        adv.className = 'tp-adv';
+        adv.open = !!advOpen;
+        adv.addEventListener('toggle', () => { advOpen = adv.open; });
+        const sum = document.createElement('summary');
+        sum.textContent = t('exAdvanced');
+        adv.append(sum);
+        const slider = (labelKey, key) => {
+          const row = document.createElement('label');
+          row.className = 'tp-adv-row';
+          const name = document.createElement('span');
+          name.textContent = t(labelKey);
+          const input = document.createElement('input');
+          input.type = 'range'; input.min = '0.25'; input.max = '4'; input.step = '0.05';
+          input.value = String(clampScale(ed.settings[key]));
+          const val = document.createElement('output');
+          val.textContent = '×' + (+input.value).toFixed(2).replace(/\.?0+$/, '');
+          input.addEventListener('input', () => { val.textContent = '×' + (+input.value).toFixed(2).replace(/\.?0+$/, ''); });
+          input.addEventListener('change', () => { setDashAdvanced(key, +input.value); ed.saveSettings(); });
+          row.append(name, input, val);
+          return row;
+        };
+        if (style === 'dashed') adv.append(slider('exDashLen', 'dashLen'));
+        adv.append(slider(style === 'dotted' ? 'exDotGap' : 'exDashGap', 'dashGap'));
+        const reset = document.createElement('button');
+        reset.type = 'button'; reset.className = 'chip'; reset.textContent = t('exDashReset');
+        reset.addEventListener('click', () => { setDashAdvanced('dashLen', 1); setDashAdvanced('dashGap', 1); ed.saveSettings(); paint(); });
+        adv.append(reset);
         wrap.replaceChildren(ls,
           ...[['solid', 'exSolid'], ['dashed', 'exDashed'], ['dotted', 'exDotted']].map(([v, k]) => chip(t(k), style === v, () => setLineStyle(v))),
+          ...(style === 'solid' ? [] : [adv]),
           lbl,
           ...[[0, 'exStabOff'], [1, 'exStabLight'], [2, 'exStabStrong']].map(([v, k]) => chip(t(k), (ed.settings.stabilize | 0) === v, () => { ed.settings.stabilize = v; })),
           chip(t('exSnap'), !!ed.settings.snapGrid, () => { ed.settings.snapGrid = !ed.settings.snapGrid; }));

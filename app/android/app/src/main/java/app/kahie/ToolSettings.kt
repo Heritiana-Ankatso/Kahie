@@ -42,6 +42,11 @@ class ToolSettings {
         const val SOLID = "solid"
         val DASHES = listOf(SOLID, "dashed", "dotted")
 
+        /** Advanced line settings: how far the dashes and gaps are stretched (1 is the usual pattern). */
+        const val DASH_SCALE_MIN = 0.25f
+        const val DASH_SCALE_MAX = 4f
+        fun clampScale(v: Float): Float = if (v.isFinite()) v.coerceIn(DASH_SCALE_MIN, DASH_SCALE_MAX) else 1f
+
         fun preset(k: ToolKey, i: Int): Double = base(k) * PRESETS[i.coerceIn(0, PRESETS.size - 1)]
 
         /**
@@ -57,6 +62,10 @@ class ToolSettings {
                 f.getOrNull(1)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }?.let { t.sizes[k] = it }
                 f.getOrNull(2)?.toLongOrNull(16)?.let { t.colors[k] = it.toInt() }
                 f.getOrNull(3)?.takeIf { it in DASHES && !k.eraser }?.let { t.dashes[k] = it }
+                if (!k.eraser) {
+                    f.getOrNull(4)?.toFloatOrNull()?.takeIf { it.isFinite() }?.let { t.dashLens[k] = clampScale(it) }
+                    f.getOrNull(5)?.toFloatOrNull()?.takeIf { it.isFinite() }?.let { t.dashGaps[k] = clampScale(it) }
+                }
             }
             return t
         }
@@ -83,6 +92,8 @@ class ToolSettings {
     private val sizes = HashMap<ToolKey, Double>()
     private val colors = HashMap<ToolKey, Int>()
     private val dashes = HashMap<ToolKey, String>()
+    private val dashLens = HashMap<ToolKey, Float>()
+    private val dashGaps = HashMap<ToolKey, Float>()
 
     /** Called after any change (the app saves the settings). */
     var onChanged: () -> Unit = {}
@@ -112,6 +123,22 @@ class ToolSettings {
         onChanged()
     }
 
+    /** Advanced: stretch of the dashes of [k] (dots ignore it), 1 by default. */
+    fun dashLength(k: ToolKey): Float = if (k.eraser) 1f else dashLens[k] ?: 1f
+
+    /** Advanced: stretch of the gaps between the dashes or dots of [k], 1 by default. */
+    fun dashGap(k: ToolKey): Float = if (k.eraser) 1f else dashGaps[k] ?: 1f
+
+    fun setDashPattern(k: ToolKey, length: Float, gap: Float) {
+        if (k.eraser) return
+        val l = clampScale(length)
+        val g = clampScale(gap)
+        if (l == dashLength(k) && g == dashGap(k)) return
+        dashLens[k] = l
+        dashGaps[k] = g
+        onChanged()
+    }
+
     /** Apply thickness [i] of [PRESETS] to [k] only. */
     fun setPreset(k: ToolKey, i: Int) = setSize(k, preset(k, i))
 
@@ -122,8 +149,9 @@ class ToolSettings {
     fun encode(): String = ToolKey.entries.joinToString(";") { k ->
         when {
             k.eraser -> "${k.pref},${size(k)}"
-            dash(k) == SOLID -> "${k.pref},${size(k)},${Integer.toHexString(color(k))}"
-            else -> "${k.pref},${size(k)},${Integer.toHexString(color(k))},${dash(k)}"
+            dash(k) == SOLID && dashLength(k) == 1f && dashGap(k) == 1f -> "${k.pref},${size(k)},${Integer.toHexString(color(k))}"
+            dashLength(k) == 1f && dashGap(k) == 1f -> "${k.pref},${size(k)},${Integer.toHexString(color(k))},${dash(k)}"
+            else -> "${k.pref},${size(k)},${Integer.toHexString(color(k))},${dash(k)},${dashLength(k)},${dashGap(k)}"
         }
     }
 }

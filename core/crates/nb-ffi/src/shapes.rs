@@ -132,13 +132,14 @@ fn info_of(f: &Figure, advanced: bool) -> FigureInfo {
     }
 }
 
-fn stroke_of(f: Figure, tool: nb_model::Tool, color: u32, width: f64, dash: nb_model::Dash) -> Stroke {
+fn stroke_of(f: Figure, tool: nb_model::Tool, color: u32, width: f64, dash: nb_model::Dash, dash_scale: nb_model::DashScale) -> Stroke {
     let shape = Shape::Figure(f);
     Stroke {
         tool,
         color,
         width,
         dash,
+        dash_scale,
         // The ink is the outline (pieces one after the other), for versions that only know ink.
         points: shape.points(),
         interp: Some(Interp { shape, show: true }),
@@ -293,7 +294,7 @@ impl PageDoc {
         let f = Figure::from_drag(&kind, a, b, sides)?;
         view_of(
             "shape-preview",
-            &stroke_of(f, nb_model::Tool::Pen, color, width, st.line_style),
+            &stroke_of(f, nb_model::Tool::Pen, color, width, st.line_style, st.line_scale),
             advanced,
         )
     }
@@ -340,7 +341,7 @@ impl PageDoc {
         let f = Figure::from_points(&kind, &pts).or_else(|| Figure::from_points("polyline", &pts))?;
         view_of(
             "shape-preview",
-            &stroke_of(f, nb_model::Tool::Pen, color, width, st.line_style),
+            &stroke_of(f, nb_model::Tool::Pen, color, width, st.line_style, st.line_scale),
             advanced,
         )
     }
@@ -423,7 +424,7 @@ impl PageDoc {
         )?;
         view_of(
             "shape-preview",
-            &stroke_of(g, s.tool, s.color, s.width, s.dash),
+            &stroke_of(g, s.tool, s.color, s.width, s.dash, s.dash_scale),
             advanced,
         )
     }
@@ -446,7 +447,7 @@ impl PageDoc {
         ) else {
             return false;
         };
-        let s = stroke_of(g, s.tool, s.color, s.width, s.dash);
+        let s = stroke_of(g, s.tool, s.color, s.width, s.dash, s.dash_scale);
         replace(&mut st, &id, s)
     }
 
@@ -468,7 +469,7 @@ impl PageDoc {
         if !value.is_finite() || !g.set_value(&key, value) {
             return false;
         }
-        let s = stroke_of(g, s.tool, s.color, s.width, s.dash);
+        let s = stroke_of(g, s.tool, s.color, s.width, s.dash, s.dash_scale);
         replace(&mut st, &id, s)
     }
 }
@@ -478,7 +479,7 @@ fn add(st: &mut State, f: Figure, tool: InkTool, color: u32, width: f64) -> Opti
     let id = new_id(st.seq);
     let item = Item {
         id: id.clone(),
-        content: Content::Stroke(stroke_of(f, tool.model(), color, width, st.line_style)),
+        content: Content::Stroke(stroke_of(f, tool.model(), color, width, st.line_style, st.line_scale)),
     };
     let op = Op::add(st.doc.page(), vec![item]);
     st.commit(op).then_some(id)

@@ -165,6 +165,11 @@ class InkView(context: Context) : View(context) {
     var lineDash: String
         get() = toolSettings.dash(keyOf(if (tool == Tool.HIGHLIGHTER) Tool.HIGHLIGHTER else nib))
         set(v) = toolSettings.setDash(keyOf(if (tool == Tool.HIGHLIGHTER) Tool.HIGHLIGHTER else nib), v)
+    /** Advanced: stretch of the dashes and of the gaps of the tool in use (1 = the usual pattern). */
+    val lineDashLength: Float get() = toolSettings.dashLength(keyOf(if (tool == Tool.HIGHLIGHTER) Tool.HIGHLIGHTER else nib))
+    val lineDashGap: Float get() = toolSettings.dashGap(keyOf(if (tool == Tool.HIGHLIGHTER) Tool.HIGHLIGHTER else nib))
+    fun setLineDashPattern(length: Float, gap: Float) =
+        toolSettings.setDashPattern(keyOf(if (tool == Tool.HIGHLIGHTER) Tool.HIGHLIGHTER else nib), length, gap)
     var highlighterWidth: Double
         get() = toolSettings.size(ToolKey.HIGHLIGHTER)
         set(v) = toolSettings.setSize(ToolKey.HIGHLIGHTER, v)
@@ -1590,7 +1595,8 @@ class InkView(context: Context) : View(context) {
         val hl = wetTool == Tool.HIGHLIGHTER
         d.setInstrument(instruments.forStroke(s))
         val dash = toolSettings.dash(keyOf(wetTool))
-        d.setLineStyle(LineStyles.of(dash))
+        val key = keyOf(wetTool)
+        LineStyles.apply(d, dash, toolSettings.dashLength(key), toolSettings.dashGap(key))
         d.beginStrokeTilt(
             inkToolOf(wetTool),
             (colorFor(wetTool) and 0xFFFFFF).toUInt(),

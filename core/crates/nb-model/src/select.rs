@@ -151,6 +151,7 @@ mod tests {
                 color: 0,
                 width: 2.0,
                 dash: Default::default(),
+                dash_scale: Default::default(),
                 points: (0..40)
                     .map(|k| Point::new(x + k as f64 * 0.5, y + (k as f64 * 0.3).sin() * 4.0, 0.5))
                     .collect(),

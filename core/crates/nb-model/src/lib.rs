@@ -218,6 +218,51 @@ impl Dash {
     }
 }
 
+/// How far a dashed or dotted line is stretched from the usual pattern: `len` for the dashes
+/// (ignored by dots), `gap` for the spaces between them. 1 is the usual look.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DashScale {
+    #[serde(rename = "dashLen", default = "one")]
+    pub len: f64,
+    #[serde(rename = "dashGap", default = "one")]
+    pub gap: f64,
+}
+
+fn one() -> f64 {
+    1.0
+}
+
+impl Default for DashScale {
+    fn default() -> Self {
+        DashScale { len: 1.0, gap: 1.0 }
+    }
+}
+
+impl DashScale {
+    pub const MIN: f64 = 0.25;
+    pub const MAX: f64 = 4.0;
+
+    pub fn is_default(&self) -> bool {
+        *self == DashScale::default()
+    }
+
+    /// A scale with both factors kept in [`MIN`, `MAX`] (anything else, NaN included, is 1).
+    pub fn new(len: f64, gap: f64) -> DashScale {
+        let f = |v: f64| if v.is_finite() { v.clamp(Self::MIN, Self::MAX) } else { 1.0 };
+        DashScale { len: f(len), gap: f(gap) }
+    }
+
+    /// Saved form: `"len,gap"`.
+    pub fn to_text(self) -> String {
+        format!("{},{}", self.len, self.gap)
+    }
+
+    pub fn from_text(s: &str) -> DashScale {
+        let mut it = s.split(',').map(|v| v.trim().parse::<f64>().unwrap_or(1.0));
+        DashScale::new(it.next().unwrap_or(1.0), it.next().unwrap_or(1.0))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Stroke {
     pub tool: Tool,
@@ -226,6 +271,9 @@ pub struct Stroke {
     /// Line style; solid when absent (older documents).
     #[serde(default, skip_serializing_if = "Dash::is_solid")]
     pub dash: Dash,
+    /// Stretch of the dashes and gaps (advanced); the usual pattern when absent.
+    #[serde(flatten, skip_serializing_if = "DashScale::is_default")]
+    pub dash_scale: DashScale,
     /// Points as displayed (stored ink with the stroke's transform applied).
     pub points: Vec<Point>,
     pub interp: Option<Interp>,
@@ -888,6 +936,7 @@ mod tests {
                 color: 0x1d1d1f,
                 width: 3.0,
                 dash: Default::default(),
+                dash_scale: Default::default(),
                 points: pts.iter().map(|&(x, y)| Point::xy(x, y)).collect(),
                 interp: None,
                 frame: IDENTITY,

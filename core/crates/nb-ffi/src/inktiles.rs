@@ -69,7 +69,7 @@ fn to_item(s: &nb_model::Stroke) -> InkItem {
     let alpha = nib.alpha();
     if !s.dash.is_solid() {
         let width = s.width * 0.9;
-        let pts = crate::linestyle::dashed(&crate::stroke_line(s), width, s.dash);
+        let pts = crate::linestyle::dashed(&crate::stroke_line(s), width, s.dash, s.dash_scale);
         return InkItem::new(
             Geom::Line { closed: false },
             pts,

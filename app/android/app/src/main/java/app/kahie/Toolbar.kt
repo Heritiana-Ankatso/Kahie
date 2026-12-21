@@ -1285,11 +1285,23 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         if (!eraser) {
             // Solid, dashed or dotted: each pen nib and the highlighter keeps its own.
             val styles = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            val (chips, repaintStyles) = lineStyleChips({ ink.lineDash }) { ink.lineDash = it; preview.invalidate() }
+            var refreshAdvanced: () -> Unit = {}
+            val (chips, repaintStyles) = lineStyleChips({ ink.lineDash }) { ink.lineDash = it; refreshAdvanced(); preview.invalidate() }
             for (v in chips) styles.addView(v, LinearLayout.LayoutParams(0, chipH, 1f))
             box.addView(styles, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (4 * dp).toInt() })
+            // Advanced (closed until opened): length of the dashes and space between them or the dots.
+            val (advanced, refresh) = DashAdvanced.build(
+                a,
+                style = { ink.lineDash },
+                length = { ink.lineDashLength },
+                gap = { ink.lineDashGap },
+                set = { l, g -> ink.setLineDashPattern(l, g) },
+                changed = { preview.invalidate() },
+            )
+            box.addView(advanced, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            refreshAdvanced = refresh // picking a style shows or hides the advanced part
             val sync = syncTool
-            syncTool = { sync(); repaintStyles() }
+            syncTool = { sync(); repaintStyles(); refresh() }
         }
 
         if (penFamily) {
@@ -1344,8 +1356,8 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
                     if (k == 0) path.moveTo(x, y) else path.lineTo(x, y)
                 }
                 val w = base * 0.9f
-                val on = if (dash == "dotted") 0.01f else maxOf(3.5f * w, 4f * scale)
-                val off = if (dash == "dotted") maxOf(2f * w, 2.5f * scale) else maxOf(2.2f * w, 3f * scale)
+                val on = if (dash == "dotted") 0.01f else maxOf(3.5f * w, 4f * scale) * ink.lineDashLength
+                val off = (if (dash == "dotted") maxOf(2f * w, 2.5f * scale) else maxOf(2.2f * w, 3f * scale)) * ink.lineDashGap
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = w
                 paint.strokeCap = Paint.Cap.ROUND

@@ -22,5 +22,9 @@ object LineStyles {
     /** The saved name of [style]. */
     fun name(style: LineStyle): String = ENTRIES.first { it.style == style }.name
 
+    /** Make the line style [name], with the advanced stretch of its dashes and gaps, the one of the strokes [d] draws next. */
+    fun apply(d: uniffi.nb_ffi.PageDoc, name: String, length: Float, gap: Float) =
+        d.setLineStyleScaled(of(name), ToolSettings.clampScale(length).toDouble(), ToolSettings.clampScale(gap).toDouble())
+
     fun entry(name: String): Entry = ENTRIES.firstOrNull { it.name == name } ?: ENTRIES[0]
 }

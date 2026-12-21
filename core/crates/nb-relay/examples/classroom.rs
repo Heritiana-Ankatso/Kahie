@@ -57,6 +57,7 @@ fn stroke(id: String, r: &mut Rng) -> Item {
             color: 0x1d1d1f,
             width: 3.0,
             dash: Default::default(),
+            dash_scale: Default::default(),
             points: (0..150)
                 .map(|_| {
                     a += (r.f() - 0.5) * 0.4;
