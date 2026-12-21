@@ -138,11 +138,15 @@ class PlotDialog(
         content.addView(axes)
         content.addView(white)
 
+        fun plainLines(): List<String> = exprs.text.toString().lines().map { it.trim() }
+            .filter { it.isNotEmpty() && !isAxesOff(it) && backgroundLine(it) == null }
+        // No function gives an empty frame (grid, axes, ticks) to write on. The core deletes a
+        // plot with no lines at all, so an empty frame keeps one settings line: `background
+        // none` is the default look, and the dialog hides it like the other settings lines.
         fun allLines(): List<String> {
-            val typed = exprs.text.toString().lines().map { it.trim() }.filter { it.isNotEmpty() }
-            val plain = typed.filter { !isAxesOff(it) && backgroundLine(it) == null }
-            if (plain.isEmpty()) return emptyList()
-            return plain + listOfNotNull(if (axes.isChecked) null else "axes off", if (white.isChecked) "background white" else null)
+            val settings = listOfNotNull(if (axes.isChecked) null else "axes off", if (white.isChecked) "background white" else null)
+            val plain = plainLines()
+            return if (plain.isEmpty() && settings.isEmpty()) listOf(EMPTY_FRAME) else plain + settings
         }
         fun windowValues(): List<Double>? = listOf(x0, x1, y0, y1).map { value(it) ?: return null }
 
@@ -151,12 +155,12 @@ class PlotDialog(
         val update = Runnable {
             val w = windowValues()
             val l = allLines()
-            val p = if (w != null && l.isNotEmpty()) runCatching { doc.plotPreview(boxW.toDouble(), boxH.toDouble(), l, w[0], w[1], w[2], w[3]) }.getOrNull() else null
+            val p = if (w != null) runCatching { doc.plotPreview(boxW.toDouble(), boxH.toDouble(), l, w[0], w[1], w[2], w[3]) }.getOrNull() else null
             preview.plot = p
             val err = p?.errors?.withIndex()?.firstOrNull { it.value.isNotEmpty() }
             when {
                 w == null || (w[0] >= w[1] || w[2] >= w[3]) -> status(status, activity.getString(R.string.plot_bad_window), true)
-                l.isEmpty() -> status(status, activity.getString(R.string.plot_empty_hint), false)
+                plainLines().isEmpty() -> status(status, activity.getString(R.string.plot_empty_hint), false)
                 err != null -> status(status, activity.getString(R.string.plot_line_error, err.index + 1, err.value), true)
                 else -> status(status, "", false)
             }
@@ -209,8 +213,7 @@ class PlotDialog(
             val result = runCatching {
                 when {
                     existing != null -> { doc.setPlot(existing.id, list, w[0], w[1], w[2], w[3]); existing.id }
-                    list.isNotEmpty() -> doc.addPlot(x.toDouble(), y.toDouble(), boxW.toDouble(), boxH.toDouble(), list, w[0], w[1], w[2], w[3])
-                    else -> null
+                    else -> doc.addPlot(x.toDouble(), y.toDouble(), boxW.toDouble(), boxH.toDouble(), list, w[0], w[1], w[2], w[3])
                 }
             }
             if (result.isFailure) { toast(activity.getString(R.string.plot_bad_window)); return@setOnClickListener }
@@ -343,6 +346,8 @@ class PlotDialog(
     companion object {
         const val DEFAULT_W = 360f
         const val DEFAULT_H = 270f
+        /** The one line of an empty frame (see `allLines`). */
+        const val EMPTY_FRAME = "background none"
 
         private fun fmt(v: Double) = if (v == Math.rint(v)) v.toLong().toString() else "%.4f".format(java.util.Locale.ROOT, v).trimEnd('0').trimEnd('.')
         private fun value(f: EditText) = f.text.toString().trim().replace(',', '.').replace('−', '-').toDoubleOrNull()
