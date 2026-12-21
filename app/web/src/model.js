@@ -10,11 +10,29 @@ export function uid() {
 
 export const PAGE_SIZES = {
   infinite: null,
+  A3: { w: 1123, h: 1587 },
   A4: { w: 794, h: 1123 },
   A5: { w: 559, h: 794 },
+  'A3-landscape': { w: 1587, h: 1123 },
   'A4-landscape': { w: 1123, h: 794 },
+  'A5-landscape': { w: 794, h: 559 },
   letter: { w: 816, h: 1056 },
+  'letter-landscape': { w: 1056, h: 816 },
 };
+
+// Custom paper: size 'custom' with page.w and page.h in page units (1/96 inch). The picker takes millimetres,
+// 50–1000 each side (same limits as the Android app). A PDF page also uses 'custom', with the PDF's own size.
+export const MM = 794 / 210;
+export const CUSTOM_MM = { min: 50, max: 1000 };
+export function customSizeFromMm(wMm, hMm) {
+  const ok = (v) => Number.isFinite(v) && v >= CUSTOM_MM.min && v <= CUSTOM_MM.max;
+  if (!ok(wMm) || !ok(hMm)) return null;
+  return { w: Math.round(wMm * MM), h: Math.round(hMm * MM) };
+}
+export function sizeToMm(size) {
+  const r = (v) => Math.round((v / MM) * 10) / 10;
+  return { w: r(size.w), h: r(size.h) };
+}
 
 export const TEMPLATES = ['blank', 'lined', 'grid', 'dots', 'axes'];
 // Papers that come with the optional Kahie Extras download. A page keeps its paper name even where the
@@ -219,6 +237,7 @@ export function normaliseImport(data) {
     .filter((p) => idMap.has(p.notebookId))
     .map((p) => ({
       ...newPage(idMap.get(p.notebookId), { title: p.title || '', template: TEMPLATES.includes(p.template) || EXTRA_TEMPLATES.includes(p.template) ? p.template : 'blank', size: p.size in PAGE_SIZES ? p.size : 'A4', order: p.order || 0 }),
+      ...(p.size === 'custom' && p.w > 0 && p.h > 0 ? { size: 'custom', w: p.w, h: p.h } : {}),
       items: Array.isArray(p.items) ? p.items : [],
       background: p.background || null,
     }));
