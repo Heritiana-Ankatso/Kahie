@@ -1060,11 +1060,12 @@ class InkView(context: Context) : View(context) {
     }
 
     /**
-     * After the commit: Auto tidying may have replaced the ink with a shape. Then the overlay's
+     * After the commit: Auto or Maths tidying may have replaced the ink with a shape. Then the overlay's
      * copy goes after one frame instead of [FRONT_HOLD_FRAMES] (it no longer matches the page).
      */
     private fun checkFront(fade: Fade?) {
-        if (fade == null || tidyMode != uniffi.nb_ffi.TidyMode.AUTO) return
+        // Free and Suggest keep the ink as drawn; Auto and Maths may turn it into a shape.
+        if (fade == null || tidyMode == uniffi.nb_ffi.TidyMode.FREE || tidyMode == uniffi.nb_ffi.TidyMode.SUGGEST) return
         val d = doc ?: return
         val kept = d.layout().lastOrNull()?.let { d.geometry(it) }
         fade.exact = kept != null && kept.coords == fade.coords
