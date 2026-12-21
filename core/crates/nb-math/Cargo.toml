@@ -9,6 +9,11 @@ publish.workspace = true
 # Link Giac (GPL-3) as the CAS backend. Needs libgiac + GMP (+ MPFR) for the target:
 # the system packages on Linux (libgiac-dev), or the giac-android CI build for Android.
 giac = ["dep:cc"]
+# Load the CAS at run time from a separate library (`nb-cas`, the Android "Maths tools" module).
+cas-plugin = ["dep:libloading"]
+
+[dependencies]
+libloading = { version = "0.8", optional = true }
 
 [dev-dependencies]
 serde_json.workspace = true

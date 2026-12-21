@@ -26,7 +26,7 @@ nb-ink = { path = "../nb-ink" }
 nb-recog = { path = "../nb-recog", default-features = false }
 nb-model = { path = "../nb-model" }
 nb-store = { path = "../nb-store" }
-nb-math = { path = "../nb-math" }
+nb-math = { path = "../nb-math", features = ["cas-plugin"] }
 nb-pdf = { path = "../nb-pdf" }
 nb-render = { path = "../nb-render" }
 sha2 = "0.11"

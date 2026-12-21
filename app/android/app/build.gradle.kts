@@ -5,6 +5,9 @@ plugins {
 val coreDir = rootDir.resolve("../../core")
 val generatedKotlin = layout.buildDirectory.dir("generated/uniffi/kotlin")
 val generatedJni = layout.buildDirectory.dir("generated/jniLibs")
+// The CAS library for the optional module "Maths tools" (../cas takes it from here).
+val generatedCasJni = layout.buildDirectory.dir("generated/casJniLibs")
+val vendorAssets = layout.buildDirectory.dir("generated/vendorAssets")
 
 val buildRustCore by tasks.registering(Exec::class) {
     description = "Builds the Rust core (nb-ffi) for Android and generates Kotlin bindings."
@@ -13,10 +16,19 @@ val buildRustCore by tasks.registering(Exec::class) {
     inputs.file(coreDir.resolve("Cargo.lock"))
     outputs.dir(generatedKotlin)
     outputs.dir(generatedJni)
+    outputs.dir(generatedCasJni)
     commandLine(
         "bash", rootDir.resolve("build-core.sh").path,
         generatedJni.get().asFile.path, generatedKotlin.get().asFile.path, "release",
+        generatedCasJni.get().asFile.path,
     )
+}
+
+// Web files shared with Kahie Web that the app uses: MathJax, the typeset font, icons.
+// pdf.js is left out (Android renders PDFs with the core), which saves 1.8 MB.
+val syncVendorAssets by tasks.registering(Sync::class) {
+    from(rootDir.resolve("../web/vendor")) { exclude("pdfjs/**") }
+    into(vendorAssets)
 }
 
 android {
@@ -30,6 +42,10 @@ android {
         // CI passes its run number so each build installs as an update over the previous one.
         versionCode = System.getenv("KAHIE_VERSION_CODE")?.toIntOrNull() ?: 1
         versionName = "0.1.0-alpha.17"
+        // Native code for the ABIs in -Pkahie.abis (comma-separated, e.g. arm64-v8a); all by
+        // default. Releases are arm64-v8a only (the tablets Kahie is for); CI also builds x86_64
+        // for the emulator test.
+        ndk { abiFilters += kahieAbis() }
     }
 
     // Release key from the environment (CI secrets; see app/android/README.md). Without it,
@@ -46,6 +62,15 @@ android {
         }
     }
 
+    // Optional modules (docs/adr/0008-optional-modules.md). Kahie installs them itself as split
+    // APKs, so the base APK must work alone: no ABI, density or language splits.
+    dynamicFeatures += setOf(":cas", ":recognition")
+    bundle {
+        abi { enableSplit = false }
+        density { enableSplit = false }
+        language { enableSplit = false }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -59,7 +84,7 @@ android {
             kotlin.srcDir(generatedKotlin.get().asFile)
             jniLibs.srcDir(generatedJni.get().asFile)
             // MathJax (Apache-2.0) shared with Kahie Web: assets/mathjax/tex-svg-full.js
-            assets.srcDir(rootDir.resolve("../web/vendor"))
+            assets.srcDir(vendorAssets.get().asFile)
             // Handwriting model shared with the Rust core: assets/glyph-v1.f16.json
             assets.srcDir(rootDir.resolve("../../core/crates/nb-recog/models"))
         }
@@ -79,10 +104,13 @@ dependencies {
     implementation("androidx.ink:ink-strokes:1.0.0")
     // SVG → Picture for maths rendered by MathJax (Apache-2.0).
     implementation("com.caverock:androidsvg-aar:1.4")
-    // Handwritten text to characters, on device (ML Kit; closed source, see D2 in docs/decisions-open.md).
-    implementation("com.google.mlkit:digital-ink-recognition:18.1.0")
+    // Handwriting recognition (ML Kit) is in the optional module ../recognition.
     // JVM unit tests for plain-Kotlin logic (FingerInputTest).
     testImplementation("junit:junit:4.13.2")
 }
 
-tasks.named("preBuild") { dependsOn(buildRustCore) }
+tasks.named("preBuild") { dependsOn(buildRustCore, syncVendorAssets) }
+
+/** The ABIs given with -Pkahie.abis, or none (= all) without it. The modules use the same rule. */
+fun kahieAbis(): List<String> =
+    (findProperty("kahie.abis") as String?)?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
