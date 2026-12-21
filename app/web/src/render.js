@@ -5,6 +5,7 @@ import { PAGE_SIZES, interpPoints } from './model.js';
 import { compile, sample, tickStep } from './expr.js';
 import { mathImage } from './mathtex.js';
 import { backdrop } from './pdfbg.js';
+import { BASIC_PAPERS } from './papers.js';
 
 export const TEXT_FONT = '"Atkinson Hyperlegible", system-ui, sans-serif';
 
@@ -262,8 +263,9 @@ export const extraTemplateNames = () => [...extraPapers.keys()];
 
 // Template lines for a world rectangle (paper rect or visible area).
 export function templateLines(template, rect, paper) {
-  if (extraPapers.has(template)) {
-    const r = extraPapers.get(template)(rect, paper) || {};
+  const drawer = BASIC_PAPERS[template] || extraPapers.get(template);
+  if (drawer) {
+    const r = drawer(rect, paper) || {};
     return { lines: r.lines || [], dots: r.dots || [], texts: r.texts || [] };
   }
   const lines = [], dots = [];

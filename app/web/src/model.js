@@ -34,10 +34,10 @@ export function sizeToMm(size) {
   return { w: r(size.w), h: r(size.h) };
 }
 
-export const TEMPLATES = ['blank', 'lined', 'grid', 'dots', 'axes'];
+export const TEMPLATES = ['blank', 'lined', 'grid', 'dots', 'axes', 'seyes', 'cornell'];
 // Papers that come with the optional Kahie Extras download. A page keeps its paper name even where the
 // extras are not installed (it then shows as blank paper), so a backup restored on another device is not altered.
-export const EXTRA_TEMPLATES = ['seyes', 'cornell', 'planner', 'checklist', 'meeting'];
+export const EXTRA_TEMPLATES = ['wide', 'squares5', 'graph', 'graph_red', 'graph_grey', 'music', 'planner', 'checklist', 'meeting'];
 
 export function newNotebook(title, color = '#3b6fd8') {
   const now = Date.now();
