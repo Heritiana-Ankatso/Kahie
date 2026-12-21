@@ -38,6 +38,8 @@ class DrawingAidsUi(
         ink.tidyMode = when (prefs.getString(PREF_TIDY, legacy)) {
             "suggest" -> TidyMode.SUGGEST
             "auto" -> TidyMode.AUTO
+            // Tidy maths is an optional part of the core: a build without it tidies as Auto.
+            "maths" -> if (uniffi.nb_ffi.tidyMathsAvailable()) TidyMode.MATHS else TidyMode.AUTO
             else -> TidyMode.FREE
         }
         ink.snapping = prefs.getBoolean(PREF_SNAP, true)
@@ -76,13 +78,14 @@ class DrawingAidsUi(
         c.postDelayed(hideChip, 4000)
     }
 
-    /** Free / Suggest / Auto, and snapping. */
+    /** Free / Suggest / Auto / Maths (when this build has it), and snapping. */
     fun showShapeOptions(onDone: () -> Unit) {
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding((20 * dp).toInt(), (8 * dp).toInt(), (20 * dp).toInt(), 0)
         }
-        val modes = listOf(TidyMode.FREE to R.string.tidy_free, TidyMode.SUGGEST to R.string.tidy_suggest, TidyMode.AUTO to R.string.tidy_auto)
+        val modes = listOf(TidyMode.FREE to R.string.tidy_free, TidyMode.SUGGEST to R.string.tidy_suggest, TidyMode.AUTO to R.string.tidy_auto) +
+            (if (uniffi.nb_ffi.tidyMathsAvailable()) listOf(TidyMode.MATHS to R.string.tidy_maths) else emptyList())
         val group = RadioGroup(activity)
         modes.forEachIndexed { i, (m, label) ->
             group.addView(RadioButton(activity).apply {
@@ -115,7 +118,7 @@ class DrawingAidsUi(
                 ink.snapping = snap.isChecked
                 ink.smartGuides = guides.isChecked
                 prefs.edit()
-                    .putString(PREF_TIDY, when (m) { TidyMode.SUGGEST -> "suggest"; TidyMode.AUTO -> "auto"; else -> "free" })
+                    .putString(PREF_TIDY, when (m) { TidyMode.SUGGEST -> "suggest"; TidyMode.AUTO -> "auto"; TidyMode.MATHS -> "maths"; else -> "free" })
                     .putBoolean(PREF_SNAP, snap.isChecked)
                     .putBoolean(PREF_GUIDES, guides.isChecked)
                     .apply()
