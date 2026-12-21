@@ -35,6 +35,7 @@ mod raster;
 mod recolor;
 mod search;
 mod shapes;
+mod localsync;
 mod sync;
 mod tools;
 pub use cas::{cas_available, cas_command, cas_eval, CasAnswer, CasOp};
@@ -638,8 +639,22 @@ impl PageDoc {
     /// Open the page stored at `path` (a SQLite database, created if missing). Every edit is
     /// written to it as it happens. Older single-file pages (JSON, or a bare CRDT snapshot)
     /// are migrated in place; the original file is kept next to it with a `.bak` suffix.
+    ///
+    /// While a page is open, opening it again (from the app or from local sync) returns the
+    /// same object, so every edit and every change that arrives goes through one copy and
+    /// nothing is lost when that copy compacts the file ([`localsync`]).
     #[uniffi::constructor]
     pub fn open(path: String) -> Result<std::sync::Arc<Self>, CoreError> {
+        if let Some(live) = localsync::registry::page(&path) {
+            return Ok(live);
+        }
+        let opened = Self::open_unshared(path.clone())?;
+        Ok(localsync::registry::keep_page(&path, opened))
+    }
+}
+
+impl PageDoc {
+    fn open_unshared(path: String) -> Result<std::sync::Arc<Self>, CoreError> {
         let p = PathBuf::from(&path);
         let io = |e: std::io::Error| CoreError::Io { detail: e.to_string() };
         let fmt = |e: &dyn std::fmt::Display| CoreError::Format { detail: e.to_string() };
@@ -679,7 +694,10 @@ impl PageDoc {
         }
         Ok(std::sync::Arc::new(d))
     }
+}
 
+#[uniffi::export]
+impl PageDoc {
     /// In-memory page (tests, previews).
     #[uniffi::constructor]
     pub fn new_in_memory() -> std::sync::Arc<Self> {
