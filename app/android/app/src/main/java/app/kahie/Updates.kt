@@ -190,7 +190,7 @@ object Updates {
         busy = true
         val b = AlertDialog.Builder(a)
             .setTitle(a.getString(R.string.update_available_title, r.versionName))
-            .setMessage(a.getString(R.string.update_available_message, sizeText, notes).trim())
+            .setView(notesView(a, a.getString(R.string.update_available_message, sizeText, notes).trim()))
             .setNegativeButton(R.string.update_later, null)
             .setNeutralButton(R.string.update_skip) { _, _ -> prefs.edit().putLong(PREF_SKIPPED, r.versionCode).apply() }
             .setOnDismissListener { if (!downloading) busy = false }
@@ -201,6 +201,31 @@ object Updates {
             b.setPositiveButton(R.string.update_open_page) { _, _ -> openPage(a, r.page) }
         }
         b.show()
+    }
+
+    /**
+     * The offer's text in a scroll area capped at 55% of the window height, so long release
+     * notes scroll inside the dialog and Update / Later always stay on screen.
+     */
+    private fun notesView(a: Activity, text: String): android.view.View {
+        val d = a.resources.displayMetrics
+        val maxH = (d.heightPixels * 0.55f).toInt()
+        val tv = android.widget.TextView(a).apply {
+            this.text = text
+            setTextAppearance(android.R.style.TextAppearance_Material_Subhead)
+            setTextColor(a.getColor(R.color.kahie_on_surface_muted))
+            setTextIsSelectable(true)
+        }
+        val pad = (24 * d.density).toInt()
+        return object : android.widget.ScrollView(a) {
+            override fun onMeasure(w: Int, h: Int) {
+                super.onMeasure(w, android.view.View.MeasureSpec.makeMeasureSpec(maxH, android.view.View.MeasureSpec.AT_MOST))
+            }
+        }.apply {
+            setPadding(pad, (8 * d.density).toInt(), pad, 0)
+            clipToPadding = false
+            addView(tv)
+        }
     }
 
     private fun openPage(a: Activity, page: String) {
