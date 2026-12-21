@@ -454,4 +454,8 @@
     <string name="text_size_medium">Medium (15 pt)</string>
     <string name="text_size_large">Large (18 pt)</string>
     <string name="text_size_extra_large">Extra large (24 pt)</string>
+    <string name="color_capture">Capture a colour from the screen</string>
+    <string name="color_capture_hint">Tap anything on the screen to take its colour. Tap here to cancel.</string>
+    <string name="settings_custom_colors">Custom colours</string>
+    <string name="settings_custom_colors_explain">Next to your four basic colours, the bar keeps the last custom colours you picked or captured (0 to 4). Long-press a colour to change it.</string>
 </resources>
