@@ -1,7 +1,9 @@
-//! Computer algebra for the app (nb-math's `CasBackend`; Giac when built with `giac`).
+//! Computer algebra for the app (nb-math's `CasBackend`): Giac linked in when built with
+//! `giac` (desktop), else the optional "Maths tools" module's library (`nb-cas`) once the app
+//! hands its path to [`cas_use_module`] (Android), else none.
 
 use crate::CoreError;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 #[derive(uniffi::Record, Clone, Debug, PartialEq)]
 pub struct CasAnswer {
@@ -11,15 +13,36 @@ pub struct CasAnswer {
     pub latex: String,
 }
 
+/// The module's CAS, once [`cas_use_module`] loaded it.
+static MODULE: OnceLock<nb_math::cas::plugin::PluginCas> = OnceLock::new();
+
 fn backend() -> &'static dyn nb_math::cas::CasBackend {
-    static CAS: OnceLock<Box<dyn nb_math::cas::CasBackend>> = OnceLock::new();
-    CAS.get_or_init(nb_math::cas::default_backend).as_ref()
+    if let Some(m) = MODULE.get() {
+        return m;
+    }
+    static BUILT_IN: OnceLock<Box<dyn nb_math::cas::CasBackend>> = OnceLock::new();
+    BUILT_IN.get_or_init(nb_math::cas::default_backend).as_ref()
 }
 
-/// Whether this build includes a CAS (the UI hides "Compute" otherwise).
+/// Uses the CAS library at `path` (the "Maths tools" module's `libkahie_cas.so`) for the CAS
+/// calls of this process from now on. Loading it again is a no-op.
+#[uniffi::export]
+pub fn cas_use_module(path: String) -> Result<(), CoreError> {
+    // Two callers must not both load the library.
+    static LOADING: Mutex<()> = Mutex::new(());
+    let _guard = LOADING.lock().unwrap_or_else(|p| p.into_inner());
+    if MODULE.get().is_some() {
+        return Ok(());
+    }
+    let cas = nb_math::cas::plugin::PluginCas::load(&path).map_err(|detail| CoreError::Format { detail })?;
+    let _ = MODULE.set(cas);
+    Ok(())
+}
+
+/// Whether a CAS can be used now (the UI hides "Compute" otherwise).
 #[uniffi::export]
 pub fn cas_available() -> bool {
-    cfg!(feature = "giac")
+    backend().available()
 }
 
 /// Evaluate a CAS command such as `factor(x^2-5x+6)` or `solve(x^2=2,x)`.

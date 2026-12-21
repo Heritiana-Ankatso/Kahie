@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Compile the app's Kotlin without the Android SDK (which needs dl.google.com).
 # Classpath: Robolectric's android-all (framework classes, Maven Central), JNA, AndroidSVG.
-# Stubs: R (generated from res/) and JetpackWetInk (androidx.ink is only on Google Maven).
+# Stubs: R (generated from res/), JetpackWetInk (androidx.ink is only on Google Maven) and the ML Kit
+# classes the recognition module uses.
 # Catches Kotlin compile errors before the ~35 min CI build; it is not a substitute for it.
 #
 # Usage: app/android/ci/kt-check.sh [cache-dir]   (downloads ~270 MB once into cache-dir)
@@ -56,7 +57,8 @@ for k, ns in sorted(kinds.items()):
     print('  }')
 print('}')
 PY
-mapfile -t SRC < <(find "$APP/java" -name '*.kt' ! -name JetpackWetInk.kt)
+# The app and the Kotlin of its modules (app/android/<module>/src/main/java), compiled together.
+mapfile -t SRC < <(find "$APP/java" "$REPO"/app/android/*/src/main/java -name '*.kt' ! -name JetpackWetInk.kt | sort -u)
 LOG=$OUT/kotlinc.log
 "$C/kotlinc/bin/kotlinc" -nowarn -cp "$C/android-all.jar:$C/jna.jar:$C/androidsvg.jar" -d "$OUT/classes" \
   "${SRC[@]}" "$HERE/stubs" "$OUT/src/R.kt" "$OUT/gen" > "$LOG" 2>&1 || { grep -v '^Picked up' "$LOG"; exit 1; }

@@ -48,6 +48,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - **Install** with Android's package installer: one confirmation, notes kept. The first
  *   time, Android needs the user to let Kahie install apps; Kahie explains, opens that
  *   setting and carries on when the user comes back.
+ * - **Modules** (docs/adr/0008-optional-modules.md): an update installs the new base APK and
+ *   the new version of every installed module together; [addModule] adds a module's split to
+ *   the installed Kahie (or offers the update that comes with it), [removeModule] takes one out.
  */
 object Updates {
     const val PREF_AUTO = "updateCheck"
@@ -63,6 +66,14 @@ object Updates {
     /** A patch that rebuilds the release APK from the APK of [fromVersionCode]. */
     data class Patch(val fromVersionCode: Long, val url: String, val size: Long, val sha256: String)
 
+    /**
+     * An optional module of a release (`update.json` → `modules`): a split APK that Kahie
+     * installs itself ([Modules]), with its patches from the same module of earlier releases.
+     */
+    data class ModuleFile(val name: String, val url: String, val size: Long, val sha256: String, val patches: List<Patch> = emptyList()) {
+        fun patchFrom(installed: Long) = patches.firstOrNull { it.fromVersionCode == installed && it.size > 0 }
+    }
+
     /** What the newest Android release offers. */
     data class Release(
         val versionCode: Long,
@@ -74,7 +85,10 @@ object Updates {
         val apkSize: Long = 0,
         val sha256: String? = null,
         val patches: List<Patch> = emptyList(),
+        val modules: List<ModuleFile> = emptyList(),
     ) {
+        fun module(name: String) = modules.firstOrNull { it.name == name }
+
         /** The patch from [installed], if this release has one. */
         fun patchFrom(installed: Long) = patches.firstOrNull { it.fromVersionCode == installed && it.size > 0 }
     }
@@ -87,8 +101,8 @@ object Updates {
     private var downloading = false
     /** The first launch ever: no question then (P1-37). */
     private var firstRun = false
-    /** A checked APK waiting for the "install unknown apps" permission. */
-    private var waiting: Pair<File, Release>? = null
+    /** A checked install waiting for the "install unknown apps" permission. */
+    private var waiting: (() -> Unit)? = null
 
     fun auto(prefs: SharedPreferences) = prefs.getBoolean(PREF_AUTO, false)
 
@@ -119,9 +133,9 @@ object Updates {
      * action, and returns false when it cannot show it now.
      */
     fun onResume(a: Activity, prefs: SharedPreferences, ask: (yes: () -> Unit, no: () -> Unit) -> Boolean) {
-        waiting?.let { (file, r) ->
+        waiting?.let { retry ->
             waiting = null
-            if (a.packageManager.canRequestPackageInstalls()) install(a, file, r)
+            if (a.packageManager.canRequestPackageInstalls()) retry()
             else { busy = false; Toast.makeText(a, R.string.update_permission_missing, Toast.LENGTH_LONG).show() }
             return
         }
@@ -183,19 +197,19 @@ object Updates {
     }
 
     private fun offer(a: Activity, prefs: SharedPreferences, r: Release, installed: Long) {
-        val patch = r.patchFrom(installed)
-        val size = patch?.size ?: r.apkSize
+        val parts = parts(a, r, installed, add = emptyList())
+        val size = parts?.sumOf { it.downloadSize(installed) } ?: r.apkSize
         val sizeText = if (size > 0) a.getString(R.string.update_size, Formatter.formatShortFileSize(a, size)) else ""
         val notes = r.notes.ifBlank { a.getString(R.string.update_no_notes) }
         busy = true
         val b = AlertDialog.Builder(a)
             .setTitle(a.getString(R.string.update_available_title, r.versionName))
-            .setMessage(a.getString(R.string.update_available_message, sizeText, notes).trim())
+            .setView(notesView(a, a.getString(R.string.update_available_message, sizeText, notes).trim()))
             .setNegativeButton(R.string.update_later, null)
             .setNeutralButton(R.string.update_skip) { _, _ -> prefs.edit().putLong(PREF_SKIPPED, r.versionCode).apply() }
             .setOnDismissListener { if (!downloading) busy = false }
-        if (r.apkUrl != null && r.sha256 != null) {
-            b.setPositiveButton(R.string.update_install) { _, _ -> download(a, r, installed) }
+        if (parts != null) {
+            b.setPositiveButton(R.string.update_install) { _, _ -> download(a, r, installed, parts, full = true) }
         } else {
             // A release without its APK digest: only its page can be offered.
             b.setPositiveButton(R.string.update_open_page) { _, _ -> openPage(a, r.page) }
@@ -203,15 +217,87 @@ object Updates {
         b.show()
     }
 
+    /**
+     * The offer's text in a scroll area capped at 55% of the window height, so long release
+     * notes scroll inside the dialog and Update / Later always stay on screen.
+     */
+    private fun notesView(a: Activity, text: String): android.view.View {
+        val d = a.resources.displayMetrics
+        val maxH = (d.heightPixels * 0.55f).toInt()
+        val tv = android.widget.TextView(a).apply {
+            this.text = text
+            setTextAppearance(android.R.style.TextAppearance_Material_Subhead)
+            setTextColor(a.getColor(R.color.kahie_on_surface_muted))
+            setTextIsSelectable(true)
+        }
+        val pad = (24 * d.density).toInt()
+        return object : android.widget.ScrollView(a) {
+            override fun onMeasure(w: Int, h: Int) {
+                super.onMeasure(w, android.view.View.MeasureSpec.makeMeasureSpec(maxH, android.view.View.MeasureSpec.AT_MOST))
+            }
+        }.apply {
+            setPadding(pad, (8 * d.density).toInt(), pad, 0)
+            clipToPadding = false
+            addView(tv)
+        }
+    }
+
     private fun openPage(a: Activity, page: String) {
         runCatching { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(page))) }
     }
 
-    /** Download (patch first, else the full APK) with a progress dialog, check, then install. */
-    private fun download(a: Activity, r: Release, installed: Long) {
+    /**
+     * One file of an install: the base APK ([split] null) or a module's split APK. [source] is
+     * the installed file that [patch] rebuilds from, when there is one.
+     */
+    private class Part(
+        val split: String?, val url: String, val size: Long, val sha256: String,
+        val patches: (Long) -> Patch?, val source: File?,
+    ) {
+        fun downloadSize(installed: Long) = (if (source != null) patches(installed)?.size else null) ?: size
+        val fileName get() = if (split == null) "base.apk" else "split_$split.apk"
+    }
+
+    /** The installed modules (split names) with their files on the phone. */
+    private fun installedSplits(ctx: Context): Map<String, File> {
+        val info = ctx.applicationInfo
+        val names = info.splitNames ?: return emptyMap()
+        val dirs = info.splitSourceDirs ?: return emptyMap()
+        return names.indices.filter { it < dirs.size }.associate { names[it] to File(dirs[it]) }
+    }
+
+    /**
+     * The files of an update to [r]: the new base APK and the new version of every installed
+     * module that [r] has (a module it no longer has is removed with the update), plus [add].
+     * Null when [r] has no APK digest (an old release), or [add] is not in [r].
+     */
+    private fun parts(ctx: Context, r: Release, installed: Long, add: Collection<String>): List<Part>? {
+        val url = r.apkUrl ?: return null
+        val digest = r.sha256 ?: return null
+        val out = arrayListOf(Part(null, url, r.apkSize, digest, { r.patchFrom(it) }, File(ctx.applicationInfo.sourceDir)))
+        val splits = installedSplits(ctx)
+        for ((name, file) in splits) {
+            val m = r.module(name) ?: continue
+            out += Part(name, m.url, m.size, m.sha256, { m.patchFrom(it) }, file)
+        }
+        for (name in add) {
+            if (name in splits) continue
+            val m = r.module(name) ?: return null
+            out += Part(name, m.url, m.size, m.sha256, { null }, null)
+        }
+        return out
+    }
+
+    /**
+     * Downloads [parts] (each from its patch when there is one, else in full) with a progress
+     * dialog, checks them, then installs them: a [full] install replaces Kahie (an update), else
+     * the files are added to the installed Kahie (a module).
+     */
+    private fun download(a: Activity, r: Release, installed: Long, parts: List<Part>, full: Boolean, title: String? = null) {
         busy = true
         downloading = true
         val cancelled = AtomicBoolean(false)
+        val heading = title ?: a.getString(R.string.update_available_title, r.versionName)
         val pad = (16 * a.resources.displayMetrics.density).toInt()
         val label = TextView(a).apply { text = a.getString(R.string.update_downloading, r.versionName) }
         val bar = ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000; isIndeterminate = true }
@@ -224,7 +310,7 @@ object Updates {
             addView(amount)
         }
         val dialog = AlertDialog.Builder(a)
-            .setTitle(a.getString(R.string.update_available_title, r.versionName))
+            .setTitle(heading)
             .setView(box)
             .setCancelable(false)
             .setNegativeButton(android.R.string.cancel) { _, _ -> cancelled.set(true) }
@@ -245,38 +331,47 @@ object Updates {
             }
         }
 
-        val source = File(a.applicationInfo.sourceDir)
         val d = dir(a)
+        val total = parts.sumOf { it.downloadSize(installed) }
         io.execute {
             val result = runCatching {
                 d.deleteRecursively()
                 d.mkdirs()
-                val out = File(d, "kahie-${r.versionCode}.apk")
-                val patch = r.patchFrom(installed)
-                val rebuilt = patch != null && runCatching {
-                    val p = File(d, "update.patch")
-                    fetch(patch.url, p, patch.size, cancelled) { done -> progress(R.string.update_downloading, done, patch.size) }
-                    if (sha256(p) != patch.sha256) throw IOException("patch digest")
-                    progress(R.string.update_preparing, 0, 0)
-                    Delta.apply(source, p, out)
-                    p.delete()
-                    sha256(out) == r.sha256
-                }.getOrElse { if (cancelled.get()) throw it else false }
-                if (!rebuilt) {
-                    // No patch for this version, or it did not give the published file.
-                    val text = if (patch != null) R.string.update_downloading_full else R.string.update_downloading
-                    fetch(r.apkUrl!!, out, r.apkSize, cancelled) { done -> progress(text, done, r.apkSize) }
-                    progress(R.string.update_verifying, 0, 0)
-                    if (sha256(out) != r.sha256) throw IOException("the downloaded file is not the published one")
+                var before = 0L // bytes of the parts already downloaded, for one progress bar
+                val files = parts.map { part ->
+                    val out = File(d, part.fileName)
+                    val patch = part.source?.let { part.patches(installed) }
+                    val rebuilt = patch != null && runCatching {
+                        val p = File(d, "update.patch")
+                        fetch(patch.url, p, patch.size, cancelled) { done -> progress(R.string.update_downloading, before + done, total) }
+                        if (sha256(p) != patch.sha256) throw IOException("patch digest")
+                        progress(R.string.update_preparing, 0, 0)
+                        Delta.apply(part.source!!, p, out)
+                        p.delete()
+                        sha256(out) == part.sha256
+                    }.getOrElse { if (cancelled.get()) throw it else false }
+                    if (rebuilt) {
+                        before += patch!!.size
+                    } else {
+                        // No patch for this version, or it did not give the published file.
+                        val text = if (patch != null) R.string.update_downloading_full else R.string.update_downloading
+                        val shown = if (patch != null) total - patch.size + part.size else total
+                        fetch(part.url, out, part.size, cancelled) { done -> progress(text, before + done, shown) }
+                        progress(R.string.update_verifying, 0, 0)
+                        if (sha256(out) != part.sha256) throw IOException("the downloaded file is not the published one")
+                        before += part.size
+                    }
+                    // Modules are checked by Android when they are installed (same key, same version).
+                    if (part.split == null) verifyApk(a, out, r)
+                    part.fileName to out
                 }
-                verifyApk(a, out, r)
-                out
+                files
             }
             main.post {
                 downloading = false
                 runCatching { dialog.dismiss() }
                 if (a.isFinishing || a.isDestroyed) { busy = false; return@post }
-                result.onSuccess { install(a, it, r) }.onFailure {
+                result.onSuccess { install(a, it, full, r.page, r.versionName) }.onFailure {
                     busy = false
                     io.execute { d.deleteRecursively() }
                     if (!cancelled.get()) failed(a, r.versionName, r.page, a.getString(R.string.update_download_failed))
@@ -309,21 +404,28 @@ object Updates {
         p.signingInfo?.apkContentsSigners.orEmpty()
             .map { s -> hex(MessageDigest.getInstance("SHA-256").digest(s.toByteArray())) }.toSet()
 
-    private fun install(a: Activity, apk: File, r: Release) {
+    /**
+     * Installs [files] with Android's package installer: a [full] install replaces Kahie (base
+     * APK and modules), else the files are added to it and [remove] modules are taken out.
+     */
+    private fun install(
+        a: Activity, files: List<Pair<String, File>>, full: Boolean, page: String?, versionName: String?,
+        remove: List<String> = emptyList(),
+    ) {
         if (!a.packageManager.canRequestPackageInstalls()) {
             busy = true
             AlertDialog.Builder(a)
                 .setTitle(R.string.update_permission_title)
                 .setMessage(R.string.update_permission_message)
                 .setPositiveButton(R.string.update_permission_open) { _, _ ->
-                    waiting = apk to r
+                    waiting = { install(a, files, full, page, versionName, remove) }
                     val ok = runCatching {
                         a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}")))
                     }.isSuccess
                     if (!ok) {
                         waiting = null
                         busy = false
-                        failed(a, r.versionName, r.page, a.getString(R.string.update_install_failed, ""))
+                        failed(a, versionName, page, a.getString(R.string.update_install_failed, ""))
                     }
                 }
                 .setNegativeButton(android.R.string.cancel, null)
@@ -335,17 +437,21 @@ object Updates {
         io.execute {
             val result = runCatching {
                 val installer = a.packageManager.packageInstaller
-                val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                val mode = if (full) PackageInstaller.SessionParams.MODE_FULL_INSTALL else PackageInstaller.SessionParams.MODE_INHERIT_EXISTING
+                val params = PackageInstaller.SessionParams(mode).apply {
                     setAppPackageName(a.packageName)
-                    setSize(apk.length())
+                    setSize(files.sumOf { it.second.length() })
                 }
                 val id = installer.createSession(params)
                 installer.openSession(id).use { s ->
-                    s.openWrite("kahie.apk", 0, apk.length()).use { w ->
-                        apk.inputStream().use { it.copyTo(w, 64 * 1024) }
-                        s.fsync(w)
+                    for ((name, file) in files) {
+                        s.openWrite(name, 0, file.length()).use { w ->
+                            file.inputStream().use { it.copyTo(w, 64 * 1024) }
+                            s.fsync(w)
+                        }
                     }
-                    val status = Intent(a, a.javaClass).setAction(ACTION_INSTALL_STATUS).putExtra(EXTRA_PAGE, r.page)
+                    for (split in remove) s.removeSplit(split)
+                    val status = Intent(a, a.javaClass).setAction(ACTION_INSTALL_STATUS).putExtra(EXTRA_PAGE, page)
                     val pending = PendingIntent.getActivity(a, id, status, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
                     s.commit(pending.intentSender)
                 }
@@ -353,10 +459,84 @@ object Updates {
             main.post {
                 busy = false
                 result.onFailure {
-                    if (!a.isFinishing) failed(a, r.versionName, r.page, a.getString(R.string.update_install_failed, it.message.orEmpty()))
+                    if (!a.isFinishing) failed(a, versionName, page, a.getString(R.string.update_install_failed, it.message.orEmpty()))
                 }
             }
         }
+    }
+
+    // ---------- modules ----------
+
+    /**
+     * Adds the module [name] ([Modules]): from the release of the installed version, or with the
+     * update when a newer Kahie is out (a module must have the same version as Kahie). [title]
+     * is the module's name for the dialogs.
+     */
+    fun addModule(a: Activity, name: String, title: String) = addModules(a, listOf(name), title)
+
+    /**
+     * Adds the modules [names] ([title] names them for the dialogs). With a newer Kahie out, offers
+     * to update and add them in one install (modules come with their own version of Kahie);
+     * otherwise downloads only the modules and adds them to the installed Kahie.
+     */
+    fun addModules(a: Activity, names: List<String>, title: String) {
+        if (busy || names.isEmpty()) return
+        busy = true
+        Toast.makeText(a, R.string.module_looking, Toast.LENGTH_SHORT).show()
+        val installed = installedVersionCode(a)
+        io.execute {
+            val result = runCatching { lookup(installed) }
+            main.post {
+                busy = false
+                if (a.isFinishing || a.isDestroyed) return@post
+                val (newest, same) = result.getOrElse {
+                    Toast.makeText(a, R.string.update_failed, Toast.LENGTH_LONG).show(); return@post
+                }
+                val update = newest?.takeIf { it.versionCode > installed }
+                val r = update ?: same
+                val parts = r?.let { parts(a, it, installed, add = names) }
+                when {
+                    r == null || parts == null || names.any { r.module(it) == null } ->
+                        failed(a, null, null, a.getString(R.string.module_unavailable, title))
+                    update != null -> {
+                        val size = Formatter.formatShortFileSize(a, parts.sumOf { it.downloadSize(installed) })
+                        busy = true
+                        AlertDialog.Builder(a)
+                            .setTitle(a.getString(R.string.module_add_title, title))
+                            .setMessage(a.getString(R.string.module_add_with_update, title, update.versionName, size))
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .setPositiveButton(R.string.module_add) { _, _ -> download(a, update, installed, parts, full = true) }
+                            .setOnDismissListener { if (!downloading) busy = false }
+                            .show()
+                    }
+                    else -> {
+                        // Only the new modules: added to the installed Kahie.
+                        val only = parts.filter { it.split in names }
+                        download(a, r, installed, only, full = false, title = a.getString(R.string.module_add_title, title))
+                    }
+                }
+            }
+        }
+    }
+
+    /** Takes the module [name] out of Kahie (Android asks to confirm, then restarts Kahie). */
+    fun removeModule(a: Activity, name: String) {
+        if (busy) return
+        install(a, emptyList(), full = false, page = null, versionName = null, remove = listOf(name))
+    }
+
+    /**
+     * The newest Android release, and the release of [installed] (which has the modules that
+     * fit this Kahie); each null when not found. Reads releases newest first, down to [installed].
+     */
+    private fun lookup(installed: Long): Pair<Release?, Release?> {
+        var newest: Release? = null
+        for (r in releases()) {
+            if (newest == null) newest = r
+            if (r.versionCode == installed) return newest to r
+            if (r.versionCode < installed) break
+        }
+        return newest to null
     }
 
     /** The package installer's answer, delivered to the activity (`onCreate` / `onNewIntent`). */
@@ -377,7 +557,10 @@ object Updates {
     }
 
     /** The newest non-draft `android-v*` release that has an `update.json` asset, or null. */
-    private fun newest(): Release? {
+    private fun newest(): Release? = releases().firstOrNull()
+
+    /** Non-draft `android-v*` releases with an `update.json` asset, newest first (read as needed). */
+    private fun releases(): Sequence<Release> = sequence {
         val releases = JSONArray(String(get(RELEASES, json = true), Charsets.UTF_8))
         for (i in 0 until releases.length()) {
             val rel = releases.getJSONObject(i)
@@ -388,29 +571,42 @@ object Updates {
             val manifest = list.firstOrNull { it.optString("name") == "update.json" } ?: continue
             val text = String(get(manifest.getString("browser_download_url"), json = false), Charsets.UTF_8)
             val assets = list.associate { it.optString("name") to (it.optString("browser_download_url") to it.optLong("size")) }
-            return parse(text, tag, rel.optString("html_url"), rel.optString("body"), assets)
+            yield(parse(text, tag, rel.optString("html_url"), rel.optString("body"), assets))
         }
-        return null
     }
 
     /**
-     * `update.json`: `{"versionCode": 47, "versionName": "0.1.0", "sha256": "…", "patches":
-     * [{"from": 46, "name": "kahie-android-0.1.0-from-46.patch", "sha256": "…"}]}`
-     * (`patches` added by the android-release workflow); [assets] maps each release asset
-     * name to its download URL and size.
+     * `update.json`: `{"versionCode": 47, "versionName": "0.1.0", "apk": "kahie-android-0.1.0.apk",
+     * "sha256": "…", "patches": [{"from": 46, "name": "kahie-android-0.1.0-from-46.patch",
+     * "sha256": "…"}], "modules": [{"name": "cas", "file": "kahie-android-0.1.0-cas.module",
+     * "sha256": "…", "patches": […]}]}` (`apk`, `patches` and the modules' `file` and `patches`
+     * are added by the android-release workflow; module files do not end in `.apk`, so versions
+     * before the modules still take the base APK). [assets] maps each release asset name to its
+     * download URL and size.
      */
     fun parse(
         text: String, tag: String, page: String, body: String = "",
         assets: Map<String, Pair<String, Long>> = emptyMap(),
     ): Release {
         val o = JSONObject(text)
-        val apk = assets.entries.firstOrNull { it.key.endsWith(".apk") }?.value
-        val patches = o.optJSONArray("patches")?.let { list ->
-            (0 until list.length()).mapNotNull { i ->
-                val p = list.optJSONObject(i) ?: return@mapNotNull null
+        // "apk" names the base APK (since the modules); older releases have a single .apk asset.
+        val apk = o.optString("apk").takeIf { it.isNotEmpty() }?.let { assets[it] }
+            ?: assets.entries.firstOrNull { it.key.endsWith(".apk") }?.value
+        fun patches(list: JSONArray?) = list?.let {
+            (0 until it.length()).mapNotNull { i ->
+                val p = it.optJSONObject(i) ?: return@mapNotNull null
                 val asset = assets[p.optString("name")] ?: return@mapNotNull null
-                val digest = p.optString("sha256").takeIf { it.length == 64 } ?: return@mapNotNull null
+                val digest = p.optString("sha256").takeIf { d -> d.length == 64 } ?: return@mapNotNull null
                 Patch(p.optLong("from", -1L), asset.first, asset.second, digest.lowercase())
+            }
+        }.orEmpty()
+        val modules = o.optJSONArray("modules")?.let { list ->
+            (0 until list.length()).mapNotNull { i ->
+                val m = list.optJSONObject(i) ?: return@mapNotNull null
+                val name = m.optString("name").takeIf { it.matches(Regex("[a-z][a-z0-9_]*")) } ?: return@mapNotNull null
+                val asset = assets[m.optString("file")] ?: return@mapNotNull null
+                val digest = m.optString("sha256").takeIf { it.length == 64 } ?: return@mapNotNull null
+                ModuleFile(name, asset.first, asset.second, digest.lowercase(), patches(m.optJSONArray("patches")))
             }
         }.orEmpty()
         return Release(
@@ -422,7 +618,8 @@ object Updates {
             apkUrl = apk?.first,
             apkSize = apk?.second ?: 0L,
             sha256 = o.optString("sha256").takeIf { it.length == 64 }?.lowercase(),
-            patches = patches,
+            patches = patches(o.optJSONArray("patches")),
+            modules = modules,
         )
     }
 
