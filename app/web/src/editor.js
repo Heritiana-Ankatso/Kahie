@@ -412,6 +412,11 @@ export class Editor {
       const sw = (W - 32) / paper.w, sh = (H - 32) / paper.h;
       const s = whole ? Math.min(sw, sh) : Math.min(sw, 1.4);
       this.view = { s, ox: (W - paper.w * s) / 2, oy: whole ? (H - paper.h * s) / 2 : 16 };
+      if (Editor.landAtEnd) {
+        // Arrived by scrolling back from the next page: show this page's bottom.
+        if (!whole) this.view.oy = Math.min(16, H - 16 - paper.h * s);
+        Editor.landAtEnd = false;
+      }
     } else {
       const b = unionBounds(this.page.items);
       if (whole && b) {
@@ -759,7 +764,7 @@ export class Editor {
     const a = this.action;
     if (!a) return;
     if (a.kind === 'gesture') {
-      if (![...this.pointers.values()].some((p) => p.type === 'touch' || this.tool === 'hand')) this.action = null;
+      if (![...this.pointers.values()].some((p) => p.type === 'touch' || this.tool === 'hand')) { this.action = null; this.settleVertical(); }
       else a.snap = this.gestureSnapshot();
       return;
     }
@@ -767,6 +772,7 @@ export class Editor {
     this.action = null;
     clearTimeout(this.holdTimer);
     if (a.kind === 'ext') a.up?.(e);
+    else if (a.kind === 'pan') this.settleVertical();
     else if (a.kind === 'ink') this.finishInk(a);
     else if (a.kind === 'erase') {
       this.finishErase(a);
@@ -804,9 +810,73 @@ export class Editor {
     else {
       this.userMoved = true;
       this.view.ox -= e.shiftKey ? e.deltaY : e.deltaX;
-      this.view.oy -= e.shiftKey ? 0 : e.deltaY;
+      const dy = e.shiftKey ? 0 : e.deltaY;
+      this.view.oy -= dy;
+      this.wheelEdge(dy);
       this.requestRender();
     }
+  }
+
+  // Resting range of the page's top edge on screen, or null on a boundless page.
+  restRange() {
+    const paper = pageSize(this.page);
+    if (!paper) return null;
+    const ph = paper.h * this.view.s;
+    const hi = 16;
+    const lo = ph + 32 <= this.H ? hi : this.H - 16 - ph;
+    return { lo, hi };
+  }
+
+  // Wheel or trackpad scrolling stops at the page edge; scrolling on past it turns the page.
+  // A burst that merely reaches the edge (or its inertia) never turns: only a fresh burst
+  // that starts at the edge and keeps pushing does.
+  wheelEdge(dy) {
+    const r = this.restRange();
+    if (!r || !dy) return;
+    const now = performance.now();
+    if (now - (this.wheelT || 0) > 180) {
+      this.wheelArmed = this.view.oy + dy >= r.hi - 0.5 || this.view.oy + dy <= r.lo + 0.5;
+      this.wheelAcc = 0;
+    }
+    this.wheelT = now;
+    const oy = this.view.oy;
+    const clamped = Math.min(r.hi, Math.max(r.lo, oy));
+    this.view.oy = clamped;
+    const over = oy - clamped; // > 0 pushed past the top, < 0 past the bottom
+    if (!this.wheelArmed || now < (this.turnLockUntil || 0)) return;
+    if (!over || (this.wheelAcc && Math.sign(over) !== Math.sign(this.wheelAcc))) { this.wheelAcc = over; return; }
+    this.wheelAcc += over;
+    if (Math.abs(this.wheelAcc) > 160) this.turnPage(this.wheelAcc < 0 ? 1 : -1);
+  }
+
+  // Release of a drag or touch pan: far enough past a page edge turns the page, else settle back.
+  settleVertical() {
+    const r = this.restRange();
+    if (!r) return;
+    const oy = this.view.oy;
+    const th = this.H * 0.15;
+    if (r.lo - oy > th && this.turnPage(1)) return;
+    if (oy - r.hi > th && this.turnPage(-1)) return;
+    const to = Math.min(r.hi, Math.max(r.lo, oy));
+    if (to === oy) return;
+    const from = oy, t0 = performance.now();
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / 200);
+      this.view.oy = from + (to - from) * (1 - (1 - k) * (1 - k));
+      this.requestRender();
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  // Go to the next (+1) or previous (-1) page; the previous one opens at its end.
+  turnPage(dir) {
+    const j = this.pageIds.indexOf(this.page.id) + dir;
+    if (j < 0 || j >= this.pageIds.length) return false;
+    this.turnLockUntil = performance.now() + 700;
+    Editor.landAtEnd = dir < 0;
+    this.goto(this.pageIds[j]);
+    return true;
   }
 
   onDouble(e) {
