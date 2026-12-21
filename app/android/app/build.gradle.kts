@@ -64,7 +64,7 @@ android {
 
     // Optional modules (docs/adr/0008-optional-modules.md). Kahie installs them itself as split
     // APKs, so the base APK must work alone: no ABI, density or language splits.
-    dynamicFeatures += setOf(":cas", ":recognition")
+    dynamicFeatures += setOf(":cas", ":recognition", ":graphs")
     bundle {
         abi { enableSplit = false }
         density { enableSplit = false }

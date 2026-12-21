@@ -23,7 +23,7 @@ import kotlin.math.min
 
 /** Page canvas: stylus/touch/mouse input, pan and zoom, and drawing of the core's geometry. */
 class InkView(context: Context) : View(context) {
-    enum class Tool { PEN, PENCIL, BRUSH, HIGHLIGHTER, ERASER, TEXT, SELECT, MATH, PLOT, SHAPE }
+    enum class Tool { PEN, PENCIL, BRUSH, HIGHLIGHTER, ERASER, TEXT, SELECT, MATH, PLOT, SHAPE, GRAPH }
 
     private companion object {
         /** Tools that write or erase with a stroke. */
@@ -91,6 +91,7 @@ class InkView(context: Context) : View(context) {
     var tool = Tool.PEN
         set(v) {
             if (field == Tool.SHAPE && v != Tool.SHAPE) leaveShapes()
+            if (field == Tool.GRAPH && v != Tool.GRAPH) leaveGraphs()
             field = v; if (v in PEN_NIBS) nib = v; stopPdfSelect()
         }
     /** The pen, pencil or brush in use, or last used (its colour is [penColor], its width [penWidth]). */
@@ -365,6 +366,28 @@ class InkView(context: Context) : View(context) {
         if (changed) invalidate()
     }
 
+    private fun handleGraph(e: MotionEvent) {
+        val d = doc ?: return
+        val g = graphs ?: return
+        if (e.pointerCount > 1 && e.actionMasked != MotionEvent.ACTION_CANCEL) return
+        val i = e.actionIndex
+        val changed = g.touch(d, e.actionMasked, toPageX(e.getX(i)), toPageY(e.getY(i)), s, snapping,
+            inkToolOf(nib), colorFor(nib), widthFor(nib))
+        val hide = g.hiddenKey
+        val want = if (hide == null) emptySet() else setOf(hide)
+        if (want != hidden && !erasing) hidden = want
+        if (changed) invalidate()
+    }
+
+    private fun leaveGraphs() {
+        graphs?.reset()
+        if (!erasing) hidden = emptySet()
+        invalidate()
+    }
+
+    /** The pen in use (graph mode's ready graphs are drawn with it). */
+    fun penNow(): Triple<uniffi.nb_ffi.InkTool, Int, Double> = Triple(inkToolOf(nib), colorFor(nib), widthFor(nib))
+
     /** Leaving the shape tool: a polygon being placed is added as it is. */
     private fun leaveShapes() {
         shapes.finish(doc, inkToolOf(nib), colorFor(nib).toUInt(), widthFor(nib))
@@ -448,6 +471,12 @@ class InkView(context: Context) : View(context) {
 
     /** The shape tool (figures with draggable points); see [ShapeTool]. */
     val shapes = ShapeTool(context, density)
+
+    /** Graph mode, from the optional module "Graphs" ([GraphMode]); null while it is not installed. */
+    var graphs: GraphMode? = null
+
+    /** The middle of what the screen shows, in page units. */
+    fun viewCentre(): FloatArray = floatArrayOf(toPageX(width / 2f), toPageY(height / 2f))
 
     // View transform: screen = page * s + (ox, oy)
     private var s = 1f
@@ -573,6 +602,7 @@ class InkView(context: Context) : View(context) {
         }
         attachments = d.attachmentBlocks()
         if (tool == Tool.SHAPE) shapes.sync(d)
+        if (tool == Tool.GRAPH) graphs?.sync(d)
         val before = order
         order = d.layout()
         val live = order.toHashSet()
@@ -908,6 +938,7 @@ class InkView(context: Context) : View(context) {
     private fun drawOver(canvas: Canvas) {
         drawWet(canvas)
         if (tool == Tool.SHAPE) shapes.draw(canvas, s)
+        if (tool == Tool.GRAPH) graphs?.draw(canvas, s)
         bandPaint.strokeWidth = 1.5f * density / s
         band?.let { canvas.drawRect(it, bandPaint) }
         lassoPts?.let { pts ->
@@ -1323,6 +1354,10 @@ class InkView(context: Context) : View(context) {
         }
         if (tool == Tool.SHAPE && !drawing && !erasing) {
             handleShape(e)
+            return true
+        }
+        if (tool == Tool.GRAPH && !drawing && !erasing) {
+            handleGraph(e)
             return true
         }
         if (tool == Tool.MATH && !drawing && !erasing) {

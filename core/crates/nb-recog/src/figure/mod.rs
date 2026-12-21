@@ -14,6 +14,7 @@
 
 #[cfg(feature = "advanced-shapes")]
 pub mod conic;
+pub mod graph;
 
 use nb_ink::Point;
 use serde::{Deserialize, Serialize};
@@ -110,6 +111,8 @@ pub enum Figure {
     Polygon { points: Vec<Point>, closed: bool },
     /// A marked point, drawn as a small cross (the tidy maths mode reads a dot as one).
     Point { p: Point },
+    /// A graph (vertices and edges), drawn with the graph mode; see [`graph`].
+    Graph(graph::Graph),
     #[cfg(feature = "advanced-shapes")]
     Parabola(conic::Parabola),
     #[cfg(feature = "advanced-shapes")]
@@ -491,6 +494,7 @@ impl Figure {
             Figure::Polygon { closed: true, .. } => "free_polygon",
             Figure::Polygon { .. } => "polyline",
             Figure::Point { .. } => "point",
+            Figure::Graph(_) => "graph",
             #[cfg(feature = "advanced-shapes")]
             Figure::Parabola(_) => "parabola",
             #[cfg(feature = "advanced-shapes")]
@@ -593,6 +597,7 @@ impl Figure {
                 }
             }
             Figure::Point { p } => point_cross(*p),
+            Figure::Graph(g) => g.paths(),
             #[cfg(feature = "advanced-shapes")]
             Figure::Parabola(p) => p.paths(),
             #[cfg(feature = "advanced-shapes")]
@@ -631,6 +636,7 @@ impl Figure {
             ],
             Figure::Polygon { points, .. } => points.iter().map(|p| h(*p, HandleKind::Vertex)).collect(),
             Figure::Point { p } => vec![h(*p, HandleKind::Centre)],
+            Figure::Graph(g) => g.handles(),
             #[cfg(feature = "advanced-shapes")]
             Figure::Parabola(p) => p.handles(),
             #[cfg(feature = "advanced-shapes")]
@@ -772,6 +778,7 @@ impl Figure {
                 }
                 i == 0
             }
+            Figure::Graph(g) => g.drag(i, q),
             #[cfg(feature = "advanced-shapes")]
             Figure::Parabola(p) => p.drag(i, q),
             #[cfg(feature = "advanced-shapes")]
@@ -785,7 +792,7 @@ impl Figure {
     }
 
     /// True when the figure has (almost) no size and could not be grabbed again.
-    fn degenerate(&self) -> bool {
+    pub(crate) fn degenerate(&self) -> bool {
         let tiny = |d: V| norm(d) < 1.0;
         match self {
             Figure::Segment { a, b, .. } => tiny(sub(*b, *a)),
@@ -804,6 +811,7 @@ impl Figure {
                 (x1 - x0).max(y1 - y0) < 1.0
             }
             Figure::Point { .. } => false,
+            Figure::Graph(g) => g.degenerate(),
             #[cfg(feature = "advanced-shapes")]
             Figure::Parabola(p) => p.degenerate(),
             #[cfg(feature = "advanced-shapes")]
@@ -853,6 +861,7 @@ impl Figure {
             }
             Figure::Polygon { points, .. } => points.iter_mut().for_each(m),
             Figure::Point { p } => m(p),
+            Figure::Graph(g) => g.map(f, scale, angle),
             #[cfg(feature = "advanced-shapes")]
             Figure::Parabola(p) => p.map(f, scale),
             #[cfg(feature = "advanced-shapes")]
@@ -868,6 +877,7 @@ impl Figure {
     pub fn key_points(&self) -> Vec<Point> {
         let mut v: Vec<Point> = match self {
             Figure::Bezier { p0, p1, .. } | Figure::Quadratic { p0, p1, .. } => vec![*p0, *p1],
+            Figure::Graph(g) => return g.vertices.iter().map(|v| v.p).collect(),
             _ => self
                 .handles()
                 .into_iter()
@@ -1015,6 +1025,7 @@ impl Figure {
                 label_vertices(&mut i, points, &refs);
             }
             Figure::Point { p } => i.point(*p, "A"),
+            Figure::Graph(g) => g.info(&mut i),
             #[cfg(feature = "advanced-shapes")]
             Figure::Parabola(p) => p.info(&mut i, advanced),
             #[cfg(feature = "advanced-shapes")]

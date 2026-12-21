@@ -120,7 +120,7 @@ jobs:
           collect() {
             rm -rf "dist/$1"; mkdir -p "dist/$1"
             cp app/build/outputs/apk/"$2"/*.apk app/build/outputs/apk/"$2"/output-metadata.json "dist/$1/"
-            for m in cas recognition; do cp -r "$m/build/outputs/apk/$2" "dist/$1/$m"; done
+            for m in cas recognition graphs; do cp -r "$m/build/outputs/apk/$2" "dist/$1/$m"; done
             (cd "dist/$1" && du -h *.apk */*.apk) | sed "s|^|$1: |" | tee -a "$GITHUB_STEP_SUMMARY"
           }
           ./gradlew --no-daemon assembleDebug testDebugUnitTest
@@ -164,7 +164,7 @@ jobs:
           for d in app/android/dist/*/; do
             python3 app/android/ci/update-json.py "$d" --expect-version-code "${{ github.run_number }}" \
               --aapt2 "$ANDROID_HOME"/build-tools/35.0.0/aapt2 \
-              --module "cas=$d/cas" --module "recognition=$d/recognition" | tee -a "$GITHUB_STEP_SUMMARY"
+              --module "cas=$d/cas" --module "recognition=$d/recognition" --module "graphs=$d/graphs" | tee -a "$GITHUB_STEP_SUMMARY"
           done
 
       - uses: actions/upload-artifact@v4

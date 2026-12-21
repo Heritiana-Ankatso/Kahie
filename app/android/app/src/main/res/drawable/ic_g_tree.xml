@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Graph mode icon (2026-12-21). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"
+    android:tint="?android:attr/colorControlNormal">
+    <path android:pathData="M12 5 6 12M12 5l6 7M6 12l-2.5 7M6 12l2.5 7" android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    <path android:pathData="M12 5m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M6 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M18 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M3.5 19m-1.8 0a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0M8.5 19m-1.8 0a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0" android:fillColor="#FFFFFFFF"/>
+</vector>

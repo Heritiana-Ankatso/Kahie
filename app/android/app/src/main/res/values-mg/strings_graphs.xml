@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Graph mode, the optional module "Graphs" (2026-12-21) (Malagasy: a draft, to be checked). -->
+<resources>
+    <string name="graph_tool">Grafy</string>
+    <string name="graph_tool_hint">Fomba grafy: tsindrio mba hametrahana tendrony. Sintomy avy amin’ny tendrony iray mankany amin’ny iray hafa mba hampifandraisana azy, na mankany amin’ny toerana foana ho an’ny tendrony vaovao. Tazony ny tendrony iray, avy eo sintomy, mba hamindrana azy. Sintomy ny afovoan’ny sisiny mba hanolanana azy. Tsindrio tendrony na sisiny iray hahitana ny safidiny.</string>
+    <string name="graph_tool_hint_moves">Fomba grafy: tsindrio mba hametrahana tendrony. Sintomy ny tendrony iray mba hamindrana azy. Tazony ny tendrony iray, avy eo sintomy, mba hanaovana sisiny mankany amin’ny iray hafa. Sintomy ny afovoan’ny sisiny mba hanolanana azy. Tsindrio tendrony na sisiny iray hahitana ny safidiny.</string>
+    <string name="graph_menu_title">Fomba grafy</string>
+    <string name="graph_vertices_filled">Tendrony vaovao: feno</string>
+    <string name="graph_vertices_hollow">Tendrony vaovao: poakaty</string>
+    <string name="graph_edges_straight">Sisiny vaovao: mahitsy</string>
+    <string name="graph_edges_curved">Sisiny vaovao: miolaka</string>
+    <string name="graph_edges_undirected">Sisiny vaovao: tsy misy zana-tsipika</string>
+    <string name="graph_edges_directed">Sisiny vaovao: misy zana-tsipika</string>
+    <string name="graph_drag_draws">Ny fisintonana avy amin’ny tendrony dia manao sisiny\nTazony, avy eo sintomy, mba hamindrana ny tendrony</string>
+    <string name="graph_drag_moves">Ny fisintonana dia mamindra ny tendrony\nTazony, avy eo sintomy, mba hanaovana sisiny</string>
+    <string name="graph_all_hollow">Ataovy poakaty ny tendrony rehetra</string>
+    <string name="graph_all_filled">Ataovy feno ny tendrony rehetra</string>
+    <string name="graph_insert">Ampidiro grafy efa vonona</string>
+    <string name="graph_layout">Alamino ny grafy</string>
+    <string name="graph_layout_circle">Amin’ny faribolana</string>
+    <string name="graph_layout_grid">Amin’ny makarakara</string>
+    <string name="graph_layout_tidy">Milamina\nMiparitaka, sisiny mitovitovy halava</string>
+    <string name="graph_layout_tree">Toy ny hazo\nAmbaratonga avy amin’ny tendrony ambony indrindra</string>
+    <string name="graph_layout_bipartite">Andalana roa\nNy sasany roa amin’ny grafy mizara roa</string>
+    <string name="graph_not_bipartite">Tsy grafy mizara roa ity (misy tsingerina hafahafa na fihodinana), ka tsy azo apetraka amin’ny andalana roa.</string>
+    <string name="graph_none_active">Tsindrio aloha ny grafy iray, avy eo safidio indray ity.</string>
+    <string name="graph_tikz">Adikao ho TikZ\nHo an’ny LaTeX, miaraka amin’ny tikz</string>
+    <string name="graph_tikz_copied">Voadika ny kaody TikZ. Apetaho ao amin’ny rakitra LaTeX-nao (miaraka amin’ny \\usepackage{tikz}).</string>
+    <string name="graph_new">Atombohy grafy vaovao\nNy tendrony manaraka no manomboka grafy hafa</string>
+    <string name="graph_preset_complete">Grafy feno Kₙ</string>
+    <string name="graph_preset_cycle">Tsingerina Cₙ</string>
+    <string name="graph_preset_path">Lalana Pₙ</string>
+    <string name="graph_preset_complete_bipartite">Grafy mizara roa feno Kₘ,ₙ</string>
+    <string name="graph_preset_star">Kintana</string>
+    <string name="graph_preset_wheel">Kodiarana</string>
+    <string name="graph_preset_cube">Kioba Q₃</string>
+    <string name="graph_preset_petersen">Grafin’i Petersen</string>
+    <string name="graph_count_vertices">Tendrony</string>
+    <string name="graph_count_leaves">Ravina</string>
+    <string name="graph_count_spokes">Taratra</string>
+    <string name="graph_count_top">Andalana ambony</string>
+    <string name="graph_count_bottom">Andalana ambany</string>
+    <string name="graph_vertex_title">Tendrony</string>
+    <string name="graph_vertex_hollow">Ataovy poakaty</string>
+    <string name="graph_vertex_filled">Ataovy feno</string>
+    <string name="graph_vertex_loop">Ampio fihodinana</string>
+    <string name="graph_vertex_delete">Fafao ny tendrony\nMiaraka aminy ny sisiny</string>
+    <string name="graph_edge_title">Sisiny</string>
+    <string name="graph_edge_straight">Ataovy mahitsy</string>
+    <string name="graph_edge_curved">Ataovy miolaka</string>
+    <string name="graph_edge_arrow">Ampio zana-tsipika</string>
+    <string name="graph_edge_no_arrow">Esory ny zana-tsipika</string>
+    <string name="graph_edge_reverse">Avadiho ny zana-tsipika</string>
+    <string name="graph_edge_delete">Fafao ny sisiny</string>
+    <string name="module_graphs_title">Grafy</string>
+    <string name="module_graphs_summary">Fomba grafy ho an’ny teorian’ny grafy: tendrony, sisiny, fihodinana sy zana-tsipika, fandaminana, grafy efa vonona (Kₙ, Cₙ, Petersen…) ary fanondranana TikZ.</string>
+</resources>

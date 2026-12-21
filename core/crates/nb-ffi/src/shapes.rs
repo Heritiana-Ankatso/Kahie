@@ -132,7 +132,7 @@ fn info_of(f: &Figure, advanced: bool) -> FigureInfo {
     }
 }
 
-fn stroke_of(
+pub(crate) fn stroke_of(
     f: Figure,
     tool: nb_model::Tool,
     color: u32,
@@ -154,7 +154,7 @@ fn stroke_of(
     }
 }
 
-fn view_of(key: &str, s: &Stroke, advanced: bool) -> Option<FigureView> {
+pub(crate) fn view_of(key: &str, s: &Stroke, advanced: bool) -> Option<FigureView> {
     let f = s.interp.as_ref()?.shape.figure()?;
     let mut item = render_stroke(key.to_string(), s);
     item.kind = GeometryKind::Line;
@@ -174,7 +174,7 @@ fn view_of(key: &str, s: &Stroke, advanced: bool) -> Option<FigureView> {
 }
 
 /// The figure of a stroke on the page, with the stroke.
-fn figure_item<'a>(st: &'a State, id: &str) -> Option<(usize, &'a Stroke, &'a Figure)> {
+pub(crate) fn figure_item<'a>(st: &'a State, id: &str) -> Option<(usize, &'a Stroke, &'a Figure)> {
     let page = st.doc.page();
     let i = page.items.iter().position(|it| it.id == id)?;
     match &page.items[i].content {
@@ -188,7 +188,7 @@ fn figure_item<'a>(st: &'a State, id: &str) -> Option<(usize, &'a Stroke, &'a Fi
 
 /// Snapping for the shape tool: other shapes' key points (not those of `skip`), the page
 /// grid, and 15° steps for sides.
-fn snapper(st: &State, skip: Option<&str>, radius: f64) -> Snapper {
+pub(crate) fn snapper(st: &State, skip: Option<&str>, radius: f64) -> Snapper {
     let page = st.doc.page();
     let points = page
         .items
@@ -251,6 +251,9 @@ fn snapped_points(st: &State, xy: &[f64], snap: bool, radius: f64) -> Vec<Point>
 /// Which handle the dragged one turns around when it snaps to an angle: the other end of a
 /// segment, the previous corner of a polygon.
 fn pivot(f: &Figure, i: usize) -> Option<Point> {
+    if matches!(f, Figure::Graph(_)) {
+        return None;
+    }
     let hs = f.handles();
     if hs.get(i)?.kind != HandleKind::Vertex {
         return None;
@@ -267,7 +270,9 @@ fn pivot(f: &Figure, i: usize) -> Option<Point> {
 /// The figure `f` with handle `i` dragged to (x, y), snapped; None when it would collapse.
 fn dragged(st: &State, id: &str, f: &Figure, i: usize, q: Point, snap: Option<f64>) -> Option<Figure> {
     let mut q = q;
-    if let Some(radius) = snap {
+    // A graph's edge handles bend the edge: they do not snap.
+    let graph_edge = matches!(f, Figure::Graph(g) if i >= g.vertices.len());
+    if let (Some(radius), false) = (snap, graph_edge) {
         let sn = snapper(st, Some(id), radius);
         q = snap_point(&sn, q, pivot(f, i));
     }
@@ -481,7 +486,7 @@ impl PageDoc {
     }
 }
 
-fn add(st: &mut State, f: Figure, tool: InkTool, color: u32, width: f64) -> Option<String> {
+pub(crate) fn add(st: &mut State, f: Figure, tool: InkTool, color: u32, width: f64) -> Option<String> {
     st.seq += 1;
     let id = new_id(st.seq);
     let item = Item {
@@ -492,7 +497,7 @@ fn add(st: &mut State, f: Figure, tool: InkTool, color: u32, width: f64) -> Opti
     st.commit(op).then_some(id)
 }
 
-fn replace(st: &mut State, id: &str, s: Stroke) -> bool {
+pub(crate) fn replace(st: &mut State, id: &str, s: Stroke) -> bool {
     let item = Item {
         id: id.to_string(),
         content: Content::Stroke(s),

@@ -2096,6 +2096,7 @@ class MainActivity : Activity() {
         mathTool = { ink.clearSelection(); toggleTool(InkView.Tool.MATH, R.string.math_tool_hint) },
         plotTool = { ink.clearSelection(); toggleTool(InkView.Tool.PLOT, R.string.plot_tool_hint) },
         shapeTool = { ink.clearSelection(); shapeUi.pick { updateToolbar() } },
+        graphTool = { graphTool() },
         selectTool = {
             ink.lasso = false
             ink.tool = if (ink.tool == InkView.Tool.SELECT) InkView.Tool.PEN else InkView.Tool.SELECT
@@ -2274,6 +2275,45 @@ class MainActivity : Activity() {
     }
 
     /** Switch to `t`, or back to the pen if `t` is already on; show its hint once. */
+    /**
+     * Graph mode (the optional module "Graphs"): offers the module when it is missing, turns the
+     * mode on (with its hint), or opens its menu when it is already on.
+     */
+    private fun graphTool() {
+        ink.clearSelection()
+        val mode = graphMode() ?: run { Modules.offer(this, Modules.GRAPHS); return }
+        if (ink.tool == InkView.Tool.GRAPH) {
+            mode.options { updateToolbar(); ink.invalidate() }
+            return
+        }
+        ink.tool = InkView.Tool.GRAPH
+        quickStore.note(QuickTool.GRAPH)
+        updateToolbar()
+        toast(mode.hint())
+    }
+
+    /** The graph mode of the module, made once (null while the module is not installed). */
+    private fun graphMode(): GraphMode? {
+        ink.graphs?.let { return it }
+        val mode = Modules.create(this, Modules.GRAPHS, "app.kahie.graphs.GraphTool") as? GraphMode ?: return null
+        val act = this
+        mode.attach(object : GraphMode.Host {
+            override val activity get() = act
+            override val prefs get() = act.prefs
+            override val density get() = resources.displayMetrics.density
+            override fun doc() = act.doc
+            override fun changed() { ink.refresh(); ink.onChanged() }
+            override fun invalidate() = ink.invalidate()
+            override fun pen() = ink.penNow()
+            override fun viewCentre() = ink.viewCentre()
+            override fun postDelayed(r: Runnable, ms: Long) { ink.postDelayed(r, ms) }
+            override fun removeCallbacks(r: Runnable) { ink.removeCallbacks(r) }
+            override fun haptic() { ink.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) }
+        })
+        ink.graphs = mode
+        return mode
+    }
+
     private fun toggleTool(t: InkView.Tool, hint: Int) {
         ink.tool = if (ink.tool == t) InkView.Tool.PEN else t
         updateToolbar()

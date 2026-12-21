@@ -31,6 +31,9 @@ object Modules {
     /** Handwriting to text: ML Kit, behind [HandwritingReader]. */
     const val RECOGNITION = "recognition"
 
+    /** Graphs: graph mode (graph theory), behind [GraphMode]. */
+    const val GRAPHS = "graphs"
+
     private const val PREF_SEEN = "modulesSeen"
 
     class Info(val name: String, val icon: Int, val title: Int, val summary: Int)
@@ -38,6 +41,7 @@ object Modules {
     val ALL = listOf(
         Info(CAS, R.drawable.ic_m_math, R.string.module_cas_title, R.string.module_cas_summary),
         Info(RECOGNITION, R.drawable.ic_m_handwriting, R.string.module_recognition_title, R.string.module_recognition_summary),
+        Info(GRAPHS, R.drawable.ic_m_graph, R.string.module_graphs_title, R.string.module_graphs_summary),
     )
 
     private fun info(name: String) = ALL.first { it.name == name }
