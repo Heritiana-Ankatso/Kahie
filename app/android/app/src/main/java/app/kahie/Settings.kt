@@ -19,7 +19,7 @@ import android.widget.Toast
  * and the backup were spread over *More → Pen, touch and eraser* and the notebook's menu.
  *
  * - **Pen and touch**: fast ink, the stylus side button and eraser end, what one finger does, hold to lasso.
- * - **Toolbar and colours**: Simple/Advanced mode, top bar or side rail, left-handed, custom colours.
+ * - **Toolbar and colours**: top bar or side rail, left-handed, custom colours (one bar since 2026-12-21: no Advanced mode).
  * - **Appearance and language**: theme, app language, typeset font, page scrolling.
  * - **Handwriting**: automatic conversion, language, numbering, converted size.
  * - **Sync and backup**: the relay server, the automatic backup.
@@ -49,7 +49,7 @@ object Settings {
 
     /** Changing one of these lays the screen out again (the activity is recreated and reads them). */
     private val LAYOUT_KEYS = listOf(
-        FAST_INK, Toolbar.PREF_MODE, Toolbar.PREF_POSITION, Toolbar.PREF_LEFT_HANDED, PREF_THEME, PREF_LANGUAGE, PREF_HORIZONTAL,
+        FAST_INK, Toolbar.PREF_POSITION, Toolbar.PREF_LEFT_HANDED, PREF_THEME, PREF_LANGUAGE, PREF_HORIZONTAL,
         TypesetFont.PREF, Extras.PREF, QuickColors.PREF_CUSTOM_COUNT, "sideButton", "eraserEndPartial", "fingerAction", "holdLasso",
     )
 
@@ -178,9 +178,6 @@ object Settings {
 
     private fun toolbar(c: Ctx) {
         val p = c.prefs
-        c.heading(R.string.settings_mode)
-        val mode = c.choiceOf(listOf(R.string.mode_simple, R.string.mode_advanced), if (p.getString(Toolbar.PREF_MODE, "simple") == "advanced") 1 else 0)
-        c.explain(R.string.mode_explain)
         c.heading(R.string.settings_toolbar)
         val position = c.choiceOf(listOf(R.string.toolbar_top, R.string.toolbar_side), if (p.getString(Toolbar.PREF_POSITION, "top") == "side") 1 else 0)
         val left = c.check(R.string.settings_left_handed, p.getBoolean(Toolbar.PREF_LEFT_HANDED, false))
@@ -190,7 +187,6 @@ object Settings {
         val custom = c.choice(counts, p.getInt(QuickColors.PREF_CUSTOM_COUNT, QuickColors.DEFAULT_CUSTOM), horizontal = true)
         c.explain(R.string.settings_custom_colors_explain)
         c.save { e ->
-            e.putString(Toolbar.PREF_MODE, if (mode.index() == 1) "advanced" else "simple")
             e.putString(Toolbar.PREF_POSITION, if (position.index() == 1) "side" else "top")
             e.putBoolean(Toolbar.PREF_LEFT_HANDED, left.isChecked)
             e.putInt(QuickColors.PREF_CUSTOM_COUNT, custom.index().coerceIn(0, QuickColors.MAX_CUSTOM))

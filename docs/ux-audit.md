@@ -31,6 +31,7 @@ Rule kept throughout: **every feature stays reachable**. Where a duplicate went,
 | 14 | Quick toolbox set-up was a separate More entry next to *Customize toolbar* | More | Inside **Customize toolbar** (link at the top), so all toolbar customizing is in one place |
 | 15 | *All tools → Writing comfort* repeated pen stabilisation (Settings → Kahie Extras) and grid snapping (Shape recognition) | All tools | **Settings → Kahie Extras** and **More → Shape recognition** |
 | 16 | The library's options held the open notebook's actions, which belong to that notebook | Library options | Library options: list or grid, order, new folder. The notebook's actions: **More → This notebook → Notebook options** (rename, share for sync, save as a template) |
+| 17 | Simple and Advanced modes were two different toolbars, the Advanced one repeating paper, pages, notebooks, fit, shape recognition and a *Style…* editor (exact colour and widths) found elsewhere | Settings → Mode | **One bar**, customizable (*More → Customize toolbar*, with its presets), at the top or as a side rail. Paper, Pages, Layers: More's tiles; Fit, Focus, Shape recognition: More; notebooks: the back arrow; exact colour (with its hex code) and width: the tool's popup (tap the selected tool). Chosen by the owner on 2026-12-21 |
 
 ## The More menu, by scope
 
@@ -40,16 +41,13 @@ Shortcuts: Pages · Paper · Layers · Share and export. Then, without repeating
 - **Select and find**: the other select tool, selection actions, search (when not on the bar).
 - **Page**: Page options, PDF select and PDF text (on a PDF page), Clear page.
 - **This notebook**: Notebook options.
-- **View**: Fit; Focus mode (advanced bar only: the simple bars have their own Focus button).
+- **View**: Fit (Focus mode has its own button on the bar).
 - **Tools**: hidden drawing tools, Shape recognition, All tools, Customize toolbar.
 - **Presenting** (Kahie Extras).
 - **Kahie**: Settings, Help and feedback.
 
-## Not changed, to decide with the owner
+## Not changed
 
-- **Simple and Advanced modes** are two different toolbars. Professional apps have one bar, customizable; with *Customize
-  toolbar* and its presets, Simple mode can show what Advanced shows. Merging them would remove the biggest source of
-  duplicated controls, but changes the bar for anyone on Advanced, so it waits for the owner's word.
 - The ink, input and lasso code was not touched (other work in progress: fast ink for every tool, finger-hold lasso).
 - Nothing was tried on a tablet: compiled with `ci/kt-check.sh`; the CI smoke test drives the new Settings list, the
   New notebook menu, Share and export, Help and feedback and the quick toolbox link.

@@ -45,7 +45,7 @@ class MainActivity : Activity() {
     private lateinit var aids: DrawingAidsUi
     private lateinit var shapeUi: ShapeUi
     private lateinit var layersUi: LayersUi
-    /** Page toolbar (Toolbar.kt): simple/advanced, top/side, left-handed (P1-38, P1-41). */
+    /** Page toolbar (Toolbar.kt): one customizable bar, top or side, left-handed (P1-38, P1-41). */
     private lateinit var toolbar: Toolbar
     /** Page thumbnails at the left of the page (wide screens only). */
     private var pagePanel: PagePanel? = null

@@ -372,7 +372,7 @@ press "Settings"; sleep 2; dump
 has "Pen and touch" || { echo "Settings did not open from the home menu"; false; }
 # Settings is a list of sections; a section opens, and Cancel comes back to the list.
 press "Toolbar and colours"; sleep 2; dump
-has "Simple: the essential tools" || { echo "the Toolbar and colours section did not open"; false; }
+has "Left-handed (tools on the right)" || { echo "the Toolbar and colours section did not open"; false; }
 press "Cancel"; sleep 2; dump
 has "Pen and touch" || { echo "Cancel did not come back to the settings list"; false; }
 press "Close"; sleep 2

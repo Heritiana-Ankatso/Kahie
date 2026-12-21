@@ -30,16 +30,13 @@ import android.widget.TextView
 /**
  * The page toolbar (P1-38, P1-41), built from the design tokens (P1-39).
  *
- * - **Simple mode** (default): the top bar ([buildTopBar]) shows every tool as an icon (pen,
- *   highlighter, eraser, lasso, text, maths, plot, insert, instruments), the current tool's four
- *   quick colours ([QuickColors]) with the colour wheel ([ColorPicker]), and three thicknesses.
- *   The page indicator (previous / page n of m / next / add a page) is navigation rather than a
- *   tool: it floats in the bottom corner of the page ([pageNav]). Tapping the selected pen,
- *   highlighter or eraser opens its settings; the rest is in the main menu, *More* ([showMore]).
- * - **Advanced mode**: the frequent tools and actions on the bar as icons, in groups (draw |
- *   colours | widths | history | insert | drawing aids | page and notebook | view), and a full
- *   style editor (any colour, exact widths, eraser size). Rarer actions (lasso, selection,
- *   tool options, clear page) stay in *More*.
+ * - **One bar**: the top bar ([buildTopBar]) shows the tools chosen in *Customize toolbar* as
+ *   icons (pen, highlighter, eraser, lasso, text, maths, plot, shapes, insert, instruments), the
+ *   current tool's quick colours ([QuickColors]) with the colour wheel ([ColorPicker]), and three
+ *   thicknesses. The page indicator (previous / page n of m / next / add a page) is navigation
+ *   rather than a tool: it floats in the bottom corner of the page ([pageNav]). Tapping the
+ *   selected pen, highlighter or eraser opens its settings (nib, colour, exact width, line style);
+ *   the rest is in the main menu, *More* ([showMore]). The Advanced bar (until 2026-12-21) is gone.
  * - **Position**: top bar, or side rail. **Left-handed**: the rail goes to the right and the
  *   top bar's order is mirrored, so the tools sit under the free hand.
  *
@@ -111,7 +108,6 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
     companion object {
         /** Height of a chip with its icon above its name (nib, eraser mode), in dp. */
         const val CHIP_H = 56
-        const val PREF_MODE = "uiMode"            // "simple" | "advanced"
         const val PREF_POSITION = "toolbarPosition" // "top" | "side"
         const val PREF_LEFT_HANDED = "leftHanded"
         /** Thin, medium and thick on the bar: indices into [EditingUi.widths] (0.6, 1.0, 1.6). */
@@ -140,7 +136,6 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
 
     private val quick = QuickColors(prefs)
 
-    val advanced get() = prefs.getString(PREF_MODE, "simple") == "advanced"
     val side get() = prefs.getString(PREF_POSITION, "top") == "side"
     val leftHanded get() = prefs.getBoolean(PREF_LEFT_HANDED, false)
 
@@ -149,7 +144,6 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
     private fun dimen(id: Int) = a.resources.getDimensionPixelSize(id)
 
     private val toolButtons = HashMap<InkView.Tool, View>()
-    private var shapesBtn: View? = null
     private lateinit var undoBtn: ImageButton
     private lateinit var redoBtn: ImageButton
     private var navItems: List<View> = emptyList()
@@ -162,13 +156,14 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         private set
 
     /**
-     * The toolbar view, to add next to the page. Simple mode on a top bar never scrolls: the 7
-     * buttons are sized to the screen width, and the page navigation floats over the page
-     * ([pageNav]) instead of hiding off the end of the bar.
+     * The toolbar view, to add next to the page: the top bar ([buildTopBar]), or the side rail.
+     * There is one bar, customizable (*Customize toolbar*); the separate Advanced bar is gone
+     * (design pass 2026-12-21, `docs/ux-audit.md`): its extras were each somewhere else already
+     * (exact colour and width in the tool's popup, paper, pages, layers, fit and shape
+     * recognition in More, notebooks behind the back arrow).
      */
     fun build(): View {
         toolButtons.clear()
-        shapesBtn = null
         panelBtn = null
         ink.pressure = prefs.getBoolean(PREF_PRESSURE, true)
         // The colours in use are among the quick colours (they may come from an older version).
@@ -176,87 +171,33 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         quick.ensure(true, ink.highlighterColor)
         paletteRow = null
         paletteKey = ""
-        if (!side && !advanced) return buildTopBar()
-        val touch = dimen(R.dimen.kahie_touch)
-        val m = dimen(R.dimen.kahie_space_m)
-        val dividerSpace = (2 * m + dp).toInt()
-        itemW = if (side || advanced) touch
-        else ((a.resources.displayMetrics.widthPixels - 2 * m - dividerSpace) / 7).coerceIn((36 * dp).toInt(), (52 * dp).toInt())
-
+        if (!side) return buildTopBar()
+        itemW = dimen(R.dimen.kahie_touch)
         val bar = LinearLayout(a).apply {
-            orientation = if (side) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            gravity = if (side) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
             setBackgroundColor(color(R.color.kahie_surface))
             val p = dimen(R.dimen.kahie_space_s)
-            setPadding(if (side) p else m, p, if (side) p else m, p)
+            setPadding(p, p, p, p)
         }
-        val tools = ArrayList<View>()
         undoBtn = iconButton(R.drawable.ic_undo, R.string.undo) { act.undo() }
         redoBtn = iconButton(R.drawable.ic_redo, R.string.redo) { act.redo() }
-        if (advanced) {
-            // Draw | colours | widths, style | history | insert | drawing aids | page and notebook | view.
-            tools += tool(InkView.Tool.PEN, R.drawable.ic_pen, R.string.pen)
-            tools += tool(InkView.Tool.HIGHLIGHTER, R.drawable.ic_highlighter, R.string.highlighter)
-            tools += tool(InkView.Tool.ERASER, R.drawable.ic_eraser, R.string.eraser)
-            tools += tool(InkView.Tool.SELECT, R.drawable.ic_select, R.string.select_tool) { act.selectTool() }
-            tools += divider()
-            // Quick colours, the colour wheel and the thicknesses of the current tool.
-            tools += LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }.also { paletteRow = it }
-            tools += textButton(R.string.style) { showStyleEditor() }
-            tools += divider()
-            tools += undoBtn
-            tools += redoBtn
-            tools += divider()
-            tools += tool(InkView.Tool.TEXT, R.drawable.ic_m_text, R.string.text_tool) { act.textTool() }
-            tools += tool(InkView.Tool.MATH, R.drawable.ic_m_math, R.string.math_tool) { act.mathTool() }
-            tools += tool(InkView.Tool.PLOT, R.drawable.ic_m_plot, R.string.plot_tool) { act.plotTool() }
-            tools += tool(InkView.Tool.SHAPE, R.drawable.ic_s_triangle, R.string.shape_tool) { act.shapeTool() }
-            tools += iconButton(R.drawable.ic_m_image, R.string.insert) { act.image() }
-            tools += divider()
-            shapesBtn = iconButton(R.drawable.ic_wand, R.string.shapes) { act.toggleShapes() }
-            tools += shapesBtn!!
-            tools += iconButton(R.drawable.ic_m_ruler, R.string.instruments) { act.instruments() }
-            tools += divider()
-            tools += iconButton(R.drawable.ic_m_paper, R.string.paper) { act.paper() }
-            tools += iconButton(R.drawable.ic_m_pages, R.string.pages) { act.pages() }
-            if (wide && !side) tools += panelButton()
-            tools += iconButton(R.drawable.ic_m_notebooks, R.string.notebooks) { act.notebooks() }
-            tools += iconButton(R.drawable.ic_m_search, R.string.search) { act.search() }
-            tools += divider()
-            tools += iconButton(R.drawable.ic_fit, R.string.fit) { act.fit() }
-            tools += iconButton(R.drawable.ic_more, R.string.more) { showMore(it) }
-        } else {
-            // Simple mode on the side rail: drawing tools | insert tools (as customized) | history | focus, more.
-            tools += customTools(lasso = false)
-            tools += divider()
-            tools += undoBtn
-            tools += redoBtn
-            if (!side) tools += View(a).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
-            tools += iconButton(R.drawable.ic_focus, R.string.focus_mode) { act.focus() }
-            tools += iconButton(R.drawable.ic_more, R.string.more) { showMore(it) }
-        }
+        // The side rail: drawing tools | insert tools (as customized) | history | focus, more | page navigation.
+        val tools = ArrayList<View>()
+        tools += customTools(lasso = false)
+        tools += divider()
+        tools += undoBtn
+        tools += redoBtn
+        tools += iconButton(R.drawable.ic_focus, R.string.focus_mode) { act.focus() }
+        tools += iconButton(R.drawable.ic_more, R.string.more) { showMore(it) }
         navItems = navViews()
-
-        // Mirror for left-handed use on a top bar: tools at the right, under the free hand.
-        val items = if (side) tools + listOf(divider()) + navItems else if (leftHanded) tools.reversed() else tools
-        for (v in items) bar.addView(v)
+        for (v in tools + listOf(divider()) + navItems) bar.addView(v)
         update()
-        return if (side) {
-            ScrollView(a).apply {
-                isVerticalScrollBarEnabled = false
-                setBackgroundColor(color(R.color.kahie_surface))
-                addView(bar, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                elevation = 4 * dp
-            }
-        } else if (advanced) {
-            HorizontalScrollView(a).apply {
-                isHorizontalScrollBarEnabled = false
-                setBackgroundColor(color(R.color.kahie_surface))
-                addView(bar)
-                elevation = 4 * dp
-            }
-        } else {
-            bar.apply { elevation = 4 * dp }
+        return ScrollView(a).apply {
+            isVerticalScrollBarEnabled = false
+            setBackgroundColor(color(R.color.kahie_surface))
+            addView(bar, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            elevation = 4 * dp
         }
     }
 
@@ -493,7 +434,6 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         refreshPalette()
         val preset = act.currentWidthPreset()
         for ((i, v) in ctxWidths) { v.isSelected = i == preset; v.stateDescription = if (i == preset) a.getString(R.string.selected) else null; v.invalidate() }
-        shapesBtn?.let { styleSelected(it, ink.autoShapes) }
         // The pen and highlighter buttons carry a dot in their current colour.
         if (!soft) {
             (toolButtons[InkView.Tool.PEN] as? ToolButton)?.let { it.dot = ink.penColor or OPAQUE; it.invalidate() }
@@ -513,7 +453,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
     // ---------- top bar (simple mode): app bar + tool row ----------
 
     /** The two-row top bar of simple mode: soft (tinted) selection instead of a filled square. */
-    private val soft get() = !side && !advanced
+    private val soft get() = !side
     private val wide get() = a.resources.configuration.screenWidthDp >= 600
     private var titleView: TextView? = null
     private var subtitleView: TextView? = null
@@ -815,7 +755,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
     }
 
     /** Whether every tool shows on the bar without scrolling (else More lists the insert tools too). */
-    private val toolsFit get() = side || advanced || a.resources.configuration.screenWidthDp >= TOOL_ROW_DP
+    private val toolsFit get() = side || a.resources.configuration.screenWidthDp >= TOOL_ROW_DP
 
     /** Page panel button (wide screens): shows or hides the page panel; highlighted while it shows. */
     private var panelBtn: View? = null
@@ -1666,13 +1606,13 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             MoreItem(R.drawable.ic_m_layers, R.string.layers, action = act.layers),
             MoreItem(R.drawable.ic_m_share, R.string.share_export, action = act.shareExport),
         )
-        val topBar = !side && !advanced
+        val topBar = !side
         val groups = ArrayList<MoreGroup>()
         // Grouped by what they act on (design pass 2026-12-21, docs/ux-audit.md): what can be added,
         // selecting, the page, the notebook, the view, the tools, the app. Nothing already on the bar.
         // On a narrow screen the tool row scrolls: the insert tools are listed here as well.
         // Tools hidden with *Customize toolbar* are listed here too, so nothing is out of reach.
-        val hidden = if (advanced) emptyList() else barLayout.filter { !it.shown }.map { it.tool }
+        val hidden = barLayout.filter { !it.shown }.map { it.tool }
         val addList = BarTool.entries.filter { it.inserts && (!toolsFit || it in hidden) }
         if (addList.isNotEmpty()) groups += MoreGroup(R.string.more_add, addList.map { t ->
             val (icon, label) = barToolLook(t)
@@ -1688,8 +1628,8 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             else select += MoreItem(R.drawable.ic_m_cursor, R.string.select_tool, action = act.selectTool)
         }
         select += MoreItem(R.drawable.ic_m_selection, R.string.selection, action = act.selection)
-        // Search is on the bar on a wide top bar and in the advanced bar.
-        if (!(topBar && wide) && !advanced) select += MoreItem(R.drawable.ic_m_search, R.string.search, action = act.search)
+        // Search is on the bar on a wide top bar.
+        if (!(topBar && wide)) select += MoreItem(R.drawable.ic_m_search, R.string.search, action = act.search)
         groups += MoreGroup(R.string.more_select, select)
         val page = ArrayList<MoreItem>()
         page += MoreItem(R.drawable.ic_m_page, R.string.page_options, action = act.pageOptions)
@@ -1704,15 +1644,14 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         ))
         val view = ArrayList<MoreItem>()
         view += MoreItem(R.drawable.ic_fit, R.string.fit, action = act.fit)
-        // The simple bars have their own Focus button; focus mode also hides the system bars (full screen).
-        if (advanced) view += MoreItem(R.drawable.ic_focus, R.string.focus_mode, action = act.focus)
+        // Focus mode has its own button on both bars; it also hides the system bars (full screen).
         groups += MoreGroup(R.string.more_view, view)
         val drawing = ArrayList<MoreItem>()
         for (t in hidden.filter { !it.inserts && it != BarTool.LASSO }) {
             val (icon, label) = barToolLook(t)
             drawing += MoreItem(icon, label, action = barToolAction(t))
         }
-        if (!advanced) drawing += MoreItem(R.drawable.ic_m_shapes, R.string.shapes_title, action = act.toggleShapes)
+        drawing += MoreItem(R.drawable.ic_m_shapes, R.string.shapes_title, action = act.toggleShapes)
         drawing += MoreItem(R.drawable.ic_m_toolbar, R.string.all_tools, action = { showAllTools() })
         drawing += MoreItem(R.drawable.ic_m_customize, R.string.customize_toolbar, action = { showCustomize() })
         groups += MoreGroup(R.string.more_tools, drawing)
@@ -1893,45 +1832,6 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         setOnClickListener { onClick() }
     }
 
-    /** Advanced mode: full style editor (any colour, exact widths, eraser size, shapes). */
-    private fun showStyleEditor() {
-        val pad = dimen(R.dimen.kahie_space_l)
-        val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
-        val hex = android.widget.EditText(a).apply {
-            hint = "#1D1D1F"
-            setText("#%06X".format(ink.penColor and 0xFFFFFF))
-            setSingleLine()
-            contentDescription = a.getString(R.string.style_color)
-        }
-        fun label(id: Int) = TextView(a).apply { text = a.getString(id); setPadding(0, pad / 2, 0, 0) }
-        fun slider(min: Int, max: Int, value: Double, desc: Int) = SeekBar(a).apply {
-            this.max = max - min
-            progress = (value * 10).toInt().coerceIn(min, max) - min
-            contentDescription = a.getString(desc)
-            tag = min
-        }
-        val pen = slider(5, 120, ink.penWidth, R.string.style_pen_width)
-        val hl = slider(50, 400, ink.highlighterWidth, R.string.style_highlighter_width)
-        val eraser = slider(30, 760, ink.eraserRadius, R.string.style_eraser_size)
-        box.addView(label(R.string.style_color)); box.addView(hex)
-        box.addView(label(R.string.style_pen_width)); box.addView(pen)
-        box.addView(label(R.string.style_highlighter_width)); box.addView(hl)
-        box.addView(label(R.string.style_eraser_size)); box.addView(eraser)
-        fun value(s: SeekBar) = (s.progress + s.tag as Int) / 10.0
-        AlertDialog.Builder(a)
-            .setTitle(R.string.style)
-            .setView(ScrollView(a).apply { addView(box) })
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                runCatching { Color.parseColor(hex.text.toString().trim()) }.getOrNull()?.let { ink.penColor = it or (0xFF shl 24) }
-                ink.penWidth = value(pen)
-                ink.highlighterWidth = value(hl)
-                ink.eraserRadius = value(eraser)
-                update()
-            }
-            .show()
-    }
-
     // ---------- controls ----------
 
     private fun styleSelected(b: View, on: Boolean) {
@@ -2080,20 +1980,6 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             addView(iconButton(R.drawable.ic_more, R.string.more, w) { more() })
             visibility = View.GONE
         }
-    }
-
-    private fun textButton(label: Int, onClick: () -> Unit) = TextView(a).apply {
-        text = a.getString(label)
-        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, a.resources.getDimension(R.dimen.kahie_text_label))
-        setTextColor(color(R.color.kahie_on_surface))
-        gravity = Gravity.CENTER
-        val p = dimen(R.dimen.kahie_space_m)
-        setPadding(p, 0, p, 0)
-        minHeight = dimen(R.dimen.kahie_touch)
-        minWidth = dimen(R.dimen.kahie_touch)
-        isClickable = true
-        isFocusable = true
-        setOnClickListener { onClick() }
     }
 
     private fun divider() = View(a).apply {
