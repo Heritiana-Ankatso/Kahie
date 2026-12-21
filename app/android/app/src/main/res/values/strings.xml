@@ -487,6 +487,6 @@
     <string name="settings_custom_colors">Custom colours</string>
     <string name="settings_custom_colors_explain">Next to your four basic colours, the bar keeps the last custom colours you picked or captured (0 to 4). Long-press a colour to change it.</string>
     <string name="settings_pen">Pen</string>
-    <string name="settings_fast_ink">Fast ink (draws the stroke as soon as the pen moves)</string>
-    <string name="settings_fast_ink_explain">Uses Android\'s low-latency layer so the ink keeps up with the pen. Turn it off if the ink flickers or appears in the wrong place while you write.</string>
+    <string name="settings_fast_ink">Fast ink for each tool (draws the stroke as soon as the pen moves)</string>
+    <string name="settings_fast_ink_explain">Uses Android\'s low-latency layer so the ink keeps up with the pen. Turn a tool off if its ink flickers or appears in the wrong place while you write.</string>
 </resources>

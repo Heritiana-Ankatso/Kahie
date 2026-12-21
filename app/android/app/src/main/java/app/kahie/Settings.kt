@@ -21,8 +21,17 @@ object Settings {
     const val PREF_THEME = "theme" // "" (system), "light", "dark"
     /** Kahie Extras: smooth the pen's points while writing (only offered with [Extras] on, and only used then). */
     const val PEN_STABILISE = "penStabilise"
-    /** Draw the stroke in progress on Android's low-latency layer (on by default). */
+    /** alpha.19's single Fast ink switch: now only the default of each tool's own switch. */
     const val FAST_INK = "fastInk"
+    /** Ink tools that can be drawn on Android's low-latency layer, each with its own switch. */
+    val FAST_INK_TOOLS = listOf(
+        InkView.Tool.PEN to R.string.pen, InkView.Tool.PENCIL to R.string.pencil,
+        InkView.Tool.BRUSH to R.string.brush, InkView.Tool.HIGHLIGHTER to R.string.highlighter,
+    )
+    fun fastInkKey(t: InkView.Tool) = "fastInk_" + t.name.lowercase()
+    /** The tools whose Fast ink switch is on (all of them by default). */
+    fun fastInkTools(prefs: SharedPreferences): Set<InkView.Tool> =
+        FAST_INK_TOOLS.map { it.first }.filter { prefs.getBoolean(fastInkKey(it), prefs.getBoolean(FAST_INK, true)) }.toSet()
 
     fun show(a: Activity, prefs: SharedPreferences, relayout: () -> Unit) {
         val pad = a.resources.getDimensionPixelSize(R.dimen.kahie_space_l)
@@ -103,8 +112,11 @@ object Settings {
         box.addView(convertSize)
 
         box.addView(heading(R.drawable.ic_m_handwriting, R.string.settings_pen))
-        val fastInk = CheckBox(a).apply { text = a.getString(R.string.settings_fast_ink); isChecked = prefs.getBoolean(FAST_INK, true) }
-        box.addView(fastInk)
+        box.addView(TextView(a).apply { text = a.getString(R.string.settings_fast_ink) })
+        val onNow = fastInkTools(prefs)
+        val fastInk = FAST_INK_TOOLS.map { (tool, name) ->
+            tool to CheckBox(a).apply { text = a.getString(name); isChecked = tool in onNow }.also { box.addView(it) }
+        }
         box.addView(TextView(a).apply { text = a.getString(R.string.settings_fast_ink_explain) })
 
         box.addView(heading(R.drawable.ic_m_toolbar, R.string.settings_extras))
@@ -204,13 +216,13 @@ object Settings {
                     .putFloat(TextSizes.PREF_CONVERT, TextSizes.CONVERT_CHOICES[convertSize.index().coerceIn(0, TextSizes.CONVERT_CHOICES.lastIndex)])
                     .putBoolean(Extras.PREF, extras.isChecked)
                     .putBoolean(PEN_STABILISE, stabilise.isChecked)
-                    .putBoolean(FAST_INK, fastInk.isChecked)
+                    .apply { for ((tool, box) in fastInk) putBoolean(fastInkKey(tool), box.isChecked) }
                     .putInt(QuickColors.PREF_CUSTOM_COUNT, customCount.index().coerceIn(0, QuickColors.MAX_CUSTOM))
                     .putBoolean(CrashReports.PREF_ENABLED, crash.isChecked)
                     .putBoolean(Updates.PREF_AUTO, updates.isChecked)
                     .commit()
                 if (!crash.isChecked) CrashReports.clear(a) // turning reports off deletes them
-                val layoutKeys = listOf(FAST_INK, Toolbar.PREF_MODE, Toolbar.PREF_POSITION, Toolbar.PREF_LEFT_HANDED, PREF_THEME, TypesetFont.PREF, Extras.PREF, QuickColors.PREF_CUSTOM_COUNT)
+                val layoutKeys = FAST_INK_TOOLS.map { fastInkKey(it.first) } + listOf(Toolbar.PREF_MODE, Toolbar.PREF_POSITION, Toolbar.PREF_LEFT_HANDED, PREF_THEME, TypesetFont.PREF, Extras.PREF, QuickColors.PREF_CUSTOM_COUNT)
                 if (layoutKeys.any { before[it] != prefs.all[it] }) relayout()
             }
             .show()
