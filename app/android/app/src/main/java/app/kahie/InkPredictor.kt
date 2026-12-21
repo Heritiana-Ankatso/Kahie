@@ -55,10 +55,10 @@ class InkPredictor(
      * of it), or an empty array. `nowMs` is the current uptime: a pen that has sent nothing
      * for two horizons is taken as stopped.
      */
-    fun predict(nowMs: Long): DoubleArray {
-        if (count < 3 || horizonMs <= 0f) return EMPTY
+    fun predict(nowMs: Long, horizon: Float = horizonMs): DoubleArray {
+        if (count < 3 || horizon <= 0f) return EMPTY
         val last = at(0)
-        if (nowMs - ts[last] > 2 * horizonMs + 4) return EMPTY
+        if (nowMs - ts[last] > 2 * horizon + 4) return EMPTY
         // The oldest sample within the window (at least two steps back).
         var k = 2
         while (k + 1 < count && ts[last] - ts[at(k)] < WINDOW_MS) k++
@@ -80,7 +80,7 @@ class InkPredictor(
             if (turn > Math.PI) turn = (2 * Math.PI - turn).toFloat()
             if (turn > MAX_TURN) return EMPTY
         }
-        val reach = minOf(speed * horizonMs, maxDistance)
+        val reach = minOf(speed * horizon, maxDistance)
         val ux = vx / speed
         val uy = vy / speed
         val x = xs[last]
@@ -99,6 +99,11 @@ class InkPredictor(
          * moved, so one frame left the ink visibly behind the tip.
          */
         fun horizonFor(refreshHz: Float): Float = (1500f / refreshHz.coerceAtLeast(30f)).coerceIn(10f, 24f)
+        /**
+         * How far ahead to predict for ink drawn on the low-latency layer, which reaches the
+         * glass within about a frame: half a frame, so the tip does not run ahead of the pen.
+         */
+        fun frontHorizonFor(refreshHz: Float): Float = (500f / refreshHz.coerceAtLeast(30f)).coerceIn(3f, 9f)
         /** Samples used for the velocity, in ms. */
         const val WINDOW_MS = 16L
         /** Slower than this (page units per ms) nothing is predicted. */

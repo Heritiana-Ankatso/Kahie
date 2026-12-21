@@ -21,6 +21,8 @@ object Settings {
     const val PREF_THEME = "theme" // "" (system), "light", "dark"
     /** Kahie Extras: smooth the pen's points while writing (only offered with [Extras] on, and only used then). */
     const val PEN_STABILISE = "penStabilise"
+    /** Draw the stroke in progress on Android's low-latency layer (on by default). */
+    const val FAST_INK = "fastInk"
 
     fun show(a: Activity, prefs: SharedPreferences, relayout: () -> Unit) {
         val pad = a.resources.getDimensionPixelSize(R.dimen.kahie_space_l)
@@ -99,6 +101,11 @@ object Settings {
             TextSizes.CONVERT_CHOICES.indexOfFirst { kotlin.math.abs(it - sizeNow) < 0.01f }.coerceAtLeast(0),
         )
         box.addView(convertSize)
+
+        box.addView(heading(R.drawable.ic_m_handwriting, R.string.settings_pen))
+        val fastInk = CheckBox(a).apply { text = a.getString(R.string.settings_fast_ink); isChecked = prefs.getBoolean(FAST_INK, true) }
+        box.addView(fastInk)
+        box.addView(TextView(a).apply { text = a.getString(R.string.settings_fast_ink_explain) })
 
         box.addView(heading(R.drawable.ic_m_toolbar, R.string.settings_extras))
         val extras = CheckBox(a).apply { text = a.getString(R.string.settings_extras_switch); isChecked = Extras.on(prefs) }
@@ -190,12 +197,13 @@ object Settings {
                     .putFloat(TextSizes.PREF_CONVERT, TextSizes.CONVERT_CHOICES[convertSize.index().coerceIn(0, TextSizes.CONVERT_CHOICES.lastIndex)])
                     .putBoolean(Extras.PREF, extras.isChecked)
                     .putBoolean(PEN_STABILISE, stabilise.isChecked)
+                    .putBoolean(FAST_INK, fastInk.isChecked)
                     .putInt(QuickColors.PREF_CUSTOM_COUNT, customCount.index().coerceIn(0, QuickColors.MAX_CUSTOM))
                     .putBoolean(CrashReports.PREF_ENABLED, crash.isChecked)
                     .putBoolean(Updates.PREF_AUTO, updates.isChecked)
                     .commit()
                 if (!crash.isChecked) CrashReports.clear(a) // turning reports off deletes them
-                val layoutKeys = listOf(Toolbar.PREF_MODE, Toolbar.PREF_POSITION, Toolbar.PREF_LEFT_HANDED, PREF_THEME, TypesetFont.PREF, Extras.PREF, QuickColors.PREF_CUSTOM_COUNT)
+                val layoutKeys = listOf(FAST_INK, Toolbar.PREF_MODE, Toolbar.PREF_POSITION, Toolbar.PREF_LEFT_HANDED, PREF_THEME, TypesetFont.PREF, Extras.PREF, QuickColors.PREF_CUSTOM_COUNT)
                 if (layoutKeys.any { before[it] != prefs.all[it] }) relayout()
             }
             .show()

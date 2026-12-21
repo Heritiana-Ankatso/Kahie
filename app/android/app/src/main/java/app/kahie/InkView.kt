@@ -31,6 +31,8 @@ class InkView(context: Context) : View(context) {
         val PEN_NIBS = setOf(Tool.PEN, Tool.PENCIL, Tool.BRUSH)
         /** How far a finger that erases moves before it erases (else it was a tap). */
         const val FINGER_ERASE_SLOP_DP = 4f
+        /** Frames a finished stroke stays on the low-latency layer after this view has drawn it. */
+        const val FRONT_HOLD_FRAMES = 4f
     }
 
     /** Optional low-latency renderer for the stroke in progress (see [JetpackWetInk]). */
@@ -45,9 +47,27 @@ class InkView(context: Context) : View(context) {
     /** When set, wet ink is drawn by this layer instead of [onDraw]. */
     var wetInk: WetInk? = null
 
+    /**
+     * Low-latency overlay for the stroke in progress (see [FastInk]): it shows the same
+     * geometry as [drawWet], about two frames sooner. [show] replaces everything shown.
+     */
+    interface FrontInk {
+        fun show(strokes: List<FrontStroke>)
+        fun hide()
+        /** True once the layer has drawn at least once (it works on this device). */
+        val working: Boolean
+    }
+
+    /** One stroke on the overlay: its path in page units, drawn with [matrix] (page to view). */
+    class FrontStroke(val path: Path, val paint: Paint, val matrix: Matrix)
+
+    /** Set by the activity when the low-latency layer is on (pref `fastInk`, on by default). */
+    var frontInk: FrontInk? = null
+
     var doc: PageDoc? = null
         set(value) {
             field = value
+            dropFront()
             val hadSelection = selection.isNotEmpty()
             selection = emptyList()
             selBounds = null
@@ -487,6 +507,16 @@ class InkView(context: Context) : View(context) {
     private var snapPreview: CachedPath? = null
     private var drawing = false
     private var fastWet = false // the current stroke is drawn by [wetInk]
+    /** The stroke in progress on [frontInk], or null when it is drawn only by this view. */
+    private var frontCurrent: FrontStroke? = null
+    /**
+     * Finished strokes still on [frontInk]: kept until this view's own drawing of them has had
+     * time to reach the screen ([FRONT_HOLD_FRAMES]), so the hand-over never shows a gap.
+     * `drawnAt` is when this view first drew the committed stroke (0: not yet).
+     */
+    private class Fade(val stroke: FrontStroke, val coords: List<Float>, var exact: Boolean, var drawnAt: Long = 0L)
+    private val fading = ArrayList<Fade>()
+    private val expireFades = Runnable { expireFades() }
     private var erasing = false
     private var lastErase: FloatArray? = null
     private var activePointer = -1
@@ -728,6 +758,7 @@ class InkView(context: Context) : View(context) {
         val t0 = System.nanoTime()
         drawAll(canvas)
         Diagnostics.time("page draw", (System.nanoTime() - t0) / 1e6)
+        if (fading.isNotEmpty()) frontDrawn()
         val v = floatArrayOf(s, ox, oy, width.toFloat(), height.toFloat())
         if (!v.contentEquals(lastView)) { lastView = v; onViewChanged() }
     }
@@ -974,6 +1005,105 @@ class InkView(context: Context) : View(context) {
         Paper.draw(canvas, template, pageW, pageH, rulePaint)
     }
 
+    // ---------- low-latency layer ----------
+
+    private fun viewMatrix() = Matrix().apply { setScale(s, s); postTranslate(ox, oy) }
+
+    private fun pushFront() {
+        val f = frontInk ?: return
+        val list = ArrayList<FrontStroke>(fading.size + 1)
+        for (x in fading) list.add(x.stroke)
+        frontCurrent?.let { list.add(it) }
+        if (list.isEmpty()) f.hide() else f.show(list)
+    }
+
+    /**
+     * Put the stroke in progress on the low-latency layer, as the core will keep it, with a
+     * shorter prediction than [drawWet] (that layer is about two frames closer to the pen).
+     * Translucent ink (pencil, highlighter) blends with the page, which the overlay cannot do,
+     * so it stays in this view only.
+     */
+    private fun updateFront() {
+        if (frontInk == null) return
+        val d = doc
+        val t0 = System.nanoTime()
+        val g = if (d == null || !drawing || fastWet || snapPreview != null) null else {
+            val ahead = if (predict && guidedStart == null) {
+                predictor.predict(android.os.SystemClock.uptimeMillis(), InkPredictor.frontHorizonFor(display?.refreshRate ?: 60f))
+            } else DoubleArray(0)
+            d.currentGeometry((s / density).toDouble(), ahead.toList())
+        }
+        frontCurrent = if (g == null || g.alpha < 1f) null else toPath(g).let { FrontStroke(it.path, it.paint, viewMatrix()) }
+        pushFront()
+        Diagnostics.time("fast ink", (System.nanoTime() - t0) / 1e6)
+    }
+
+    /**
+     * The pen lifted (call before the stroke is committed): keep the finished stroke on the
+     * overlay until this view shows it. Returns the overlay's copy, for [checkFront].
+     */
+    private fun finishFront(): Fade? {
+        if (frontInk == null) return null
+        val done = frontCurrent
+        frontCurrent = null
+        var fade: Fade? = null
+        if (done != null) {
+            // The final shape, without the predicted tip.
+            val g = doc?.currentGeometry((s / density).toDouble(), emptyList())
+            if (g != null && g.alpha >= 1f) {
+                fade = Fade(toPath(g).let { FrontStroke(it.path, it.paint, done.matrix) }, g.coords, exact = true)
+                fading.add(fade)
+            }
+        }
+        pushFront()
+        return fade
+    }
+
+    /**
+     * After the commit: Auto tidying may have replaced the ink with a shape. Then the overlay's
+     * copy goes after one frame instead of [FRONT_HOLD_FRAMES] (it no longer matches the page).
+     */
+    private fun checkFront(fade: Fade?) {
+        if (fade == null || tidyMode != uniffi.nb_ffi.TidyMode.AUTO) return
+        val d = doc ?: return
+        val kept = d.layout().lastOrNull()?.let { d.geometry(it) }
+        fade.exact = kept != null && kept.coords == fade.coords
+    }
+
+    /** This view just drew a frame: start the hold of the finished strokes it now shows. */
+    private fun frontDrawn() {
+        val now = android.os.SystemClock.uptimeMillis()
+        val m = viewMatrix()
+        // The page moved under them: they would be out of place.
+        if (fading.any { it.stroke.matrix != m }) { fading.clear(); pushFront(); return }
+        var started = false
+        for (f in fading) if (f.drawnAt == 0L) { f.drawnAt = now; started = true }
+        if (started) { handler.removeCallbacks(expireFades); expireFades() }
+    }
+
+    private fun frontHoldMs(exact: Boolean): Long {
+        val frame = 1000f / (display?.refreshRate ?: 60f).coerceAtLeast(30f)
+        return (frame * (if (exact) FRONT_HOLD_FRAMES else 1f)).toLong().coerceAtLeast(8L)
+    }
+
+    private fun expireFades() {
+        val now = android.os.SystemClock.uptimeMillis()
+        val before = fading.size
+        fading.removeAll { it.drawnAt > 0L && now - it.drawnAt >= frontHoldMs(it.exact) }
+        if (fading.size != before) pushFront()
+        val next = fading.filter { it.drawnAt > 0L }.minOfOrNull { it.drawnAt + frontHoldMs(it.exact) - now }
+        if (next != null) handler.postDelayed(expireFades, next.coerceAtLeast(1L))
+    }
+
+    /** Everything off the overlay at once (cancelled stroke, new page, view detached). */
+    private fun dropFront() {
+        handler.removeCallbacks(expireFades)
+        val had = frontCurrent != null || fading.isNotEmpty()
+        frontCurrent = null
+        fading.clear()
+        if (had) frontInk?.hide()
+    }
+
     /**
      * The stroke in progress. The core draws it with exactly the smoothing, simplification and
      * outline it will store, so the ink does not change when the pen lifts (it used to be drawn
@@ -982,6 +1112,8 @@ class InkView(context: Context) : View(context) {
     private fun drawWet(canvas: Canvas) {
         snapPreview?.let { canvas.drawPath(it.path, it.paint); return }
         if (!drawing || fastWet) return
+        // On the low-latency layer already: drawing it here too would darken its edges.
+        if (frontCurrent != null && frontInk?.working == true) return
         val d = doc ?: return
         val now = android.os.SystemClock.uptimeMillis()
         val ahead = if (predict && guidedStart == null) predictor.predict(now) else DoubleArray(0)
@@ -1693,6 +1825,7 @@ class InkView(context: Context) : View(context) {
         fastWet = if (guided || (!pressure && !hl) || dash != ToolSettings.SOLID) false else wetInk?.start(e, activePointer, hl, color, sizePx) ?: false
         holdX = e.getX(i); holdY = e.getY(i)
         if (!guided) armHold()
+        updateFront()
         invalidate()
     }
 
@@ -1732,6 +1865,7 @@ class InkView(context: Context) : View(context) {
         val d = doc ?: return
         addInkPoints(e, idx)
         if (fastWet) wetInk?.add(e, activePointer)
+        updateFront()
         if (guidedStart == null && hypot(e.getX(idx) - holdX, e.getY(idx) - holdY) > 4 * density) {
             holdX = e.getX(idx); holdY = e.getY(idx)
             if (snapPreview != null) { d.clearSnap(); snapPreview = null }
@@ -1751,6 +1885,7 @@ class InkView(context: Context) : View(context) {
         // The snapped shape replaces the raw ink, so InkView draws the rest of this stroke itself.
         if (fastWet) { wetInk?.cancel(null); fastWet = false }
         snapPreview = toPath(g)
+        updateFront() // the snapped shape is drawn by this view
         performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
         invalidate()
     }
@@ -1761,12 +1896,14 @@ class InkView(context: Context) : View(context) {
         // fast stroke ended short of where the pen left the screen).
         val idx = e.findPointerIndex(activePointer)
         if (idx >= 0) addInkPoints(e, idx, lifting = true)
+        val front = finishFront()
         drawing = false
         dropUnder()
         if (android.os.Build.VERSION.SDK_INT >= 35) requestedFrameRate = View.REQUESTED_FRAME_RATE_CATEGORY_NO_PREFERENCE
         wetPath = null
         if (fastWet) { wetInk?.finish(e, activePointer); fastWet = false }
         val suggested = doc?.endStrokeTidy((s / density).toDouble(), tidyMode, snapping, (12f * density / s).toDouble())
+        checkFront(front)
         guidedStart = null
         wet.clear()
         snapPreview = null
@@ -1779,6 +1916,7 @@ class InkView(context: Context) : View(context) {
     private fun cancelInk(e: MotionEvent? = null) {
         handler.removeCallbacks(holdRunnable)
         if (fastWet) { wetInk?.cancel(e); fastWet = false }
+        if (frontCurrent != null) { frontCurrent = null; pushFront() }
         if (drawing) doc?.cancelStroke()
         if (erasing) doc?.cancelErase()
         dropEraseView()

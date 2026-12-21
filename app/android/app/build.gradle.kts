@@ -77,6 +77,8 @@ dependencies {
     implementation("androidx.ink:ink-authoring:1.0.0")
     implementation("androidx.ink:ink-brush:1.0.0")
     implementation("androidx.ink:ink-strokes:1.0.0")
+    // Low-latency (front-buffered) layer for the stroke in progress (FastInk.kt).
+    implementation("androidx.graphics:graphics-core:1.0.4")
     // SVG → Picture for maths rendered by MathJax (Apache-2.0).
     implementation("com.caverock:androidsvg-aar:1.4")
     // Handwritten text to characters, on device (ML Kit; closed source, see D2 in docs/decisions-open.md).
