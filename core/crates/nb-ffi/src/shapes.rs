@@ -132,7 +132,14 @@ fn info_of(f: &Figure, advanced: bool) -> FigureInfo {
     }
 }
 
-fn stroke_of(f: Figure, tool: nb_model::Tool, color: u32, width: f64, dash: nb_model::Dash, dash_scale: nb_model::DashScale) -> Stroke {
+fn stroke_of(
+    f: Figure,
+    tool: nb_model::Tool,
+    color: u32,
+    width: f64,
+    dash: nb_model::Dash,
+    dash_scale: nb_model::DashScale,
+) -> Stroke {
     let shape = Shape::Figure(f);
     Stroke {
         tool,

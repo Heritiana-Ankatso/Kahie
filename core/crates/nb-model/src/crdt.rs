@@ -26,8 +26,8 @@
 //! after every change; decoded ink is cached per object id because ink never changes.
 
 use crate::{
-    inkcodec, normalize_spans, Content, Dash, DashScale, Interp, Item, Layer, Linear, Op, Page, PdfSource, Stroke, TextSpan, Tool,
-    BASE_LAYER, IDENTITY,
+    inkcodec, normalize_spans, Content, Dash, DashScale, Interp, Item, Layer, Linear, Op, Page, PdfSource, Stroke,
+    TextSpan, Tool, BASE_LAYER, IDENTITY,
 };
 use loro::event::{Diff, DiffEvent};
 use loro::{
@@ -1264,7 +1264,9 @@ impl CrdtPage {
                     },
                     width: num_v(field(fields, "width")),
                     dash: Dash::from_name(str_field(fields, "dash").as_deref().unwrap_or("solid")),
-                    dash_scale: str_field(fields, "dashscale").map(|t| DashScale::from_text(&t)).unwrap_or_default(),
+                    dash_scale: str_field(fields, "dashscale")
+                        .map(|t| DashScale::from_text(&t))
+                        .unwrap_or_default(),
                     points,
                     interp,
                     frame,

@@ -241,7 +241,10 @@ mod tests {
         // Out of range or not a number: clamped, or the usual value.
         assert_eq!(DashScale::new(100.0, 0.0), DashScale { len: 4.0, gap: 0.25 });
         assert_eq!(DashScale::new(f64::NAN, 1.0).len, 1.0);
-        assert_eq!(DashScale::from_text(&DashScale::new(1.5, 2.0).to_text()), DashScale::new(1.5, 2.0));
+        assert_eq!(
+            DashScale::from_text(&DashScale::new(1.5, 2.0).to_text()),
+            DashScale::new(1.5, 2.0)
+        );
         assert_eq!(DashScale::from_text("junk"), DashScale::default());
     }
 
@@ -262,7 +265,10 @@ mod tests {
         s.dash_scale = DashScale::default();
         let j = serde_json::to_value(&s).unwrap();
         assert!(j.get("dashLen").is_none() && j.get("dashGap").is_none());
-        let back: nb_model::Stroke = serde_json::from_str(r#"{"tool":"pen","color":0,"width":2,"dash":"dotted","dashGap":3,"points":[],"interp":null}"#).unwrap();
+        let back: nb_model::Stroke = serde_json::from_str(
+            r#"{"tool":"pen","color":0,"width":2,"dash":"dotted","dashGap":3,"points":[],"interp":null}"#,
+        )
+        .unwrap();
         assert_eq!(back.dash_scale, DashScale { len: 1.0, gap: 3.0 });
     }
 

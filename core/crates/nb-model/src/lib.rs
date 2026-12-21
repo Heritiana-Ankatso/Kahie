@@ -248,8 +248,17 @@ impl DashScale {
 
     /// A scale with both factors kept in [`MIN`, `MAX`] (anything else, NaN included, is 1).
     pub fn new(len: f64, gap: f64) -> DashScale {
-        let f = |v: f64| if v.is_finite() { v.clamp(Self::MIN, Self::MAX) } else { 1.0 };
-        DashScale { len: f(len), gap: f(gap) }
+        let f = |v: f64| {
+            if v.is_finite() {
+                v.clamp(Self::MIN, Self::MAX)
+            } else {
+                1.0
+            }
+        };
+        DashScale {
+            len: f(len),
+            gap: f(gap),
+        }
     }
 
     /// Saved form: `"len,gap"`.
