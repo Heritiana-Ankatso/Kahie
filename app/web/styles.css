@@ -317,6 +317,8 @@ h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: v
 .swatch.active::before { inset: 8px; }
 .swatch.custom::before { background: conic-gradient(#e63946, #f4a261, #e9c46a, #2a9d8f, #457b9d, #7b2cbf, #e63946); }
 .swatch.custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+.swatch.capture::before { display: none; }
+.swatch.capture { display: inline-flex; align-items: center; justify-content: center; color: var(--muted, currentColor); }
 .swatch.custom:focus-within { outline: 2px solid var(--accent); outline-offset: 0; }
 .width-btn { width: var(--wbtn, calc(var(--hit) - 4px)); height: var(--hit); display: grid; place-items: center; border: 0; background: none; border-radius: var(--r-sm); cursor: pointer; }
 .width-btn:hover { background: var(--panel-2); }

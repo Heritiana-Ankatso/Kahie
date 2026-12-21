@@ -453,4 +453,8 @@
     <string name="text_size_medium">Antonony (15 pt)</string>
     <string name="text_size_large">Lehibe (18 pt)</string>
     <string name="text_size_extra_large">Lehibe be (24 pt)</string>
+    <string name="color_capture">Maka loko avy amin’ny efijery</string>
+    <string name="color_capture_hint">Tsindrio na inona na inona eo amin’ny efijery raha maka ny lokony. Tsindrio eto raha hanafoana.</string>
+    <string name="settings_custom_colors">Loko manokana</string>
+    <string name="settings_custom_colors_explain">Eo anilan’ny loko fototra efatra, ny bara dia mitazona ireo loko manokana farany nofidinao na naka (0 hatramin’ny 4). Tsindrio maharitra loko iray raha hanova azy.</string>
 </resources>

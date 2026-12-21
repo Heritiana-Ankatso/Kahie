@@ -6,6 +6,7 @@ import { icon } from './icons.js';
 import { History, opAdd, opRemove, opUpdate, opBatch, uid, itemBounds, interpPoints, translateItem, rectsIntersect, unionBounds, TEMPLATES } from './model.js';
 import { finishPoints, hitPolyline, segmentHitsPolyline, erasePieces } from './ink.js';
 import { recognize } from './shapes.js';
+import { barColors, addCustom, setAt, customMax, MAX_CUSTOM } from './palette.js';
 import { stripIds, usable, byCategory, pushRecent, PROFILES, PROFILE_IDS } from './tools.js';
 import { drawPage, drawItem, drawWetSegment, drawStroke, pageSize, textHeight, setImageLoadHandler, extraTemplateNames } from './render.js';
 import { onMathReady, texToSvg } from './mathtex.js';
@@ -132,13 +133,24 @@ export class Editor {
     const group1 = h('div', { class: 'tb-group', role: 'group' }, items, panelBtn);
 
     const isHl = this.tool === 'highlighter';
-    const palette = isHl ? HL_COLORS : COLORS;
+    const colorsNow = barColors(this.settings, isHl);
     const cur = this.currentColor();
-    const colors = h('div', { class: 'tb-group colors' }, palette.map((c) => h('button', {
-      class: 'swatch' + (c === cur ? ' active' : ''), style: { '--c': c }, title: t('color') + ' ' + c, 'aria-label': t('color') + ' ' + c, 'aria-pressed': String(c === cur),
-      onclick: () => this.setColor(c),
-    })), adv ? h('label', { class: 'swatch custom', title: t('customColor') },
-      h('input', { type: 'color', value: cur, 'aria-label': t('customColor'), oninput: (e) => this.setColor(e.target.value) })) : null);
+    // A tap uses a colour; a long press (or right click) changes it: a basic one is redefined, a custom one replaced.
+    const swatch = (c, i) => {
+      let timer = null, held = false;
+      const edit = () => { held = true; this.pickColor(c, (v) => { setAt(this.settings, isHl, i, v); this.setColor(v); }); };
+      return h('button', {
+        class: 'swatch' + (c === cur ? ' active' : ''), style: { '--c': c }, title: t('color') + ' ' + c + ' · ' + t('colorHold'), 'aria-label': t('color') + ' ' + c, 'aria-pressed': String(c === cur),
+        onclick: () => { if (held) { held = false; return; } this.setColor(c); },
+        oncontextmenu: (e) => { e.preventDefault(); edit(); },
+        onpointerdown: () => { held = false; timer = setTimeout(edit, 600); },
+        onpointerup: () => clearTimeout(timer), onpointerleave: () => clearTimeout(timer), onpointercancel: () => clearTimeout(timer),
+      });
+    };
+    const colors = h('div', { class: 'tb-group colors' }, colorsNow.map(swatch), adv ? h('label', { class: 'swatch custom', title: t('customColor') },
+      h('input', { type: 'color', value: cur, 'aria-label': t('customColor'), oninput: (e) => { this.settings[isHl ? 'hlColor' : 'color'] = e.target.value; }, onchange: (e) => this.setColor(e.target.value) })) : null,
+    adv ? h('button', { class: 'swatch capture', type: 'button', title: t('captureColor'), 'aria-label': t('captureColor'), onclick: () => this.captureColor(),
+      html: '<svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></svg>' }) : null);
 
     const wt = WIDTHS[this.tool] || WIDTHS.pen;
     const curW = this.currentWidth();
@@ -306,7 +318,7 @@ export class Editor {
 
   currentColor() {
     const key = this.tool === 'highlighter' ? 'hlColor' : 'color';
-    return this.settings[key] || (this.tool === 'highlighter' ? HL_COLORS[0] : COLORS[0]);
+    return this.settings[key] || barColors(this.settings, this.tool === 'highlighter')[0];
   }
   currentWidth() {
     const tool = WIDTHS[this.tool] ? this.tool : 'pen';
@@ -328,6 +340,7 @@ export class Editor {
   }
 
   setColor(c) {
+    addCustom(this.settings, this.tool === 'highlighter', c);
     if (this.tool === 'select' && this.sel.size) {
       const items = this.selectedItems().filter((it) => 'color' in it).map((it) => ({ ...it, color: c }));
       this.apply(opUpdate(this.page, items));
@@ -338,6 +351,30 @@ export class Editor {
     }
     this.saveSettings();
     this.renderToolbar();
+  }
+
+  // The browser's colour dialog, opened from a long press on a swatch; done(colour) when a colour is chosen.
+  pickColor(start, done) {
+    const input = h('input', { type: 'color', value: start, style: { position: 'fixed', left: '50%', top: '40%', opacity: '0', pointerEvents: 'none' } });
+    document.body.appendChild(input);
+    input.addEventListener('change', () => { done(input.value); input.remove(); });
+    input.addEventListener('blur', () => setTimeout(() => input.remove(), 300));
+    input.click();
+  }
+
+  // Take a colour from the screen (EyeDropper where the browser has it), else from the next tap on the page.
+  async captureColor() {
+    if (window.EyeDropper) {
+      try { this.setColor((await new window.EyeDropper().open()).sRGBHex); } catch { /* cancelled */ }
+      return;
+    }
+    toast(t('captureHint'));
+    this.stage.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const r = this.main.getBoundingClientRect();
+      const d = this.main.getContext('2d').getImageData(Math.round((e.clientX - r.left) * this.dpr), Math.round((e.clientY - r.top) * this.dpr), 1, 1).data;
+      this.setColor('#' + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, '0')).join(''));
+    }, { once: true, capture: true });
   }
 
   setWidth(w) {
@@ -360,6 +397,9 @@ export class Editor {
       { label: t('exportPng'), onClick: async () => download(await pageToPngBlob(p), name + '.png') },
       { label: t('exportSvg'), onClick: async () => download(new Blob([await pageToSvg(p)], { type: 'image/svg+xml' }), name + '.svg') },
       { label: t('print'), onClick: () => printPages([p]) },
+      { sep: true },
+      { header: t('customColors') },
+      ...Array.from({ length: MAX_CUSTOM + 1 }, (_, n) => ({ label: String(n), checked: customMax(this.settings) === n, onClick: () => { this.settings.customCount = n; this.saveSettings(); this.renderToolbar(); } })),
       { sep: true },
       { label: t('fingerDraw'), checked: !!this.settings.fingerDraw, toggle: true, onClick: () => { this.settings.fingerDraw = !this.settings.fingerDraw; this.saveSettings(); } },
       ...(document.fullscreenEnabled ? [{ label: t('fullscreen'), hint: 'F', onClick: () => this.toggleFullscreen() }] : []),
@@ -415,6 +455,11 @@ export class Editor {
       const sw = (W - 32) / paper.w, sh = (H - 32) / paper.h;
       const s = whole ? Math.min(sw, sh) : Math.min(sw, 1.4);
       this.view = { s, ox: (W - paper.w * s) / 2, oy: whole ? (H - paper.h * s) / 2 : 16 };
+      if (Editor.landAtEnd) {
+        // Arrived by scrolling back from the next page: show this page's bottom.
+        if (!whole) this.view.oy = Math.min(16, H - 16 - paper.h * s);
+        Editor.landAtEnd = false;
+      }
     } else {
       const b = unionBounds(this.page.items);
       if (whole && b) {
@@ -783,7 +828,7 @@ export class Editor {
     const a = this.action;
     if (!a) return;
     if (a.kind === 'gesture') {
-      if (![...this.pointers.values()].some((p) => p.type === 'touch' || this.tool === 'hand')) this.action = null;
+      if (![...this.pointers.values()].some((p) => p.type === 'touch' || this.tool === 'hand')) { this.action = null; this.settleVertical(); }
       else a.snap = this.gestureSnapshot();
       return;
     }
@@ -791,6 +836,7 @@ export class Editor {
     this.action = null;
     clearTimeout(this.holdTimer);
     if (a.kind === 'ext') a.up?.(e);
+    else if (a.kind === 'pan') this.settleVertical();
     else if (a.kind === 'ink') this.finishInk(a);
     else if (a.kind === 'erase') {
       this.finishErase(a);
@@ -828,9 +874,73 @@ export class Editor {
     else {
       this.userMoved = true;
       this.view.ox -= e.shiftKey ? e.deltaY : e.deltaX;
-      this.view.oy -= e.shiftKey ? 0 : e.deltaY;
+      const dy = e.shiftKey ? 0 : e.deltaY;
+      this.view.oy -= dy;
+      this.wheelEdge(dy);
       this.requestRender();
     }
+  }
+
+  // Resting range of the page's top edge on screen, or null on a boundless page.
+  restRange() {
+    const paper = pageSize(this.page);
+    if (!paper) return null;
+    const ph = paper.h * this.view.s;
+    const hi = 16;
+    const lo = ph + 32 <= this.H ? hi : this.H - 16 - ph;
+    return { lo, hi };
+  }
+
+  // Wheel or trackpad scrolling stops at the page edge; scrolling on past it turns the page.
+  // A burst that merely reaches the edge (or its inertia) never turns: only a fresh burst
+  // that starts at the edge and keeps pushing does.
+  wheelEdge(dy) {
+    const r = this.restRange();
+    if (!r || !dy) return;
+    const now = performance.now();
+    if (now - (this.wheelT || 0) > 180) {
+      this.wheelArmed = this.view.oy + dy >= r.hi - 0.5 || this.view.oy + dy <= r.lo + 0.5;
+      this.wheelAcc = 0;
+    }
+    this.wheelT = now;
+    const oy = this.view.oy;
+    const clamped = Math.min(r.hi, Math.max(r.lo, oy));
+    this.view.oy = clamped;
+    const over = oy - clamped; // > 0 pushed past the top, < 0 past the bottom
+    if (!this.wheelArmed || now < (this.turnLockUntil || 0)) return;
+    if (!over || (this.wheelAcc && Math.sign(over) !== Math.sign(this.wheelAcc))) { this.wheelAcc = over; return; }
+    this.wheelAcc += over;
+    if (Math.abs(this.wheelAcc) > 160) this.turnPage(this.wheelAcc < 0 ? 1 : -1);
+  }
+
+  // Release of a drag or touch pan: far enough past a page edge turns the page, else settle back.
+  settleVertical() {
+    const r = this.restRange();
+    if (!r) return;
+    const oy = this.view.oy;
+    const th = this.H * 0.15;
+    if (r.lo - oy > th && this.turnPage(1)) return;
+    if (oy - r.hi > th && this.turnPage(-1)) return;
+    const to = Math.min(r.hi, Math.max(r.lo, oy));
+    if (to === oy) return;
+    const from = oy, t0 = performance.now();
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / 200);
+      this.view.oy = from + (to - from) * (1 - (1 - k) * (1 - k));
+      this.requestRender();
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  // Go to the next (+1) or previous (-1) page; the previous one opens at its end.
+  turnPage(dir) {
+    const j = this.pageIds.indexOf(this.page.id) + dir;
+    if (j < 0 || j >= this.pageIds.length) return false;
+    this.turnLockUntil = performance.now() + 700;
+    Editor.landAtEnd = dir < 0;
+    this.goto(this.pageIds[j]);
+    return true;
   }
 
   onDouble(e) {

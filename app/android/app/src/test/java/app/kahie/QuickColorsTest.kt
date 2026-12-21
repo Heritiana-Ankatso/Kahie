@@ -1,32 +1,27 @@
 package app.kahie
 
-import org.junit.Assert.assertEquals
+import org.junit.Assert.assertArrayEquals
 import org.junit.Test
 
 class QuickColorsTest {
-    private val black = 0xFF000000.toInt()
-    private val blue = 0xFF0000FF.toInt()
     private val red = 0xFFFF0000.toInt()
     private val green = 0xFF00FF00.toInt()
+    private val blue = 0xFF0000FF.toInt()
     private val purple = 0xFF8E44AD.toInt()
 
-    @Test fun knownColourKeepsItsSlot() {
-        val colors = intArrayOf(black, blue, red, green)
-        assertEquals(2, QuickColors.slotFor(colors, longArrayOf(4, 3, 1, 2), red))
+    @Test fun newColourGoesFirst() {
+        assertArrayEquals(intArrayOf(purple, red), QuickColors.pushCustom(intArrayOf(red), purple, 2))
     }
 
-    @Test fun alphaIsIgnoredWhenMatching() {
-        val colors = intArrayOf(black, blue, red, green)
-        assertEquals(1, QuickColors.slotFor(colors, longArrayOf(0, 0, 0, 0), blue and 0xFFFFFF))
+    @Test fun oldestCustomColourIsPushedOut() {
+        assertArrayEquals(intArrayOf(blue, purple), QuickColors.pushCustom(intArrayOf(purple, red), blue, 2))
     }
 
-    @Test fun newColourReplacesLeastRecentlyUsed() {
-        val colors = intArrayOf(black, blue, red, green)
-        assertEquals(2, QuickColors.slotFor(colors, longArrayOf(4, 3, 1, 2), purple))
+    @Test fun sameColourIsNotKeptTwiceAndAlphaIsIgnored() {
+        assertArrayEquals(intArrayOf(red, green), QuickColors.pushCustom(intArrayOf(green, red), red and 0xFFFFFF, 2))
     }
 
-    @Test fun tieGoesToFirstSlot() {
-        val colors = intArrayOf(black, blue, red, green)
-        assertEquals(0, QuickColors.slotFor(colors, longArrayOf(0, 0, 0, 0), purple))
+    @Test fun noCustomSlotsKeepsNothing() {
+        assertArrayEquals(intArrayOf(), QuickColors.pushCustom(intArrayOf(red), blue, 0))
     }
 }
