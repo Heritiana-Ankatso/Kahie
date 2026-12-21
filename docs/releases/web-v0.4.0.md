@@ -26,3 +26,11 @@ Library → settings → *Extras (optional download)…*
 - New undo/redo operation `batch` (several changes as one step).
 - Papers can draw text labels (also in SVG export); extra papers register themselves when the extras load.
 - The service worker keeps the extras in their own cache across app updates and never precaches them.
+
+### Added after the first draft of these notes
+- **Custom paper size:** *New page* and *Page setup* share one size chooser: infinite canvas, A3, A4, A5 and Letter in portrait or landscape, and **Custom…** in millimetres (50 to 1000 per side, as on Android). Custom pages are kept when a backup is restored.
+- **Colour bar:** four basic colours that never move (long-press to redefine) and 0 to 4 custom colours (2 by default). Picking or capturing a new colour pushes out the oldest custom one. In Advanced, an eyedropper captures a colour from the screen or the page.
+- **Scroll past a page edge to turn the page** (wheel, trackpad, touch); a gesture that only just reaches the edge does not turn it.
+- **Page side panel** on wide screens (900 px and up): every page as a thumbnail, with a draggable box showing the part in view.
+- **Dashed and dotted lines, advanced settings** in the Extras tool options: dash length and gap or dot spacing (×0.25 to ×4).
+- *Axes* paper and Seyès and Cornell now in the default app; the page no longer turns black at the first touch on some Android phones.
