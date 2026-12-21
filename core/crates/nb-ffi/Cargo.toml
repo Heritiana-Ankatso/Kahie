@@ -6,10 +6,12 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-default = ["advanced-shapes"]
+default = ["advanced-shapes", "tidy-maths"]
 # Conics beyond the circle and ellipse (parabola, hyperbola) and their parameters (foci,
 # directrices, equations) for the shape tool: the "advanced shapes" add-on.
 advanced-shapes = ["nb-recog/advanced-shapes"]
+# Tidy maths mode: hand-drawn lines, shapes, curves and dots become editable figures.
+tidy-maths = ["nb-recog/tidy-maths"]
 # Build the CAS (Giac) into the library; needs libgiac for the target (see nb-math).
 giac = ["nb-math/giac"]
 
@@ -26,7 +28,7 @@ nb-ink = { path = "../nb-ink" }
 nb-recog = { path = "../nb-recog", default-features = false }
 nb-model = { path = "../nb-model" }
 nb-store = { path = "../nb-store" }
-nb-math = { path = "../nb-math" }
+nb-math = { path = "../nb-math", features = ["cas-plugin"] }
 nb-pdf = { path = "../nb-pdf" }
 nb-render = { path = "../nb-render" }
 sha2 = "0.11"

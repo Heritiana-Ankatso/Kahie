@@ -170,6 +170,13 @@ object Settings {
         })
         box.addView(TextView(a).apply { text = a.getString(R.string.report_problem_explain) })
 
+        box.addView(heading(R.drawable.ic_m_modules, R.string.modules))
+        box.addView(TextView(a).apply { text = a.getString(R.string.modules_settings_explain) })
+        box.addView(Button(a).apply {
+            text = a.getString(R.string.modules_open)
+            setOnClickListener { Modules.show(a) }
+        })
+
         box.addView(heading(R.drawable.ic_m_updates, R.string.updates))
         val updates = CheckBox(a).apply { text = a.getString(R.string.settings_update_auto); isChecked = Updates.auto(prefs) }
         box.addView(updates)

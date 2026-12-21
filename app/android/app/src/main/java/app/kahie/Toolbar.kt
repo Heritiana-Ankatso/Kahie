@@ -72,6 +72,8 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         val tutorials: () -> Unit,
         val settings: () -> Unit,
         val report: () -> Unit,
+        /** Optional modules (Modules.show). */
+        val modules: () -> Unit = {},
         val syncStatus: () -> Unit,
         /** Lasso selection (P1-14), tool options: pencil, brush, eraser modes (P1-10/11), search (P1-32). */
         val lasso: () -> Unit = {},
@@ -1715,6 +1717,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         groups += MoreGroup(R.string.more_page, page)
         groups += MoreGroup(R.string.menu_app, listOf(
             MoreItem(R.drawable.ic_m_settings, R.string.settings, action = act.settings),
+            MoreItem(R.drawable.ic_m_modules, R.string.modules, action = act.modules),
             MoreItem(R.drawable.ic_m_tutorial, R.string.tutorials, action = act.tutorials),
             MoreItem(R.drawable.ic_m_report, R.string.report_problem, action = act.report),
         ))

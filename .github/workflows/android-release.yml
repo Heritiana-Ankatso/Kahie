@@ -1,4 +1,4 @@
-# Publishes an Android release (APK, update.json, update patches) from the signed APK of a finished `android` run on main (nothing is rebuilt, so the
+# Publishes an Android release (APK, optional modules, update.json, update patches) from the signed APK of a finished `android` run on main (nothing is rebuilt, so the
 # published file is the one the smoke test ran). Actions > android-release > Run workflow.
 # Before running: docs/releases/android-v<versionName>.md must exist on main.
 name: android-release
@@ -41,6 +41,16 @@ jobs:
           got=$(grep -E 'certificate SHA-256 digest:' <<< "$out" | grep -v 'Source Stamp' | grep -oE '[0-9a-f]{64}' | sort -u)
           want=$(cat app/android/signing.sha256)
           [ "$got" = "$want" ] || fail "signed with $got, expected $want"
+          # Optional modules (docs/adr/0008-optional-modules.md): same signer, and the files update.json lists.
+          mods=$(jq -r '.modules // [] | .[].name' release/update.json)
+          for mod in $mods; do
+            f="release/$mod.module"
+            [ -f "$f" ] || fail "update.json lists module $mod but $f is missing"
+            mgot=$("$apksigner" verify --print-certs "$f" | grep -E 'certificate SHA-256 digest:' | grep -v 'Source Stamp' | grep -oE '[0-9a-f]{64}' | sort -u)
+            [ "$mgot" = "$want" ] || fail "module $mod is signed with $mgot, expected $want"
+            [ "$(jq -r --arg m "$mod" '.modules[] | select(.name == $m) | .sha256' release/update.json)" = "$(sha256sum "$f" | cut -d' ' -f1)" ] \
+              || fail "update.json does not match module $mod"
+          done
           name=$(jq -r .versionName release/update.json)
           code=$(jq -r .versionCode release/update.json)
           [ "$(jq -r .sha256 release/update.json)" = "$(sha256sum release/app-release.apk | cut -d' ' -f1)" ] || fail "update.json does not match the APK"
@@ -81,11 +91,39 @@ jobs:
           done
           rm -rf old
           jq -c --argjson p "$patches" '. + {patches: $p}' release/update.json > update.tmp && mv update.tmp release/update.json
+          # Module patches: from the same module in the three newest releases that have it, so a
+          # phone with the module downloads only what changed in it too.
+          for mod in $mods; do
+            mp='[]'; made=0
+            for old in $(grep '^android-v' <<< "$tags"); do
+              [ "$made" -lt 3 ] || break
+              rm -rf old && mkdir old
+              gh release download "$old" -R "$GITHUB_REPOSITORY" -p update.json -D old 2>/dev/null || continue
+              file=$(jq -r --arg m "$mod" '.modules // [] | .[] | select(.name == $m) | .file' old/update.json)
+              digest=$(jq -r --arg m "$mod" '.modules // [] | .[] | select(.name == $m) | .sha256' old/update.json)
+              [ -n "$file" ] && [ -n "$digest" ] || continue
+              gh release download "$old" -R "$GITHUB_REPOSITORY" -p "$file" -D old 2>/dev/null || continue
+              [ "$(sha256sum "old/$file" | cut -d' ' -f1)" = "$digest" ] || { echo "::warning::$old: module $mod does not match its update.json"; continue; }
+              from=$(jq -r .versionCode old/update.json)
+              patch="kahie-android-$name-$mod-from-$from.patch"
+              if ! python3 app/android/ci/delta.py make "old/$file" "release/$mod.module" "release/$patch" | tee -a "$GITHUB_STEP_SUMMARY"; then
+                echo "::warning::$old: no patch for module $mod"; rm -f "release/$patch"; continue
+              fi
+              mp=$(jq -c --arg n "$patch" --argjson f "$from" --arg s "$(sha256sum "release/$patch" | cut -d' ' -f1)" \
+                '. + [{from: $f, name: $n, sha256: $s}]' <<< "$mp")
+              made=$((made + 1))
+            done
+            rm -rf old
+            jq -c --arg m "$mod" --argjson p "$mp" '.modules |= map(if .name == $m then . + {patches: $p} else . end)' \
+              release/update.json > update.tmp && mv update.tmp release/update.json
+            mv "release/$mod.module" "release/kahie-android-$name-$mod.module"
+          done
           cat release/update.json
           cp "$notes" notes.md
           printf '\nSigner certificate SHA-256: `%s`. versionCode %s.\n' "$want" "$code" >> notes.md
           mv release/app-release.apk "release/kahie-android-$name.apk"
-          (cd release && sha256sum "kahie-android-$name.apk" $(find . -maxdepth 1 -name '*.patch' -printf '%f\n' | sort) > SHA256SUMS.txt)
+          [ "$(jq -r .apk release/update.json)" = "kahie-android-$name.apk" ] || fail "update.json names another APK file"
+          (cd release && sha256sum "kahie-android-$name.apk" $(find . -maxdepth 1 \( -name '*.module' -o -name '*.patch' \) -printf '%f\n' | sort) > SHA256SUMS.txt)
           gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$SHA" --latest --title "Kahie Android $name" \
             --notes-file notes.md "release/kahie-android-$name.apk" release/update.json release/SHA256SUMS.txt \
-            $(find release -name '*.patch' | sort)
+            $(find release \( -name '*.module' -o -name '*.patch' \) | sort)

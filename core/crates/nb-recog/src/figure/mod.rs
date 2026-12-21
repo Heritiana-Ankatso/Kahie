@@ -108,6 +108,8 @@ pub enum Figure {
     Quadratic { p0: Point, c: Point, p1: Point },
     /// Any polygon (`closed`) or polyline, drawn point by point; each point is a handle.
     Polygon { points: Vec<Point>, closed: bool },
+    /// A marked point, drawn as a small cross (the tidy maths mode reads a dot as one).
+    Point { p: Point },
     #[cfg(feature = "advanced-shapes")]
     Parabola(conic::Parabola),
     #[cfg(feature = "advanced-shapes")]
@@ -222,6 +224,15 @@ impl Info {
             label: label.into(),
         });
     }
+}
+
+/// A point's mark: a small × (about a millimetre across), two pieces.
+fn point_cross(p: Point) -> Vec<Vec<Point>> {
+    let r = 0.11 * UNITS_PER_CM;
+    vec![
+        vec![pt(p.x - r, p.y - r), pt(p.x + r, p.y + r)],
+        vec![pt(p.x - r, p.y + r), pt(p.x + r, p.y - r)],
+    ]
 }
 
 /// The shape kinds the tool can draw, in menu order. Advanced kinds come last.
@@ -479,6 +490,7 @@ impl Figure {
             Figure::Quadratic { .. } => "quadratic",
             Figure::Polygon { closed: true, .. } => "free_polygon",
             Figure::Polygon { .. } => "polyline",
+            Figure::Point { .. } => "point",
             #[cfg(feature = "advanced-shapes")]
             Figure::Parabola(_) => "parabola",
             #[cfg(feature = "advanced-shapes")]
@@ -580,6 +592,7 @@ impl Figure {
                     vec![points.clone()]
                 }
             }
+            Figure::Point { p } => point_cross(*p),
             #[cfg(feature = "advanced-shapes")]
             Figure::Parabola(p) => p.paths(),
             #[cfg(feature = "advanced-shapes")]
@@ -617,6 +630,7 @@ impl Figure {
                 h(*p1, HandleKind::Vertex),
             ],
             Figure::Polygon { points, .. } => points.iter().map(|p| h(*p, HandleKind::Vertex)).collect(),
+            Figure::Point { p } => vec![h(*p, HandleKind::Centre)],
             #[cfg(feature = "advanced-shapes")]
             Figure::Parabola(p) => p.handles(),
             #[cfg(feature = "advanced-shapes")]
@@ -752,6 +766,12 @@ impl Figure {
                 }
                 None => false,
             },
+            Figure::Point { p } => {
+                if i == 0 {
+                    *p = q;
+                }
+                i == 0
+            }
             #[cfg(feature = "advanced-shapes")]
             Figure::Parabola(p) => p.drag(i, q),
             #[cfg(feature = "advanced-shapes")]
@@ -783,6 +803,7 @@ impl Figure {
                     .fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.y), b.max(p.y)));
                 (x1 - x0).max(y1 - y0) < 1.0
             }
+            Figure::Point { .. } => false,
             #[cfg(feature = "advanced-shapes")]
             Figure::Parabola(p) => p.degenerate(),
             #[cfg(feature = "advanced-shapes")]
@@ -831,6 +852,7 @@ impl Figure {
                 m(p1);
             }
             Figure::Polygon { points, .. } => points.iter_mut().for_each(m),
+            Figure::Point { p } => m(p),
             #[cfg(feature = "advanced-shapes")]
             Figure::Parabola(p) => p.map(f, scale),
             #[cfg(feature = "advanced-shapes")]
@@ -992,6 +1014,7 @@ impl Figure {
                 let refs: Vec<&str> = names.iter().map(String::as_str).collect();
                 label_vertices(&mut i, points, &refs);
             }
+            Figure::Point { p } => i.point(*p, "A"),
             #[cfg(feature = "advanced-shapes")]
             Figure::Parabola(p) => p.info(&mut i, advanced),
             #[cfg(feature = "advanced-shapes")]
