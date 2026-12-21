@@ -340,7 +340,7 @@
     <string name="tip_pdf">Write on the PDF. + adds a blank page after this one; More → PDF text copies its text.</string>
     <string name="tutorial_step">Step %1$d of %2$d: %3$s</string>
     <string name="tutorial_skip">Stop</string>
-    <string name="tutorial_done">Well done! You can replay the tutorials from More → Tutorials.</string>
+    <string name="tutorial_done">Well done! You can replay the tutorials from More → Help and feedback → Tutorials.</string>
     <string name="tut_write_title">Write and erase</string>
     <string name="tut_write_1">Write a word on the page with the pen.</string>
     <string name="tut_write_2">Choose the eraser in the toolbar.</string>
@@ -349,9 +349,9 @@
     <string name="tut_org_title">Organise pages and notebooks</string>
     <string name="tut_org_1">Add a page with + next to the page number.</string>
     <string name="tut_org_2">Open the list of pages: More → Pages.</string>
-    <string name="tut_org_3">Create a notebook: More → Notebooks → New notebook.</string>
+    <string name="tut_org_3">Create a notebook: tap the back arrow at the top left, then New notebook → Blank notebook.</string>
     <string name="tut_pdf_title">Annotate a PDF</string>
-    <string name="tut_pdf_1">Open a PDF: More → Notebooks → Import a PDF, or try a sample worksheet.</string>
+    <string name="tut_pdf_1">Open a PDF: tap the back arrow at the top left, then New notebook → From a PDF, or try a sample worksheet.</string>
     <string name="tut_pdf_2">Choose the highlighter and draw over a line of text.</string>
     <string name="tut_pdf_3">Choose the pen and write an answer on the PDF.</string>
     <string name="tut_pdf_4">Need room? Add a blank page after this one with +.</string>

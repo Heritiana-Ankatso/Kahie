@@ -366,11 +366,16 @@ has "Order of notebooks" || { echo "library options menu did not open"; false; }
 shot home-options 0
 adb shell input keyevent KEYCODE_BACK; sleep 2
 press "Open the menu"; sleep 2; dump
-for l in "Back to your notebook" "Trash" "Settings" "Tutorials"; do has "$l" || { echo "drawer has no $l"; false; }; done
+for l in "Back to your notebook" "Trash" "Settings" "Help and feedback"; do has "$l" || { echo "drawer has no $l"; false; }; done
 shot home-drawer 0
 press "Settings"; sleep 2; dump
-has "Simple: the essential tools" || { echo "Settings did not open from the home menu"; false; }
-press "Cancel"; sleep 2
+has "Pen and touch" || { echo "Settings did not open from the home menu"; false; }
+# Settings is a list of sections; a section opens, and Cancel comes back to the list.
+press "Toolbar and colours"; sleep 2; dump
+has "Simple: the essential tools" || { echo "the Toolbar and colours section did not open"; false; }
+press "Cancel"; sleep 2; dump
+has "Pen and touch" || { echo "Cancel did not come back to the settings list"; false; }
+press "Close"; sleep 2
 adb shell input keyevent KEYCODE_BACK; sleep 2; dump
 has "Back to notebooks" || { echo "Back did not close the home screen"; false; }
 echo "smoke: home (phone) OK"
@@ -454,7 +459,8 @@ shot customize 0; press "Cancel"; sleep 2
 # The quick toolbox repeats the bar's tools, so it is off by default; its customize dialog opens from More and closes.
 step "quick toolbox"; dump
 has "Quick toolbox: drag to move, tap to fold" && { echo "quick toolbox is on the page by default"; false; }
-press "More"; sleep 2; press "Customize quick toolbox"; sleep 2; dump
+# It is set up from Customize toolbar, so all of the toolbar's customizing is in one place.
+press "More"; sleep 2; press "Customize toolbar"; sleep 2; press "Customize quick toolbox"; sleep 2; dump
 has "Suggest the tools I use most" || { echo "customize quick toolbox dialog did not open"; false; }
 press "Cancel"; sleep 2
 echo "smoke: quick toolbox OK"
@@ -539,7 +545,8 @@ menu_press() {
 }
 adb logcat -c
 tap "More"; sleep 2
-menu_press "Tutorials"; sleep 2
+menu_press "Help and feedback"; sleep 2
+press "Tutorials"; sleep 2
 press "Annotate a PDF"; sleep 2
 press "Sample worksheet"; sleep 6
 press "Stop" || true; sleep 2
@@ -560,11 +567,16 @@ sleep 6
 adb exec-out screencap -p > "$OUT/pdf-restarted.png"
 python3 app/android/ci/ink_check.py "$OUT/pdf-before.png" "$OUT/pdf-restarted.png" "$px0" "$py0" "$px1" "$py1" \
   || { echo "the writing on the PDF page was gone after a restart"; false; }
-# The home screen's options offer Import a PDF, and the open notebook's actions with Send as PDF.
-tap "More"; sleep 2; press "Notebooks"; sleep 3
-press "Library options"; sleep 2; dump
-has "Import a PDF" || { echo "no Import a PDF in the home screen's options"; python3 app/android/ci/ui.py "$OUT/ui.xml" --labels; false; }
-press "Open notebook: import, export, sync…"; sleep 2
+# The home screen's New notebook button offers a notebook from a PDF, and More → Share and export
+# offers Send as PDF.
+press "Back to notebooks"; sleep 3
+press "New notebook"; sleep 2; dump
+has "From a PDF" || { echo "no From a PDF under New notebook"; python3 app/android/ci/ui.py "$OUT/ui.xml" --labels; false; }
+adb shell input keyevent 4; sleep 2
+adb shell input keyevent 4; sleep 3; dump
+has "More" || { echo "Back did not return to the notebook from the home screen"; false; }
+tap "More"; sleep 2
+menu_press "Share and export"; sleep 2
 menu_press "Send as PDF…"; sleep 8
 adb shell input keyevent 4; sleep 2
 adb logcat -d > "$OUT/logcat.txt"

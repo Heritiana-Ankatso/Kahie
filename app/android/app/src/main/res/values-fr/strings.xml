@@ -338,7 +338,7 @@
     <string name="tip_pdf">Écrivez sur le PDF. + ajoute une page vierge après celle-ci ; Plus → Texte du PDF copie son texte.</string>
     <string name="tutorial_step">Étape %1$d sur %2$d : %3$s</string>
     <string name="tutorial_skip">Arrêter</string>
-    <string name="tutorial_done">Bravo ! Vous pouvez refaire les tutoriels depuis Plus → Tutoriels.</string>
+    <string name="tutorial_done">Bravo ! Vous pouvez refaire les tutoriels depuis Plus → Aide et signalements → Tutoriels.</string>
     <string name="tut_write_title">Écrire et effacer</string>
     <string name="tut_write_1">Écrivez un mot sur la page avec le stylo.</string>
     <string name="tut_write_2">Choisissez la gomme dans la barre d\'outils.</string>
@@ -347,9 +347,9 @@
     <string name="tut_org_title">Organiser pages et cahiers</string>
     <string name="tut_org_1">Ajoutez une page avec + à côté du numéro de page.</string>
     <string name="tut_org_2">Ouvrez la liste des pages : Plus → Pages.</string>
-    <string name="tut_org_3">Créez un cahier : Plus → Cahiers → Nouveau cahier.</string>
+    <string name="tut_org_3">Créez un cahier : touchez la flèche de retour en haut à gauche, puis Nouveau cahier → Cahier vierge.</string>
     <string name="tut_pdf_title">Annoter un PDF</string>
-    <string name="tut_pdf_1">Ouvrez un PDF : Plus → Cahiers → Importer un PDF, ou essayez une fiche d\'exemple.</string>
+    <string name="tut_pdf_1">Ouvrez un PDF : touchez la flèche de retour en haut à gauche, puis Nouveau cahier → À partir d\'un PDF, ou essayez une fiche d\'exemple.</string>
     <string name="tut_pdf_2">Choisissez le surligneur et passez sur une ligne de texte.</string>
     <string name="tut_pdf_3">Choisissez le stylo et écrivez une réponse sur le PDF.</string>
     <string name="tut_pdf_4">Besoin de place ? Ajoutez une page vierge après celle-ci avec +.</string>

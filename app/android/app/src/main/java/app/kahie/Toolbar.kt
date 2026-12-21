@@ -75,9 +75,8 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         /** Optional modules (Modules.show). */
         val modules: () -> Unit = {},
         val syncStatus: () -> Unit,
-        /** Lasso selection (P1-14), tool options: pencil, brush, eraser modes (P1-10/11), search (P1-32). */
+        /** Lasso selection (P1-14), search (P1-32). */
         val lasso: () -> Unit = {},
-        val toolOptions: () -> Unit = {},
         val search: () -> Unit = {},
         /** The shape tool: pick a shape to draw (2026-12-17). */
         val shapeTool: () -> Unit = {},
@@ -99,8 +98,14 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         val rename: (String) -> Unit = {},
         /** Presenting (Kahie Extras): "laser", "curtain" or "timer". */
         val present: (String) -> Unit = {},
-        /** System-bar full screen on or off. */
-        val fullScreen: () -> Unit = {},
+        /** Every way to send or save the notebook or the page elsewhere (PDF, pictures, Markdown, LaTeX, .kahie). */
+        val shareExport: () -> Unit = {},
+        /** The open notebook's own options (rename, share for sync, save as a template). */
+        val notebookOptions: () -> Unit = {},
+        /** The page shown: rename, size, templates, move, versions, deleted pages, delete. */
+        val pageOptions: () -> Unit = {},
+        /** Help and feedback: tutorials, tips, report a problem. */
+        val help: () -> Unit = {},
     )
 
     companion object {
@@ -1539,6 +1544,20 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = px(8) })
             })
         })
+        // The quick toolbox is set up from here too, so all of the toolbar's customizing is in one place.
+        var dialog: AlertDialog? = null
+        box.addView(TextView(a).apply {
+            text = a.getString(R.string.quick_customize)
+            textSize = 15f
+            setTextColor(color(R.color.kahie_accent))
+            minHeight = dimen(R.dimen.kahie_touch)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(20), 0, px(20), 0)
+            isClickable = true
+            isFocusable = true
+            background = pressable(8 * dp, 0, selected = false)
+            setOnClickListener { dialog?.dismiss(); quickBox?.showEditor() }
+        })
         box.addView(TextView(a).apply {
             text = a.getString(R.string.customize_toolbar_hint)
             textSize = 14f
@@ -1553,7 +1572,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             prefs.edit().putString(ToolbarLayout.PREF, text).apply()
             act.relayout()
         }
-        AlertDialog.Builder(a)
+        dialog = AlertDialog.Builder(a)
             .setTitle(R.string.customize_toolbar)
             .setView(box)
             .setNegativeButton(android.R.string.cancel, null)
@@ -1578,8 +1597,9 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
 
     /**
      * *More → All tools*, the counterpart of Kahie Web's *Tools* panel: every tool by category (Write, Erase and select,
-     * Insert, Maths and shapes, Geometry, and with Kahie Extras Presenting), whether or not it is on the bar, and with
-     * Extras the writing comfort options (pen stabilisation, snapping of tidy shapes to the grid).
+     * Insert, Maths and shapes, Geometry, and with Kahie Extras Presenting), whether or not it is on the bar. Its old
+     * "Writing comfort" switches each have one place now: pen stabilisation in Settings → Kahie Extras, snapping in
+     * Shape recognition.
      */
     private fun showAllTools() {
         val extras = Extras.on(prefs)
@@ -1620,26 +1640,6 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             }
             box.addView(c)
         }
-        if (extras) {
-            box.addView(heading(R.string.tools_comfort))
-            val c = card()
-            c.addView(android.widget.CheckBox(a).apply {
-                text = a.getString(R.string.settings_stabilise)
-                isChecked = prefs.getBoolean(Settings.PEN_STABILISE, false)
-                minHeight = px(44)
-                setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean(Settings.PEN_STABILISE, on).apply() }
-            })
-            c.addView(android.widget.CheckBox(a).apply {
-                text = a.getString(R.string.snap_toggle)
-                isChecked = ink.snapping
-                minHeight = px(44)
-                setOnCheckedChangeListener { _, on ->
-                    ink.snapping = on
-                    prefs.edit().putBoolean(DrawingAidsUi.PREF_SNAP, on).apply()
-                }
-            })
-            box.addView(c)
-        }
         dialog = AlertDialog.Builder(a)
             .setTitle(R.string.all_tools)
             .setView(ScrollView(a).apply { addView(box) })
@@ -1654,19 +1654,22 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
 
     /**
      * *More*, the main menu. At the top, four large shortcuts to what is opened most (pages,
-     * paper, layers, notebooks); under them short lists, one row per action (icon and name), in
+     * paper, layers, share and export); under them short lists, one row per action (icon and name), in
      * titled groups, without repeating what is already on the bar. On a wide screen it opens as a
      * panel under the More button, where the hand already is; on a phone, as a sheet from the bottom.
      */
     private fun showMore(anchor: View) {
+        // The four things opened most, one tap away.
         val shortcuts = listOf(
             MoreItem(R.drawable.ic_m_pages, R.string.pages, action = act.pages),
             MoreItem(R.drawable.ic_m_paper, R.string.paper, action = act.paper),
             MoreItem(R.drawable.ic_m_layers, R.string.layers, action = act.layers),
-            MoreItem(R.drawable.ic_m_notebooks, R.string.notebooks, action = act.notebooks),
+            MoreItem(R.drawable.ic_m_share, R.string.share_export, action = act.shareExport),
         )
         val topBar = !side && !advanced
         val groups = ArrayList<MoreGroup>()
+        // Grouped by what they act on (design pass 2026-12-21, docs/ux-audit.md): what can be added,
+        // selecting, the page, the notebook, the view, the tools, the app. Nothing already on the bar.
         // On a narrow screen the tool row scrolls: the insert tools are listed here as well.
         // Tools hidden with *Customize toolbar* are listed here too, so nothing is out of reach.
         val hidden = if (advanced) emptyList() else barLayout.filter { !it.shown }.map { it.tool }
@@ -1685,8 +1688,25 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             else select += MoreItem(R.drawable.ic_m_cursor, R.string.select_tool, action = act.selectTool)
         }
         select += MoreItem(R.drawable.ic_m_selection, R.string.selection, action = act.selection)
+        // Search is on the bar on a wide top bar and in the advanced bar.
         if (!(topBar && wide) && !advanced) select += MoreItem(R.drawable.ic_m_search, R.string.search, action = act.search)
         groups += MoreGroup(R.string.more_select, select)
+        val page = ArrayList<MoreItem>()
+        page += MoreItem(R.drawable.ic_m_page, R.string.page_options, action = act.pageOptions)
+        if (ink.doc?.pdfSource() != null) {
+            page += MoreItem(R.drawable.ic_m_cursor, R.string.pdf_select, action = act.pdfSelect)
+            page += MoreItem(R.drawable.ic_m_pdf_text, R.string.pdf_text, action = act.pdfText)
+        }
+        page += MoreItem(R.drawable.ic_trash, R.string.clear, danger = true, action = act.clear)
+        groups += MoreGroup(R.string.more_page, page)
+        groups += MoreGroup(R.string.more_notebook, listOf(
+            MoreItem(R.drawable.ic_m_notebooks, R.string.notebook_options, action = act.notebookOptions),
+        ))
+        val view = ArrayList<MoreItem>()
+        view += MoreItem(R.drawable.ic_fit, R.string.fit, action = act.fit)
+        // The simple bars have their own Focus button; focus mode also hides the system bars (full screen).
+        if (advanced) view += MoreItem(R.drawable.ic_focus, R.string.focus_mode, action = act.focus)
+        groups += MoreGroup(R.string.more_view, view)
         val drawing = ArrayList<MoreItem>()
         for (t in hidden.filter { !it.inserts && it != BarTool.LASSO }) {
             val (icon, label) = barToolLook(t)
@@ -1694,9 +1714,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         }
         if (!advanced) drawing += MoreItem(R.drawable.ic_m_shapes, R.string.shapes_title, action = act.toggleShapes)
         drawing += MoreItem(R.drawable.ic_m_toolbar, R.string.all_tools, action = { showAllTools() })
-        drawing += MoreItem(R.drawable.ic_pen, R.string.menu_pen_touch, action = act.toolOptions)
-        if (!advanced) drawing += MoreItem(R.drawable.ic_m_customize, R.string.customize_toolbar, action = { showCustomize() })
-        drawing += MoreItem(R.drawable.ic_m_toolbar, R.string.quick_customize, action = { quickBox?.showEditor() })
+        drawing += MoreItem(R.drawable.ic_m_customize, R.string.customize_toolbar, action = { showCustomize() })
         groups += MoreGroup(R.string.more_tools, drawing)
         // Kahie Extras (off by default): presenting tools, shown only once switched on in Settings.
         if (Extras.on(prefs)) groups += MoreGroup(R.string.more_present, listOf(
@@ -1705,21 +1723,9 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             MoreItem(R.drawable.ic_m_timer, R.string.present_timer, action = { act.present("timer") }),
             MoreItem(R.drawable.ic_m_replay, R.string.present_replay, action = { act.present("replay") }),
         ))
-        val page = ArrayList<MoreItem>()
-        page += MoreItem(R.drawable.ic_fit, R.string.fit, action = act.fit)
-        page += MoreItem(R.drawable.ic_m_fullscreen, R.string.full_screen, action = act.fullScreen)
-        if (advanced) page += MoreItem(R.drawable.ic_focus, R.string.focus_mode, action = act.focus)
-        if (ink.doc?.pdfSource() != null) {
-            page += MoreItem(R.drawable.ic_m_cursor, R.string.pdf_select, action = act.pdfSelect)
-            page += MoreItem(R.drawable.ic_m_pdf_text, R.string.pdf_text, action = act.pdfText)
-        }
-        page += MoreItem(R.drawable.ic_trash, R.string.clear, danger = true, action = act.clear)
-        groups += MoreGroup(R.string.more_page, page)
         groups += MoreGroup(R.string.menu_app, listOf(
             MoreItem(R.drawable.ic_m_settings, R.string.settings, action = act.settings),
-            MoreItem(R.drawable.ic_m_modules, R.string.modules, action = act.modules),
-            MoreItem(R.drawable.ic_m_tutorial, R.string.tutorials, action = act.tutorials),
-            MoreItem(R.drawable.ic_m_report, R.string.report_problem, action = act.report),
+            MoreItem(R.drawable.ic_m_help, R.string.help_feedback, action = act.help),
         ))
 
         var close: () -> Unit = {}
