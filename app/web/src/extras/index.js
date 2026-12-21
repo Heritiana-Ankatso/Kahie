@@ -3,7 +3,8 @@
 // (startTool, hover, render, toolChanged, snapInterp, toolbarButton, dispose), so the app works the same without it.
 
 import { t, addStrings } from '../i18n.js';
-import { registerTemplate } from '../render.js';
+import { registerTemplate, drawWetSegment } from '../render.js';
+import { uid, opAdd, opUpdate } from '../model.js';
 import { STRINGS } from './strings.js';
 import { PAPERS } from './papers.js';
 import { createInstruments } from './instruments.js';
@@ -16,6 +17,8 @@ const ICONS = {
   curtain: '<rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 12h18" /><path d="m9 16 3 2 3-2" />',
   timer: '<path d="M10 2h4" /><path d="M12 14l3-3" /><circle cx="12" cy="14" r="8" />',
   replay: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="m10 9 5 3-5 3z" />',
+  arrow: '<path d="M5 19 19 5" /><path d="M10 5h9v9" />',
+  darrow: '<path d="M5 19 19 5" /><path d="M10 5h9v9" /><path d="M14 19H5v-9" />',
   toolbox: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9L6.9 19.1a2.1 2.1 0 0 1-3-3l7.7-7.7a6 6 0 0 1 7.9-7.9z" />',
 };
 function toolIcon(name, size = 22) {
@@ -37,6 +40,47 @@ export function create(ed) {
   const snap = (v) => Math.round(v / GRID_STEP) * GRID_STEP;
   const snapPt = (p) => [snap(p[0]), snap(p[1])];
 
+  // The line style of the next strokes and arrows; also applied to the strokes selected now (one undo step).
+  function setLineStyle(v) {
+    ed.settings.lineStyle = v;
+    const next = ed.selectedItems().filter((it) => it.type === 'stroke').map((it) => {
+      const { dash, ...rest } = it;
+      return v === 'solid' ? rest : { ...rest, dash: v };
+    });
+    if (next.length) ed.apply(opUpdate(ed.page, next));
+  }
+
+  // Arrow tools: drag a straight line with a head at the end (or at both ends).
+  function arrowStart(wx, wy, base) {
+    const both = ed.tool === 'darrow';
+    const color = ed.currentColor(), width = ed.currentWidth();
+    const a = [wx, wy];
+    let b = a;
+    const draw = () => {
+      ed.clearWet(); ed.prepWet();
+      drawWetSegment(ed.wctx, [a[0], a[1], 0.5], [b[0], b[1], 0.5], width, color, false);
+    };
+    draw();
+    return {
+      ...base, kind: 'ext',
+      move(ev, mx, my) { b = [mx, my]; draw(); },
+      up() {
+        if (Math.hypot(b[0] - a[0], b[1] - a[1]) * ed.view.s >= 12) {
+          let ip = { kind: 'line', a, b };
+          if (api.snapInterp) ip = api.snapInterp(ip);
+          const item = {
+            id: uid(), type: 'stroke', tool: 'pen', color, width, points: [[ip.a[0], ip.a[1], 0.5], [ip.b[0], ip.b[1], 0.5]],
+            interp: { ...ip, show: true }, arrow: both ? 'both' : 'end',
+          };
+          if (ed.settings.lineStyle && ed.settings.lineStyle !== 'solid') item.dash = ed.settings.lineStyle;
+          ed.apply(opAdd(ed.page, [item]));
+        }
+        requestAnimationFrame(() => { if (!ed.action) ed.clearWet(); });
+      },
+      cancel() { ed.clearWet(); },
+    };
+  }
+
   const api = {
     // Called by the editor once its page is built.
     attach() {
@@ -55,6 +99,8 @@ export function create(ed) {
       return [
         mk('ruler', 'geometry', 'ruler', t('exRuler'), { active: () => !!inst?.isOn('ruler'), run: () => { inst.toggle('ruler'); refresh(); } }),
         mk('protractor', 'geometry', 'protractor', t('exProtractor'), { active: () => !!inst?.isOn('protractor'), run: () => { inst.toggle('protractor'); refresh(); } }),
+        mk('arrow', 'geometry', 'arrow', t('exArrow'), { kind: 'tool' }),
+        mk('darrow', 'geometry', 'darrow', t('exDArrow'), { kind: 'tool' }),
         mk('laser', 'present', 'laser', t('exLaser'), { kind: 'tool' }),
         mk('curtain', 'present', 'curtain', t('exCurtain'), { active: () => !!present?.isOn('curtain'), run: () => { present.curtain(); refresh(); } }),
         mk('timer', 'present', 'timer', t('exTimer'), { active: () => !!present?.isOn('timer'), run: () => { present.timer(); refresh(); } }),
@@ -75,7 +121,12 @@ export function create(ed) {
         };
         const lbl = document.createElement('span');
         lbl.className = 'tp-lead'; lbl.textContent = t('exStab');
-        wrap.replaceChildren(lbl,
+        const ls = document.createElement('span');
+        ls.className = 'tp-lead'; ls.textContent = t('exLineStyle');
+        const style = (ed.settings.lineStyle || 'solid');
+        wrap.replaceChildren(ls,
+          ...[['solid', 'exSolid'], ['dashed', 'exDashed'], ['dotted', 'exDotted']].map(([v, k]) => chip(t(k), style === v, () => setLineStyle(v))),
+          lbl,
           ...[[0, 'exStabOff'], [1, 'exStabLight'], [2, 'exStabStrong']].map(([v, k]) => chip(t(k), (ed.settings.stabilize | 0) === v, () => { ed.settings.stabilize = v; })),
           chip(t('exSnap'), !!ed.settings.snapGrid, () => { ed.settings.snapGrid = !ed.settings.snapGrid; }));
       };
@@ -86,6 +137,7 @@ export function create(ed) {
     // The pen on the ruler's edge, and the laser pointer, take the pointer before the normal tools.
     startTool(e, wx, wy, sx, sy, base) {
       if (ed.tool === 'laser') return present.laserStart(e, wx, wy, sx, sy, base);
+      if (ed.tool === 'arrow' || ed.tool === 'darrow') return arrowStart(wx, wy, base);
       return inst?.startEdge(e, wx, wy, base) || null;
     },
     hover(e, sx, sy) { if (ed.tool === 'laser') present?.laserHover(e, sx, sy); },

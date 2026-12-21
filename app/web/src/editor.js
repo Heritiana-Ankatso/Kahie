@@ -888,6 +888,8 @@ export class Editor {
       points: finishPoints(a.pts, this.view.s),
     };
     if (interp) item.interp = { ...interp, show: true };
+    // Dashed or dotted ink: chosen in the Extras' tool options; solid (nothing stored) otherwise.
+    if (this.ext && this.settings.lineStyle && this.settings.lineStyle !== 'solid') item.dash = this.settings.lineStyle;
     this.apply(opAdd(this.page, [item]));
     // Clear the wet layer once the committed stroke is on the main canvas.
     requestAnimationFrame(() => { if (!this.action) this.clearWet(); });

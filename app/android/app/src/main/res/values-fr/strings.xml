@@ -419,6 +419,7 @@
     <string name="paper_squares5">Petits carreaux 5 mm, marge</string>
     <string name="paper_grid">Quadrillage</string>
     <string name="paper_dots">Points</string>
+    <string name="paper_axes">Repère (quadrillage avec axes)</string>
     <string name="paper_graph_blue">Millimétré (bleu)</string>
     <string name="paper_graph_red">Millimétré (rouge)</string>
     <string name="paper_graph_grey">Papier quadrillé (gris)</string>

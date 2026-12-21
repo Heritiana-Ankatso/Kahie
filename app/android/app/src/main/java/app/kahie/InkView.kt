@@ -943,7 +943,7 @@ class InkView(context: Context) : View(context) {
     /** Paper pattern of an infinite canvas, drawn only where visible (none when far out). */
     private fun drawInfiniteTemplate(canvas: Canvas, template: String, v: RectF) {
         val step = when (template) {
-            "grid", "dots" -> 24f
+            "grid", "dots", "axes" -> 24f
             "graph" -> 794f / 210f * 10f
             "lined" -> 32f
             "squares5", "seyes", "graph_red", "graph_grey" -> Paper.gridStep(template) ?: return
