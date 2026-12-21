@@ -2,6 +2,7 @@
 
 import { t, getLang } from './i18n.js';
 import { icon } from './icons.js';
+import { PAGE_SIZES, CUSTOM_MM, customSizeFromMm, sizeToMm } from './model.js';
 
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
@@ -94,6 +95,29 @@ export function choiceGroup(values, current, groupLabel, onPick, labelOf = t) {
     class: 'choice' + (v === current ? ' active' : ''), type: 'button', role: 'radio', 'aria-checked': String(v === current), tabindex: v === current ? '0' : '-1',
     onclick: (e) => { onPick(v); mark(e.currentTarget.parentNode, e.currentTarget); },
   }, labelOf(v))));
+}
+
+// Paper size chooser shared by "New page" and "Page setup": the named sizes, a custom size in millimetres and the
+// infinite canvas. `state` is { size, w, h } and is updated as the person chooses (w and h in page units, for 'custom').
+export function sizePicker(state, groupLabel = t('size')) {
+  const mmField = (label, value, onInput) => h('label', { class: 'mm-field' }, label,
+    h('input', { class: 'field', type: 'number', inputmode: 'decimal', min: CUSTOM_MM.min, max: CUSTOM_MM.max, step: 'any', value, 'aria-label': label,
+      oninput: (e) => onInput(parseFloat(e.target.value)) }), ' mm');
+  const cur = state.size === 'custom' && state.w ? sizeToMm(state) : { w: 210, h: 297 };
+  const mm = { ...cur };
+  const note = h('p', { class: 'mm-note', role: 'status' });
+  const apply = () => {
+    const sz = customSizeFromMm(mm.w, mm.h);
+    if (sz) { state.w = sz.w; state.h = sz.h; }
+    note.textContent = sz ? '' : t('customBad', CUSTOM_MM.min, CUSTOM_MM.max);
+  };
+  const box = h('div', { class: 'mm-row' }, mmField(t('width'), mm.w, (v) => { mm.w = v; apply(); }), ' × ', mmField(t('height'), mm.h, (v) => { mm.h = v; apply(); }), note);
+  const show = () => { box.hidden = state.size !== 'custom'; };
+  show();
+  const group = choiceGroup([...Object.keys(PAGE_SIZES), 'custom'], state.size, groupLabel, (v) => {
+    state.size = v; if (v === 'custom') apply(); show();
+  }, (v) => (v === 'custom' ? t('customSize') : t(v)));
+  return h('div', {}, group, box);
 }
 
 // Keyboard shortcuts help (also shown from the library and editor menus, and with "?").

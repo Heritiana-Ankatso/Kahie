@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { newPage, History, opAdd, opRemove, opBatch, invert, EXTRA_TEMPLATES, normaliseImport, newNotebook } from '../src/model.js';
+import { newPage, History, opAdd, opRemove, opBatch, invert, EXTRA_TEMPLATES, TEMPLATES, normaliseImport, newNotebook } from '../src/model.js';
 import { erasePieces, pathLength } from '../src/ink.js';
 
 const stroke = (id, points) => ({ id, type: 'stroke', tool: 'pen', color: '#000', width: 3, points });
@@ -59,11 +59,12 @@ test('history: an empty batch is ignored', () => {
 // ---- papers ----
 test('a page keeps an extra paper name through import, even without the extras', () => {
   const nb = newNotebook('x');
-  const p = { ...newPage(nb.id, { template: 'cornell' }) };
+  const p = { ...newPage(nb.id, { template: 'planner' }) };
   const out = normaliseImport({ notebooks: [nb], pages: [p, { ...p, template: 'nonsense' }] });
-  assert.equal(out.pages[0].template, 'cornell');
+  assert.equal(out.pages[0].template, 'planner');
   assert.equal(out.pages[1].template, 'blank');
-  assert.ok(EXTRA_TEMPLATES.includes('seyes'));
+  assert.ok(EXTRA_TEMPLATES.includes('music'));
+  assert.ok(TEMPLATES.includes('seyes') && TEMPLATES.includes('cornell'), 'Seyès and Cornell are in the default app, as on Android');
 });
 
 test('extra papers: every drawer returns lines inside the page, and texts are readable sizes', async () => {
@@ -75,13 +76,19 @@ test('extra papers: every drawer returns lines inside the page, and texts are re
     assert.ok(lines.length > 5, name + ' has lines');
     for (const l of lines) for (const q of [l.a, l.b]) assert.ok(q[0] >= -0.01 && q[0] <= paper.w + 0.01 && q[1] >= -0.01 && q[1] <= paper.h + 0.01, `${name}: line point ${q} on the paper`);
     for (const tx of texts) assert.ok(tx.size >= 12 && tx.x >= 0 && tx.y <= paper.h, `${name}: text "${tx.s}" fits`);
-    // On an infinite canvas only Seyès draws; the others stay blank rather than guessing a size.
+    // On an infinite canvas only the ruled and squared papers draw (as on Android); the others stay blank rather than guessing a size.
     const inf = draw({ x: -500, y: -500, w: 1000, h: 1000 }, null);
-    if (name !== 'seyes') assert.deepEqual(inf.lines, []);
+    if (!['squares5', 'graph', 'graph_red', 'graph_grey'].includes(name)) assert.deepEqual(inf.lines, []);
+    else assert.ok(inf.lines.length > 5, name + ' draws on an infinite canvas');
   }
-  const { lines } = PAPERS.seyes({ x: 0, y: 0, w: 100, h: 100 });
-  const ys = lines.filter((l) => l.a[1] === l.b[1]).map((l) => l.a[1]);
-  assert.ok(Math.abs(ys[1] - ys[0] - 2 * MM) < 0.01, 'a line every 2 mm');
+  const { BASIC_PAPERS } = await import('../src/papers.js');
+  assert.deepEqual(Object.keys(BASIC_PAPERS).sort(), ['cornell', 'seyes']);
+  for (const [name, draw] of Object.entries(BASIC_PAPERS)) assert.ok(draw({ x: 0, y: 0, ...paper }, paper).lines.length > 5, name + ' draws');
+  const { lines } = BASIC_PAPERS.seyes({ x: 0, y: 0, w: 100, h: 100 }, null);
+  const ys = [...new Set(lines.filter((l) => l.a[1] === l.b[1]).map((l) => Math.round(l.a[1] * 100) / 100))].sort((a, b) => a - b);
+  assert.ok(Math.abs(ys[1] - ys[0] - 2 * MM) < 0.02, 'a line every 2 mm');
+  const sq = PAPERS.squares5({ x: 0, y: 0, ...paper }, paper).lines.filter((l) => l.a[0] === l.b[0]).map((l) => l.a[0]);
+  assert.ok(Math.abs(sq[1] - sq[0] - 5 * MM) < 0.01, 'squares every 5 mm');
 });
 
 // ---- instruments ----

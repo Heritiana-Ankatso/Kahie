@@ -1,9 +1,9 @@
 // Page editor: canvas view, stylus/touch/mouse input, tools, selection, inline editors.
 
 import { t } from './i18n.js';
-import { h, modal, menu, toast, pickFile, readAsDataURL, confirmBox, showHelp, choiceGroup } from './ui.js';
+import { sizePicker, h, modal, menu, toast, pickFile, readAsDataURL, confirmBox, showHelp, choiceGroup } from './ui.js';
 import { icon } from './icons.js';
-import { History, opAdd, opRemove, opUpdate, opBatch, uid, itemBounds, interpPoints, translateItem, rectsIntersect, unionBounds, TEMPLATES, PAGE_SIZES } from './model.js';
+import { History, opAdd, opRemove, opUpdate, opBatch, uid, itemBounds, interpPoints, translateItem, rectsIntersect, unionBounds, TEMPLATES } from './model.js';
 import { finishPoints, hitPolyline, segmentHitsPolyline, erasePieces } from './ink.js';
 import { recognize } from './shapes.js';
 import { barColors, addCustom, setAt, customMax, MAX_CUSTOM } from './palette.js';
@@ -411,15 +411,18 @@ export class Editor {
   // Paper and size of this page. Pages imported from a PDF keep the PDF's size.
   async pageSetup() {
     const p = this.page;
-    let template = p.template, size = p.size;
-    const custom = p.size === 'custom';
+    let template = p.template;
+    const sz = { size: p.size, w: p.w, h: p.h };
+    const fixed = !!p.background?.pdf; // a page imported from a PDF keeps the PDF's size
     const ok = await modal(t('pageSetup').replace(/…$/, ''), h('div', {},
       h('h3', {}, t('template')), choiceGroup([...TEMPLATES, ...extraTemplateNames()], template, t('template'), (v) => (template = v)),
-      custom ? null : [h('h3', {}, t('size')), choiceGroup(Object.keys(PAGE_SIZES), size, t('size'), (v) => (size = v))]),
+      fixed ? null : [h('h3', {}, t('size')), sizePicker(sz)]),
     [{ label: t('cancel'), value: false }, { label: t('ok'), value: true, primary: true }]);
-    if (!ok || (template === p.template && size === p.size)) return;
-    const resized = size !== p.size;
-    p.template = template; p.size = size;
+    if (!ok) return;
+    const resized = !fixed && (sz.size !== p.size || (sz.size === 'custom' && (sz.w !== p.w || sz.h !== p.h)));
+    if (template === p.template && !resized) return;
+    p.template = template;
+    if (resized) { p.size = sz.size; if (sz.size === 'custom') { p.w = sz.w; p.h = sz.h; } else { delete p.w; delete p.h; } }
     this.markDirty();
     if (resized) this.fit(); else this.requestRender();
   }

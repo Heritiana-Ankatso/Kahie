@@ -1840,6 +1840,17 @@ class InkView(context: Context) : View(context) {
 
     fun zoomBy(f: Float) = zoomAt(width / 2f, height / 2f, max(0.1f, f))
 
+    /** Keys of everything on the page in the order the replay shows it: pictures and plots, then the ink, then files, text and maths. */
+    fun replayKeys(): List<String> =
+        images.map { it.key } + plots.map { it.key } + order.filter { paths.containsKey(it) } +
+            attachments.map { it.key } + texts.map { it.block.key } + maths.map { it.key }
+
+    /** Page replay (Kahie Extras): leave out the items with these keys; null shows everything again. */
+    fun replayHide(keys: Set<String>?) {
+        hidden = keys ?: emptySet()
+        invalidate()
+    }
+
     /** Centre of the visible part of the page, in page units (where new images go). */
     fun visibleCentre(): FloatArray = floatArrayOf(toPageX(width / 2f), toPageY(height / 2f))
 
