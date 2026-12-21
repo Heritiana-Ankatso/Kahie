@@ -258,7 +258,10 @@ class MainActivity : Activity() {
                 override fun pageActions(index: Int) = showPageActions()
                 override fun setShown(show: Boolean) = setPagePanelShown(show)
                 override fun movePage(from: Int, gap: Int) = movePageTo(from, gap)
+                override fun viewport() = ink.viewportOnPage()
+                override fun centerOn(fx: Float, fy: Float) = ink.centerOnPage(fx, fy)
             })
+            ink.onViewChanged = { pagePanel?.viewChanged() }
             pagePanel = panel
             val content = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             content.addView(panel.view, LinearLayout.LayoutParams(panelWidth, ViewGroup.LayoutParams.MATCH_PARENT))

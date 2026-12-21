@@ -728,6 +728,34 @@ class InkView(context: Context) : View(context) {
         val t0 = System.nanoTime()
         drawAll(canvas)
         Diagnostics.time("page draw", (System.nanoTime() - t0) / 1e6)
+        val v = floatArrayOf(s, ox, oy, width.toFloat(), height.toFloat())
+        if (!v.contentEquals(lastView)) { lastView = v; onViewChanged() }
+    }
+
+    /** Called after a frame when the zoom, the pan or the size changed (the page panel's viewport box follows it). */
+    var onViewChanged: () -> Unit = {}
+    private var lastView = FloatArray(0)
+
+    /**
+     * The part of the page in view as fractions of the page (left, top, right, bottom, 0..1) and
+     * the page's width over its height, or null on an endless page (no fixed sheet to show it on).
+     */
+    fun viewportOnPage(): FloatArray? {
+        if (infinite || width == 0 || pageW <= 0f || pageH <= 0f) return null
+        val l = (toPageX(0f) / pageW).coerceIn(0f, 1f)
+        val t = (toPageY(0f) / pageH).coerceIn(0f, 1f)
+        val r = (toPageX(width.toFloat()) / pageW).coerceIn(0f, 1f)
+        val b = (toPageY(height.toFloat()) / pageH).coerceIn(0f, 1f)
+        return floatArrayOf(l, t, r, b, pageW / pageH)
+    }
+
+    /** Move the view so the point ([fx], [fy]) (fractions of the page) is at its centre, keeping the zoom. */
+    fun centerOnPage(fx: Float, fy: Float) {
+        if (infinite || width == 0) return
+        slide?.cancel()
+        ox = width / 2f - fx * pageW * s
+        oy = height / 2f - fy * pageH * s
+        invalidate()
     }
 
     /**

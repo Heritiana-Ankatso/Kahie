@@ -12,6 +12,7 @@ import { drawPage, drawItem, drawWetSegment, drawStroke, pageSize, textHeight, s
 import { onMathReady, texToSvg } from './mathtex.js';
 import { onPdfReady } from './pdfbg.js';
 import { compile } from './expr.js';
+import { PagePanel } from './pagepanel.js';
 import { pageToPngBlob, pageToSvg, download, safeName, printPages } from './export.js';
 
 export const COLORS = ['#1d1d1f', '#2b59c3', '#d1495b', '#2a9d8f', '#e09f3e'];
@@ -20,8 +21,8 @@ const WIDTHS = { pen: [1.6, 3, 6], highlighter: [12, 20, 32], eraser: [8, 18, 40
 const MATH_SNIPPETS = ['\\frac{a}{b}', '\\sqrt{x}', 'x^{2}', 'x_{n}', '\\int_{a}^{b}', '\\sum_{k=1}^{n}', '\\lim_{x\\to 0}', '\\pi', '\\le', '\\ge', '\\ne', '\\infty', '\\to', '\\vec{u}', '\\in', '\\mathbb{R}'];
 
 export class Editor {
-  constructor(root, { page, notebook, pageIds, settings, saveSettings, save, back, goto, addPage, extras = null, openExtras = null }) {
-    Object.assign(this, { root, page, notebook, pageIds, settings, saveSettings, saveFn: save, back, goto, addPage, openExtras });
+  constructor(root, { page, notebook, pageIds, pages = null, settings, saveSettings, save, back, goto, addPage, extras = null, openExtras = null }) {
+    Object.assign(this, { root, page, notebook, pageIds, pages, settings, saveSettings, saveFn: save, back, goto, addPage, openExtras });
     this.history = new History(page);
     this.view = { s: 1, ox: 0, oy: 0 };
     this.tool = settings.tool || 'pen';
@@ -64,6 +65,7 @@ export class Editor {
     this.ext?.dispose?.();
     this.cleanup.forEach((f) => f());
     this.stripFades?.disconnect();
+    this.panel?.destroy();
     setImageLoadHandler(() => {});
   }
 
@@ -85,7 +87,8 @@ export class Editor {
     this.main = h('canvas', { class: 'main' });
     this.overlay = h('div', { class: 'overlay' });
     this.stage = h('div', { class: 'stage', tabindex: '0', 'aria-label': t('page') }, this.main, this.wet, this.overlay);
-    this.root.append(top, this.toolbar, this.stage);
+    this.panel = this.pages ? new PagePanel(this, this.pages, (id) => this.goto(id)) : null;
+    this.root.append(top, this.toolbar, h('div', { class: 'editor-body' }, ...(this.panel ? [this.panel.el] : []), this.stage));
     this.ctx = this.main.getContext('2d');
     // The wet layer is a transparent canvas under the overlay, so it must be an ordinary 2D context.
     // A desynchronized (low-latency) context may skip compositing with what lies below it: on some Android
@@ -467,6 +470,25 @@ export class Editor {
     this.requestRender();
   }
 
+  // The part of the sheet in view as fractions of it [left, top, right, bottom], or null on an endless page.
+  viewFractions() {
+    const paper = pageSize(this.page);
+    if (!paper || !this.W) return null;
+    const [x0, y0] = this.toWorld(0, 0), [x1, y1] = this.toWorld(this.W, this.H);
+    const c = (v) => Math.max(0, Math.min(1, v));
+    return [c(x0 / paper.w), c(y0 / paper.h), c(x1 / paper.w), c(y1 / paper.h)];
+  }
+
+  // Move the view so a point of the sheet (fractions of it) is at the centre, keeping the zoom.
+  centerOnFraction(fx, fy) {
+    const paper = pageSize(this.page);
+    if (!paper) return;
+    this.userMoved = true;
+    const c = (v) => Math.max(0, Math.min(1, v));
+    this.view = { s: this.view.s, ox: this.W / 2 - c(fx) * paper.w * this.view.s, oy: this.H / 2 - c(fy) * paper.h * this.view.s };
+    this.requestRender();
+  }
+
   toWorld(sx, sy) { return [(sx - this.view.ox) / this.view.s, (sy - this.view.oy) / this.view.s]; }
   toScreen(wx, wy) { return [wx * this.view.s + this.view.ox, wy * this.view.s + this.view.oy]; }
   localXY(e) { const r = this.stage.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
@@ -487,6 +509,7 @@ export class Editor {
   render() {
     const { ctx, dpr, view } = this;
     if (!ctx || !this.W) return;
+    this.panel?.update();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = getComputedStyle(this.stage).getPropertyValue('--desk').trim() || '#e8ebf0';
     ctx.fillRect(0, 0, this.main.width, this.main.height);
@@ -575,6 +598,7 @@ export class Editor {
 
   markDirty() {
     this.dirty = true;
+    this.panel?.touched();
     this.page.updated = Date.now();
     this.setStatus('saving');
     clearTimeout(this.saveTimer);

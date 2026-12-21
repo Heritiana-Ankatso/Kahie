@@ -345,7 +345,7 @@ async function showPage(id, my) {
   if (my !== routeSeq) return;
   app.className = 'view-editor';
   editor = new Editor(app, {
-    page, notebook: nb, pageIds: pages.map((p) => p.id), settings,
+    page, notebook: nb, pageIds: pages.map((p) => p.id), pages, settings,
     saveSettings, extras, openExtras,
     save: async (p) => { await store.putPage(p); nb.updated = Date.now(); await store.putNotebook(nb); },
     back: () => go(`#/nb/${nb.id}`),
