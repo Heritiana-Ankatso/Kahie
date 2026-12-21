@@ -24,7 +24,8 @@ private class Dot(val x: Float, val y: Float, val t: Long)
 
 /**
  * Presenting tools (Kahie Extras, shown in *More → Presenting* only when Extras is on): a laser
- * pointer, a curtain to reveal the page bit by bit, and a countdown timer. They float over the page
+ * pointer, a curtain to reveal the page bit by bit, a countdown timer, and a replay of the page
+ * (its items shown again one by one, in the order they were made). They float over the page
  * and never write to the notebook. Each is on or off on its own; the activity's page frame holds them.
  * Not tried on a real tablet: written and compiled with the rest of the app, drawn by plain views.
  */
@@ -33,18 +34,24 @@ class Presenting(private val a: Activity, private val page: FrameLayout) {
     private var laser: View? = null
     private var curtain: View? = null
     private var timer: View? = null
+    private var replay: View? = null
+    /** The page's ink view, which the replay asks to hide and show items. */
+    var ink: InkView? = null
 
     fun start(kind: String) {
         when (kind) {
             "laser" -> if (laser == null) showLaser()
             "curtain" -> if (curtain == null) showCurtain()
             "timer" -> if (timer == null) showTimer()
+            "replay" -> if (replay == null) showReplay()
         }
     }
 
     fun stopAll() {
-        for (v in listOfNotNull(laser, curtain, timer)) page.removeView(v)
+        for (v in listOfNotNull(laser, curtain, timer, replay)) page.removeView(v)
         laser = null; curtain = null; timer = null
+        if (replay != null) ink?.replayHide(null)
+        replay = null
     }
 
     private fun full() = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -208,6 +215,81 @@ class Presenting(private val a: Activity, private val page: FrameLayout) {
         page.addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = (12 * dp).toInt() })
         timer = card
+    }
+
+    // ---------- replay ----------
+
+    /** Shows the page's items again one by one, in the order they were made; the page cannot be edited meanwhile. */
+    private fun showReplay() {
+        val view = ink ?: return
+        val keys = view.replayKeys()
+        if (keys.isEmpty()) { Toast.makeText(a, R.string.present_replay_empty, Toast.LENGTH_SHORT).show(); return }
+        val st = ReplayState(keys.size)
+        val handler = Handler(Looper.getMainLooper())
+        val count = TextView(a).apply {
+            textSize = 16f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setTextColor(a.getColor(R.color.kahie_on_surface))
+            setPadding((8 * dp).toInt(), 0, (8 * dp).toInt(), 0)
+            minWidth = (72 * dp).toInt()
+            gravity = Gravity.CENTER
+        }
+        val play = Button(a).apply { isAllCaps = false }
+        fun refresh() {
+            view.replayHide(st.hiddenKeys(keys))
+            count.text = "${st.shown} / ${st.total}"
+            play.text = if (st.playing) "❚❚" else "▶"
+            play.contentDescription = a.getString(if (st.playing) R.string.present_replay_pause else R.string.present_replay_play)
+        }
+        lateinit var tick: Runnable
+        tick = Runnable {
+            st.step()
+            refresh()
+            if (st.playing) handler.postDelayed(tick, 550)
+        }
+        fun halt() { st.pause(); handler.removeCallbacks(tick) }
+        fun small(label: String, desc: Int, act: () -> Unit) = Button(a).apply {
+            text = label
+            isAllCaps = false
+            contentDescription = a.getString(desc)
+            minWidth = (44 * dp).toInt(); minimumWidth = (44 * dp).toInt()
+            setOnClickListener { act() }
+        }
+        val card = object : LinearLayout(a) {
+            override fun onDetachedFromWindow() { handler.removeCallbacks(tick); super.onDetachedFromWindow() }
+        }.apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            val pad = (8 * dp).toInt()
+            setPadding(pad, pad / 2, pad, pad / 2)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(a.getColor(R.color.kahie_surface)); cornerRadius = 16 * dp
+                setStroke((1 * dp).toInt(), a.getColor(R.color.kahie_divider))
+            }
+            elevation = 6 * dp
+        }
+        play.setOnClickListener {
+            handler.removeCallbacks(tick)
+            st.toggle()
+            if (st.playing) handler.postDelayed(tick, 550)
+            refresh()
+        }
+        card.addView(small("⏮", R.string.present_replay_restart) { halt(); st.restart(); refresh() })
+        card.addView(small("◀", R.string.present_replay_prev) { halt(); st.back(); refresh() })
+        card.addView(play)
+        card.addView(small("▶", R.string.present_replay_next) { halt(); st.step(); refresh() })
+        card.addView(count)
+        card.addView(small("×", R.string.present_timer_close) { halt(); view.replayHide(null); page.removeView(replay); replay = null })
+        val box = FrameLayout(a)
+        // An empty layer takes every touch, so the page is not edited while it replays.
+        box.addView(View(a).apply { isClickable = true }, full())
+        box.addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = (16 * dp).toInt() })
+        page.addView(box, full())
+        replay = box
+        st.play()
+        refresh()
+        handler.postDelayed(tick, 550)
     }
 
     private fun beep() {

@@ -112,4 +112,24 @@ class ToolSettingsTest {
         // Settings saved before line styles existed still read.
         assertEquals("solid", ToolSettings.decode("pen,5.0,ff000000").dash(ToolKey.PEN))
     }
+
+    @Test fun theAdvancedDashPatternIsKeptPerToolSavedAndClamped() {
+        val t = ToolSettings()
+        assertEquals(1f, t.dashLength(ToolKey.PEN), 0f)
+        t.setDash(ToolKey.PEN, "dashed")
+        t.setDashPattern(ToolKey.PEN, 2f, 0.5f)
+        t.setDashPattern(ToolKey.BRUSH, 99f, 0f)
+        t.setDashPattern(ToolKey.ERASER_AREA, 2f, 2f)
+        assertEquals(1f, t.dashGap(ToolKey.ERASER_AREA), 0f)
+        assertEquals(1f, t.dashLength(ToolKey.PENCIL), 0f)
+        val u = ToolSettings.decode(t.encode())
+        assertEquals(2f, u.dashLength(ToolKey.PEN), 0f)
+        assertEquals(0.5f, u.dashGap(ToolKey.PEN), 0f)
+        assertEquals(ToolSettings.DASH_SCALE_MAX, u.dashLength(ToolKey.BRUSH), 0f)
+        assertEquals(ToolSettings.DASH_SCALE_MIN, u.dashGap(ToolKey.BRUSH), 0f)
+        assertEquals("dashed", u.dash(ToolKey.PEN))
+        // A usual pattern adds nothing to the saved text, and bad values read as the usual one.
+        assertEquals("pen,3.0,ff1d1d1f", ToolSettings().encode().split(';')[0])
+        assertEquals(1f, ToolSettings.decode("pen,5.0,ff000000,dashed,abc,NaN").dashLength(ToolKey.PEN), 0f)
+    }
 }

@@ -147,6 +147,8 @@
         "color": { "$ref": "#/$defs/color" },
         "width": { "type": "number", "minimum": 0 },
         "dash": { "enum": ["solid", "dashed", "dotted"], "default": "solid", "description": "Line style. Dashed and dotted strokes are drawn along their centre line (or their shape's outline) with an even width. Absent means solid; readers that do not know it draw the stroke solid." },
+        "dashLen": { "type": "number", "minimum": 0.25, "maximum": 4, "default": 1, "description": "Advanced: stretch of the dashes of a dashed stroke (1 = the usual pattern; dots ignore it). Absent means 1." },
+        "dashGap": { "type": "number", "minimum": 0.25, "maximum": 4, "default": 1, "description": "Advanced: stretch of the gaps between the dashes or dots. Absent means 1." },
         "points": { "type": "array", "description": "Ink as displayed: the raw ink (never modified, ADR-0003) with any move, scale or rotation applied.", "items": { "$ref": "#/$defs/point" } },
         "interp": {
           "description": "Recognised shape; when show is true it is displayed instead of the raw ink.",

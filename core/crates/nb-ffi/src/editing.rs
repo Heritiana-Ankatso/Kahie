@@ -238,6 +238,7 @@ impl PageDoc {
             color: cur.color,
             width: cur.width,
             dash: cur.dash,
+            dash_scale: cur.dash_scale,
             points,
             interp: None,
             frame: IDENTITY,

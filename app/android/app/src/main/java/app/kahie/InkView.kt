@@ -165,6 +165,11 @@ class InkView(context: Context) : View(context) {
     var lineDash: String
         get() = toolSettings.dash(keyOf(if (tool == Tool.HIGHLIGHTER) Tool.HIGHLIGHTER else nib))
         set(v) = toolSettings.setDash(keyOf(if (tool == Tool.HIGHLIGHTER) Tool.HIGHLIGHTER else nib), v)
+    /** Advanced: stretch of the dashes and of the gaps of the tool in use (1 = the usual pattern). */
+    val lineDashLength: Float get() = toolSettings.dashLength(keyOf(if (tool == Tool.HIGHLIGHTER) Tool.HIGHLIGHTER else nib))
+    val lineDashGap: Float get() = toolSettings.dashGap(keyOf(if (tool == Tool.HIGHLIGHTER) Tool.HIGHLIGHTER else nib))
+    fun setLineDashPattern(length: Float, gap: Float) =
+        toolSettings.setDashPattern(keyOf(if (tool == Tool.HIGHLIGHTER) Tool.HIGHLIGHTER else nib), length, gap)
     var highlighterWidth: Double
         get() = toolSettings.size(ToolKey.HIGHLIGHTER)
         set(v) = toolSettings.setSize(ToolKey.HIGHLIGHTER, v)
@@ -647,15 +652,48 @@ class InkView(context: Context) : View(context) {
         animateOx(ox, target)
     }
 
-    private fun animateOx(from: Float, to: Float) {
+    private fun animateOx(from: Float, to: Float) = animateAxis(from, to, vertical = false)
+
+    private fun animateAxis(from: Float, to: Float, vertical: Boolean) {
         slide?.cancel()
         if (from == to) { invalidate(); return }
         slide = android.animation.ValueAnimator.ofFloat(from, to).apply {
             duration = 220
             interpolator = android.view.animation.DecelerateInterpolator()
-            addUpdateListener { ox = it.animatedValue as Float; invalidate() }
+            addUpdateListener {
+                if (vertical) oy = it.animatedValue as Float else ox = it.animatedValue as Float
+                invalidate()
+            }
             start()
         }
+    }
+
+    /**
+     * End of a pan in vertical mode: pulled far enough past the bottom (or top) edge of the page,
+     * the next (or previous) page turns in; otherwise the page settles back inside its edges.
+     */
+    private fun settleVertical() {
+        if (infinite) return
+        val gap = 16 * density
+        val ph = pageH * s
+        // Resting range of the page's top edge: pinned at the margin when the page fits.
+        val lo = if (ph + 2 * gap <= height) gap else height - gap - ph
+        val hi = gap
+        val threshold = height * 0.15f
+        val dir = when {
+            lo - oy > threshold -> 1 // page bottom pulled up: continue to the next page
+            oy - hi > threshold -> -1
+            else -> 0
+        }
+        if (dir != 0 && onPageTurn(dir)) {
+            fit()
+            // Moving back lands on the end of the previous page, as if scrolling on.
+            val target = if (dir < 0) min(gap, height - gap - pageH * s) else oy
+            oy = target
+            animateAxis(target + dir * height, target, vertical = true)
+            return
+        }
+        animateAxis(oy, oy.coerceIn(lo, hi), vertical = true)
     }
 
     private fun minZoom() = if (infinite) 0.05f * density else 0.15f * density
@@ -690,6 +728,34 @@ class InkView(context: Context) : View(context) {
         val t0 = System.nanoTime()
         drawAll(canvas)
         Diagnostics.time("page draw", (System.nanoTime() - t0) / 1e6)
+        val v = floatArrayOf(s, ox, oy, width.toFloat(), height.toFloat())
+        if (!v.contentEquals(lastView)) { lastView = v; onViewChanged() }
+    }
+
+    /** Called after a frame when the zoom, the pan or the size changed (the page panel's viewport box follows it). */
+    var onViewChanged: () -> Unit = {}
+    private var lastView = FloatArray(0)
+
+    /**
+     * The part of the page in view as fractions of the page (left, top, right, bottom, 0..1) and
+     * the page's width over its height, or null on an endless page (no fixed sheet to show it on).
+     */
+    fun viewportOnPage(): FloatArray? {
+        if (infinite || width == 0 || pageW <= 0f || pageH <= 0f) return null
+        val l = (toPageX(0f) / pageW).coerceIn(0f, 1f)
+        val t = (toPageY(0f) / pageH).coerceIn(0f, 1f)
+        val r = (toPageX(width.toFloat()) / pageW).coerceIn(0f, 1f)
+        val b = (toPageY(height.toFloat()) / pageH).coerceIn(0f, 1f)
+        return floatArrayOf(l, t, r, b, pageW / pageH)
+    }
+
+    /** Move the view so the point ([fx], [fy]) (fractions of the page) is at its centre, keeping the zoom. */
+    fun centerOnPage(fx: Float, fy: Float) {
+        if (infinite || width == 0) return
+        slide?.cancel()
+        ox = width / 2f - fx * pageW * s
+        oy = height / 2f - fy * pageH * s
+        invalidate()
     }
 
     /**
@@ -943,7 +1009,7 @@ class InkView(context: Context) : View(context) {
     /** Paper pattern of an infinite canvas, drawn only where visible (none when far out). */
     private fun drawInfiniteTemplate(canvas: Canvas, template: String, v: RectF) {
         val step = when (template) {
-            "grid", "dots" -> 24f
+            "grid", "dots", "axes" -> 24f
             "graph" -> 794f / 210f * 10f
             "lined" -> 32f
             "squares5", "seyes", "graph_red", "graph_grey" -> Paper.gridStep(template) ?: return
@@ -1560,6 +1626,8 @@ class InkView(context: Context) : View(context) {
                     }
                 } else if (horizontal) {
                     settleHorizontal()
+                } else {
+                    settleVertical()
                 }
             }
             MotionEvent.ACTION_CANCEL -> panning = false
@@ -1590,7 +1658,8 @@ class InkView(context: Context) : View(context) {
         val hl = wetTool == Tool.HIGHLIGHTER
         d.setInstrument(instruments.forStroke(s))
         val dash = toolSettings.dash(keyOf(wetTool))
-        d.setLineStyle(LineStyles.of(dash))
+        val key = keyOf(wetTool)
+        LineStyles.apply(d, dash, toolSettings.dashLength(key), toolSettings.dashGap(key))
         d.beginStrokeTilt(
             inkToolOf(wetTool),
             (colorFor(wetTool) and 0xFFFFFF).toUInt(),
@@ -1839,6 +1908,17 @@ class InkView(context: Context) : View(context) {
     }
 
     fun zoomBy(f: Float) = zoomAt(width / 2f, height / 2f, max(0.1f, f))
+
+    /** Keys of everything on the page in the order the replay shows it: pictures and plots, then the ink, then files, text and maths. */
+    fun replayKeys(): List<String> =
+        images.map { it.key } + plots.map { it.key } + order.filter { paths.containsKey(it) } +
+            attachments.map { it.key } + texts.map { it.block.key } + maths.map { it.key }
+
+    /** Page replay (Kahie Extras): leave out the items with these keys; null shows everything again. */
+    fun replayHide(keys: Set<String>?) {
+        hidden = keys ?: emptySet()
+        invalidate()
+    }
 
     /** Centre of the visible part of the page, in page units (where new images go). */
     fun visibleCentre(): FloatArray = floatArrayOf(toPageX(width / 2f), toPageY(height / 2f))

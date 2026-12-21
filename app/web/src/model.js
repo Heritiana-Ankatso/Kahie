@@ -10,16 +10,34 @@ export function uid() {
 
 export const PAGE_SIZES = {
   infinite: null,
+  A3: { w: 1123, h: 1587 },
   A4: { w: 794, h: 1123 },
   A5: { w: 559, h: 794 },
+  'A3-landscape': { w: 1587, h: 1123 },
   'A4-landscape': { w: 1123, h: 794 },
+  'A5-landscape': { w: 794, h: 559 },
   letter: { w: 816, h: 1056 },
+  'letter-landscape': { w: 1056, h: 816 },
 };
 
-export const TEMPLATES = ['blank', 'lined', 'grid', 'dots', 'axes'];
+// Custom paper: size 'custom' with page.w and page.h in page units (1/96 inch). The picker takes millimetres,
+// 50–1000 each side (same limits as the Android app). A PDF page also uses 'custom', with the PDF's own size.
+export const MM = 794 / 210;
+export const CUSTOM_MM = { min: 50, max: 1000 };
+export function customSizeFromMm(wMm, hMm) {
+  const ok = (v) => Number.isFinite(v) && v >= CUSTOM_MM.min && v <= CUSTOM_MM.max;
+  if (!ok(wMm) || !ok(hMm)) return null;
+  return { w: Math.round(wMm * MM), h: Math.round(hMm * MM) };
+}
+export function sizeToMm(size) {
+  const r = (v) => Math.round((v / MM) * 10) / 10;
+  return { w: r(size.w), h: r(size.h) };
+}
+
+export const TEMPLATES = ['blank', 'lined', 'grid', 'dots', 'axes', 'seyes', 'cornell'];
 // Papers that come with the optional Kahie Extras download. A page keeps its paper name even where the
 // extras are not installed (it then shows as blank paper), so a backup restored on another device is not altered.
-export const EXTRA_TEMPLATES = ['seyes', 'cornell', 'planner', 'checklist', 'meeting'];
+export const EXTRA_TEMPLATES = ['wide', 'squares5', 'graph', 'graph_red', 'graph_grey', 'music', 'planner', 'checklist', 'meeting'];
 
 export function newNotebook(title, color = '#3b6fd8') {
   const now = Date.now();
@@ -146,7 +164,7 @@ export function itemBounds(item) {
       if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0];
       if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1];
     }
-    const r = (item.width || 2) / 2 + 1;
+    const r = (item.width || 2) / 2 + 1 + (item.arrow ? Math.max(10, 4.5 * (item.width || 2)) * 0.5 : 0);
     if (!isFinite(x0)) return { x: 0, y: 0, w: 0, h: 0 };
     return { x: x0 - r, y: y0 - r, w: x1 - x0 + 2 * r, h: y1 - y0 + 2 * r };
   }
@@ -219,6 +237,7 @@ export function normaliseImport(data) {
     .filter((p) => idMap.has(p.notebookId))
     .map((p) => ({
       ...newPage(idMap.get(p.notebookId), { title: p.title || '', template: TEMPLATES.includes(p.template) || EXTRA_TEMPLATES.includes(p.template) ? p.template : 'blank', size: p.size in PAGE_SIZES ? p.size : 'A4', order: p.order || 0 }),
+      ...(p.size === 'custom' && p.w > 0 && p.h > 0 ? { size: 'custom', w: p.w, h: p.h } : {}),
       items: Array.isArray(p.items) ? p.items : [],
       background: p.background || null,
     }));

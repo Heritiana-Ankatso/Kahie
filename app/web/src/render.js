@@ -5,6 +5,7 @@ import { PAGE_SIZES, interpPoints } from './model.js';
 import { compile, sample, tickStep } from './expr.js';
 import { mathImage } from './mathtex.js';
 import { backdrop } from './pdfbg.js';
+import { BASIC_PAPERS } from './papers.js';
 
 export const TEXT_FONT = '"Atkinson Hyperlegible", system-ui, sans-serif';
 
@@ -46,22 +47,59 @@ function strokePath(item) {
   return p;
 }
 
+// Size of an arrowhead for a line of width w.
+export const arrowHead = (w) => Math.max(10, 4.5 * w);
+
+// A filled arrowhead with its tip at `tip`, pointing away from `from`.
+function drawHead(ctx, tip, from, w) {
+  const dx = tip[0] - from[0], dy = tip[1] - from[1];
+  const len = Math.hypot(dx, dy);
+  if (!len) return;
+  const ux = dx / len, uy = dy / len, L = arrowHead(w), half = L * 0.4;
+  ctx.beginPath();
+  ctx.moveTo(tip[0], tip[1]);
+  ctx.lineTo(tip[0] - ux * L - uy * half, tip[1] - uy * L + ux * half);
+  ctx.lineTo(tip[0] - ux * L + uy * half, tip[1] - uy * L - ux * half);
+  ctx.closePath();
+  ctx.fill();
+}
+
 export function drawStroke(ctx, item) {
-  const path = strokePath(item);
   ctx.save();
   if (item.tool === 'highlighter') {
     ctx.globalAlpha = 0.35;
     ctx.globalCompositeOperation = 'multiply';
   }
-  if (item.interp?.show) {
+  if (item.dash || item.arrow) {
+    // Dashed, dotted or arrowed: drawn as one even line along the centre of the stroke (like the Android app).
+    const pts = item.interp?.show ? interpPoints(item.interp) : item.points;
+    const w = item.interp?.show ? item.width * 0.9 : item.width;
+    ctx.strokeStyle = item.color;
+    ctx.fillStyle = item.color;
+    ctx.lineWidth = w;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    const sc = (v) => (Number.isFinite(v) ? Math.min(4, Math.max(0.25, v)) : 1); // advanced stretch of the dashes and gaps
+    if (item.dash === 'dashed') ctx.setLineDash([Math.max(3.5 * w, 8) * sc(item.dashLen), Math.max(2.2 * w, 5) * sc(item.dashGap)]);
+    else if (item.dash === 'dotted') ctx.setLineDash([0.01, Math.max(2.2 * w, 5) * sc(item.dashGap)]);
+    ctx.beginPath();
+    pts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])));
+    if (item.interp?.show && (item.interp.kind === 'polygon' || item.interp.kind === 'curve') && item.interp.closed) ctx.closePath();
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (item.arrow && pts.length >= 2) {
+      drawHead(ctx, pts[pts.length - 1], pts[pts.length - 2], w);
+      if (item.arrow === 'both') drawHead(ctx, pts[0], pts[1], w);
+    }
+  } else if (item.interp?.show) {
     ctx.strokeStyle = item.color;
     ctx.lineWidth = item.width * 0.9;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
-    ctx.stroke(path);
+    ctx.stroke(strokePath(item));
   } else {
     ctx.fillStyle = item.color;
-    ctx.fill(path);
+    ctx.fill(strokePath(item));
   }
   ctx.restore();
 }
@@ -226,8 +264,9 @@ export const extraTemplateNames = () => [...extraPapers.keys()];
 
 // Template lines for a world rectangle (paper rect or visible area).
 export function templateLines(template, rect, paper) {
-  if (extraPapers.has(template)) {
-    const r = extraPapers.get(template)(rect, paper) || {};
+  const drawer = BASIC_PAPERS[template] || extraPapers.get(template);
+  if (drawer) {
+    const r = drawer(rect, paper) || {};
     return { lines: r.lines || [], dots: r.dots || [], texts: r.texts || [] };
   }
   const lines = [], dots = [];

@@ -207,7 +207,21 @@ object ColorPicker {
             addView(hex, LinearLayout.LayoutParams(0, px(40f), 1f))
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(8f) })
 
+        // Take the colour of something already on the screen: the picker closes and the next tap is read.
+        var popupRef: PopupWindow? = null
+        box.addView(TextView(a).apply {
+            text = a.getString(R.string.color_capture)
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setTextColor(a.getColor(R.color.kahie_accent))
+            minHeight = a.resources.getDimensionPixelSize(R.dimen.kahie_touch)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { popupRef?.dismiss(); ColorCapture.start(a) { c -> onDone(c) } }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(4f) })
+
         val popup = PopupWindow(box, px(296f), ViewGroup.LayoutParams.WRAP_CONTENT, true)
+        popupRef = popup
         popup.animationStyle = R.style.Kahie_Animation_Popup
         popup.elevation = 12 * dp
         popup.setOnDismissListener {

@@ -60,4 +60,11 @@
     <string name="line_solid">Solid</string>
     <string name="line_dashed">Dashed</string>
     <string name="line_dotted">Dotted</string>
+    <string name="dash_advanced">Advanced</string>
+    <string name="dash_advanced_open">Shown</string>
+    <string name="dash_advanced_closed">Hidden</string>
+    <string name="dash_length">Dash length</string>
+    <string name="dash_gap">Gap between dashes</string>
+    <string name="dot_gap">Space between dots</string>
+    <string name="dash_reset">Reset</string>
 </resources>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen and library header (2026-12-19): draft, needs a native speaker -->
+<resources>
+    <string name="home">Fandraisana</string>
+    <string name="home_menu_open">Sokafy ny menio</string>
+    <string name="home_menu_close">Hidio ny menio</string>
+    <string name="home_recent">Vao haingana</string>
+    <string name="home_continue">Hiverina amin’ny kahie</string>
+    <string name="home_options">Safidy amin’ny tranomboky</string>
+    <string name="home_view_list">Asehoy ho lisitra</string>
+    <string name="home_view_grid">Asehoy ho takelaka</string>
+    <string name="home_notebook_actions">Kahie misokatra: hampiditra, hamoaka, hampifandray…</string>
+    <string name="home_no_folders">Mbola tsy misy lahatahiry</string>
+    <string name="home_app">Rindranasa</string>
+</resources>

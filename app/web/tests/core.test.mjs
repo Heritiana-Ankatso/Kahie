@@ -224,3 +224,19 @@ test('plot tick labels stay inside the frame', async () => {
   }
   assert.ok(!ticks.some((tk) => tk.text === '−5' || tk.text === '5'), 'no labels on the left/right edges');
 });
+
+test('custom paper size: millimetres to page units, limits, and kept on import', async () => {
+  const { customSizeFromMm, sizeToMm, PAGE_SIZES } = await import('../src/model.js');
+  assert.deepEqual(customSizeFromMm(210, 297), { w: 794, h: 1123 });
+  assert.equal(customSizeFromMm(49, 100), null);
+  assert.equal(customSizeFromMm(100, 1001), null);
+  assert.equal(customSizeFromMm(NaN, 100), null);
+  assert.deepEqual(sizeToMm({ w: 794, h: 1123 }), { w: 210, h: 297 });
+  assert.equal(PAGE_SIZES.infinite, null);
+  const nb = newNotebook('N');
+  const p = { ...newPage(nb.id), size: 'custom', w: 600, h: 900 };
+  const out = normaliseImport({ notebooks: [nb], pages: [p, { ...p, w: undefined, h: undefined }] });
+  assert.equal(out.pages[0].size, 'custom');
+  assert.deepEqual([out.pages[0].w, out.pages[0].h], [600, 900]);
+  assert.equal(out.pages[1].size, 'A4');
+});

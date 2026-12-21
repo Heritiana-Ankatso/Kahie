@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home screen and library header (2026-12-19). -->
+<resources>
+    <string name="home">Home</string>
+    <string name="home_menu_open">Open the menu</string>
+    <string name="home_menu_close">Close the menu</string>
+    <string name="home_recent">Recent</string>
+    <string name="home_continue">Back to your notebook</string>
+    <string name="home_options">Library options</string>
+    <string name="home_view_list">Show as a list</string>
+    <string name="home_view_grid">Show as a grid</string>
+    <string name="home_notebook_actions">Open notebook: import, export, sync…</string>
+    <string name="home_no_folders">No folders yet</string>
+    <string name="home_app">App</string>
+</resources>

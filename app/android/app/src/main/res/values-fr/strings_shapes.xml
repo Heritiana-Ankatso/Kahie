@@ -60,4 +60,11 @@
     <string name="line_solid">Plein</string>
     <string name="line_dashed">Tirets</string>
     <string name="line_dotted">Pointillés</string>
+    <string name="dash_advanced">Avancé</string>
+    <string name="dash_advanced_open">Affiché</string>
+    <string name="dash_advanced_closed">Masqué</string>
+    <string name="dash_length">Longueur des tirets</string>
+    <string name="dash_gap">Espace entre les tirets</string>
+    <string name="dot_gap">Espace entre les points</string>
+    <string name="dash_reset">Réinitialiser</string>
 </resources>

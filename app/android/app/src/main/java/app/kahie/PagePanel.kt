@@ -2,7 +2,11 @@ package app.kahie
 
 import android.app.Activity
 import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.view.MotionEvent
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -42,7 +46,73 @@ class PagePanel(private val a: Activity, private val host: Host) {
         fun movePage(from: Int, gap: Int)
         /** Hide (false) or show (true) the panel. */
         fun setShown(show: Boolean)
+        /** The part of the open page in view: left, top, right, bottom (fractions of the page) and width/height; null on an endless page. */
+        fun viewport(): FloatArray?
+        /** Centre the view on a point of the open page (fractions of the page). */
+        fun centerOn(fx: Float, fy: Float)
     }
+
+    /**
+     * The box drawn over the open page's thumbnail: the part of the page in view. Drag it to move
+     * the view over the page. It does not take touches when it covers the whole thumbnail (nothing
+     * to move), so a tap or a long press there still reaches the page card.
+     */
+    private inner class ViewportBox(ctx: Activity) : View(ctx) {
+        private val fill = Paint().apply { color = (a.getColor(R.color.kahie_accent) and 0xFFFFFF) or 0x22000000 }
+        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = a.getColor(R.color.kahie_accent); style = Paint.Style.STROKE; strokeWidth = 2 * dp
+        }
+        private var grab: FloatArray? = null
+
+        /** The thumbnail's image area inside this view (the image is centred and keeps the page's shape). */
+        private fun area(aspect: Float): RectF {
+            val w = width.toFloat(); val h = height.toFloat()
+            val iw = if (w / h > aspect) h * aspect else w
+            val ih = iw / aspect
+            return RectF((w - iw) / 2, (h - ih) / 2, (w + iw) / 2, (h + ih) / 2)
+        }
+
+        private fun box(): RectF? {
+            val v = host.viewport() ?: return null
+            val ar = area(v[4])
+            return RectF(ar.left + v[0] * ar.width(), ar.top + v[1] * ar.height(), ar.left + v[2] * ar.width(), ar.top + v[3] * ar.height())
+        }
+
+        private fun whole(b: RectF, v: FloatArray) = v[2] - v[0] > 0.98f && v[3] - v[1] > 0.98f
+
+        override fun onDraw(c: Canvas) {
+            val b = box() ?: return
+            val v = host.viewport() ?: return
+            if (whole(b, v)) return
+            c.drawRect(b, fill)
+            c.drawRect(b, stroke)
+        }
+
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            val v = host.viewport() ?: return false
+            val b = box() ?: return false
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    if (whole(b, v) || !RectF(b).apply { inset(-6 * dp, -6 * dp) }.contains(e.x, e.y)) return false
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    grab = floatArrayOf(e.x - b.centerX(), e.y - b.centerY())
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val g = grab ?: return false
+                    val ar = area(v[4])
+                    host.centerOn(((e.x - g[0] - ar.left) / ar.width()).coerceIn(0f, 1f), ((e.y - g[1] - ar.top) / ar.height()).coerceIn(0f, 1f))
+                    return true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { grab = null; return true }
+            }
+            return false
+        }
+    }
+    private var box: ViewportBox? = null
+
+    /** The view moved or zoomed: redraw the viewport box. */
+    fun viewChanged() { box?.invalidate() }
 
     private val dp = a.resources.displayMetrics.density
     private fun px(v: Int) = (v * dp).toInt()
@@ -232,6 +302,7 @@ class PagePanel(private val a: Activity, private val host: Host) {
         list.removeAllViews()
         cards.clear()
         numbers.clear()
+        box = null
         val thumbW = px(108)
         var currentView: View? = null
         for ((i, id) in ids.withIndex()) {
@@ -261,6 +332,7 @@ class PagePanel(private val a: Activity, private val host: Host) {
             val thumb = ImageView(a).apply { scaleType = ImageView.ScaleType.FIT_CENTER; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
             card.addView(thumb, FrameLayout.LayoutParams(thumbW, (thumbW * 1.414f).toInt()))
             Thumbnails.load(a, thumb, host.pagePath(id), thumbW, if (selected) host.openDoc() else null)
+            if (selected) card.addView(ViewportBox(a).also { box = it }, FrameLayout.LayoutParams(thumbW, (thumbW * 1.414f).toInt()))
             list.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(10) })
             val number = TextView(a).apply {
                 text = (i + 1).toString()
