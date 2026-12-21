@@ -251,6 +251,11 @@ class InkView(context: Context) : View(context) {
     var sideButton = 0
     /** Select tool draws a free-form lasso instead of a rectangle (P1-14). */
     var lasso = false
+    /**
+     * The stylus is lassoing (or moving the selection) because a finger holds the page
+     * ([PointerKind.HOLD]); the pointer id of that stylus, or -1.
+     */
+    private var holdStylus = -1
     /** Tap on an attached file with the Select tool (P1-19). */
     var onAttachmentTap: (id: String) -> Unit = {}
 
@@ -1179,6 +1184,7 @@ class InkView(context: Context) : View(context) {
         val masked = e.actionMasked
         if (masked == MotionEvent.ACTION_DOWN) {
             palm.reset(); ignoreRest = false; fingerTap.cancel(); fingerMovesSelection = false
+            if (holdStylus >= 0) { holdStylus = -1; selectAction(MotionEvent.ACTION_CANCEL, 0f, 0f) }
             if (turnIds != null) { turnIds = null; instruments.endTurn() }
         }
         val id = e.getPointerId(e.actionIndex)
@@ -1209,10 +1215,15 @@ class InkView(context: Context) : View(context) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN ->
                 palm.down(id, isStylus, toolType == PalmRejection.TOOL_TYPE_PALM, e.getX(i), e.getY(i), e.getTouchMajor(i), e.eventTime)
             MotionEvent.ACTION_MOVE -> for (k in 0 until e.pointerCount) {
-                if (!isStylusTool(e.getToolType(k))) palm.move(e.getPointerId(k), e.getTouchMajor(k))
+                if (!isStylusTool(e.getToolType(k))) palm.move(e.getPointerId(k), e.getTouchMajor(k), e.getX(k), e.getY(k))
             }
             MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP ->
                 if (android.os.Build.VERSION.SDK_INT >= 33 && (e.flags and MotionEvent.FLAG_CANCELED) != 0) palm.markPalm(id)
+        }
+        // The pen lassoes while a finger holds the page: nothing else happens until it lifts.
+        if (holdStylus >= 0) {
+            holdSelect(e)
+            return true
         }
         // What a finger started turned out to be a palm's: undo it (stroke and erase are transactions).
         if ((drawing || erasing) && !inkByStylus && palm.kindOf(activePointer) == PointerKind.PALM) {
@@ -1235,6 +1246,14 @@ class InkView(context: Context) : View(context) {
             dropFinger()
             panning = false
             ignoreRest = true
+            // A finger of the other hand holds the page still: the pen lassoes ([startHoldSelect]).
+            if (palm.holdDown) {
+                if (!drawing && !erasing && canHoldSelect(e)) {
+                    startHoldSelect(e, i)
+                    return true
+                }
+                palm.dropHold()
+            }
             if (!drawing && !erasing && !readOnly && tool in INK_TOOLS) {
                 ignoreRest = false
                 beginInk(e, i, TouchUse.DRAW)
@@ -1258,14 +1277,71 @@ class InkView(context: Context) : View(context) {
             if (masked == MotionEvent.ACTION_CANCEL) cancelInk(e)
             return true
         }
-        // A palm going down or up changes nothing else.
+        // A palm (or the finger that held the page) going down or up changes nothing else.
         if ((masked == MotionEvent.ACTION_POINTER_DOWN || masked == MotionEvent.ACTION_POINTER_UP) &&
-            palm.kindOf(id) == PointerKind.PALM) return true
+            palm.resting(id)) return true
         if (masked == MotionEvent.ACTION_DOWN && palm.kindOf(id) == PointerKind.PALM) {
             ignoreRest = true
             return true
         }
         return false
+    }
+
+    /**
+     * The pen can lasso for the finger holding the page: an ink tool (the other tools already
+     * select or place things), an editable page, and the finger not on an instrument (holding a
+     * ruler and drawing along it stays as it is).
+     */
+    private fun canHoldSelect(e: MotionEvent): Boolean {
+        if (readOnly || doc == null || tool !in INK_TOOLS) return false
+        val hi = palm.holdId?.let { e.findPointerIndex(it) } ?: return false
+        if (hi < 0) return false
+        if (instruments.spec != null &&
+            (instruments.dragging || instruments.contains(toPageX(e.getX(hi)), toPageY(e.getY(hi)), s))) return false
+        return true
+    }
+
+    /**
+     * Finger-hold lasso: the stylus [i] landed while a finger holds the page. On the selection or
+     * its handles it moves, scales or turns it; elsewhere it draws a free-form lasso, whatever the
+     * select tool's own shape, and what it circles is selected when the pen lifts. The tool
+     * does not change: once the pen lifts the next stroke writes again, unless the finger still
+     * holds the page.
+     */
+    private fun startHoldSelect(e: MotionEvent, i: Int) {
+        requestUnbufferedDispatch(e)
+        holdStylus = e.getPointerId(i)
+        eraserCursor = null
+        performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+        selectAction(MotionEvent.ACTION_DOWN, toPageX(e.getX(i)), toPageY(e.getY(i)), freeform = true)
+    }
+
+    /** The rest of a finger-hold lasso, until its stylus lifts. */
+    private fun holdSelect(e: MotionEvent) {
+        val idx = e.findPointerIndex(holdStylus)
+        val masked = e.actionMasked
+        when {
+            masked == MotionEvent.ACTION_CANCEL -> {
+                holdStylus = -1
+                ignoreRest = true
+                selectAction(MotionEvent.ACTION_CANCEL, 0f, 0f)
+            }
+            idx < 0 -> {}
+            masked == MotionEvent.ACTION_MOVE -> {
+                // Every sample, so a quick circle keeps its shape.
+                for (h in 0 until e.historySize) {
+                    selectAction(MotionEvent.ACTION_MOVE, toPageX(e.getHistoricalX(idx, h)), toPageY(e.getHistoricalY(idx, h)))
+                }
+                selectAction(MotionEvent.ACTION_MOVE, toPageX(e.getX(idx)), toPageY(e.getY(idx)))
+            }
+            (masked == MotionEvent.ACTION_POINTER_UP || masked == MotionEvent.ACTION_UP) && e.actionIndex == idx -> {
+                holdStylus = -1
+                ignoreRest = true
+                selectAction(MotionEvent.ACTION_MOVE, toPageX(e.getX(idx)), toPageY(e.getY(idx)))
+                selectAction(MotionEvent.ACTION_UP, toPageX(e.getX(idx)), toPageY(e.getY(idx)))
+            }
+            // The finger lifting, or a palm landing, changes nothing: the lasso goes on with the pen.
+        }
     }
 
     private fun handleTouch(e: MotionEvent): Boolean {
@@ -1572,8 +1648,11 @@ class InkView(context: Context) : View(context) {
 
     private fun handleSelect(e: MotionEvent) = selectAction(e.actionMasked, toPageX(e.x), toPageY(e.y))
 
-    /** The select tool's gesture at page point (x, y) for `action` (DOWN, MOVE, UP, CANCEL). */
-    private fun selectAction(action: Int, x: Float, y: Float) {
+    /**
+     * The select tool's gesture at page point (x, y) for `action` (DOWN, MOVE, UP, CANCEL).
+     * [freeform]: a new selection is a lasso (else a rectangle unless [lasso]).
+     */
+    private fun selectAction(action: Int, x: Float, y: Float, freeform: Boolean = lasso) {
         val d = doc ?: return
         when (action) {
             MotionEvent.ACTION_DOWN -> {
@@ -1590,7 +1669,7 @@ class InkView(context: Context) : View(context) {
                     dragDx = 0f
                     dragDy = 0f
                 } else {
-                    if (lasso) lassoPts = arrayListOf(x, y) else band = RectF(x, y, x, y)
+                    if (freeform) lassoPts = arrayListOf(x, y) else band = RectF(x, y, x, y)
                     selection = emptyList()
                     selBounds = null
                 }
