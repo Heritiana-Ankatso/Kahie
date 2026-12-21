@@ -55,6 +55,17 @@ object Settings {
         box.addView(mode)
         box.addView(TextView(a).apply { text = a.getString(R.string.mode_explain) })
 
+        // Custom colours kept next to the four basic ones on the colour bar.
+        box.addView(heading(R.drawable.ic_m_toolbar, R.string.settings_custom_colors))
+        val customNow = prefs.getInt(QuickColors.PREF_CUSTOM_COUNT, QuickColors.DEFAULT_CUSTOM).coerceIn(0, QuickColors.MAX_CUSTOM)
+        val customCount = RadioGroup(a).apply {
+            orientation = RadioGroup.HORIZONTAL
+            for (i in 0..QuickColors.MAX_CUSTOM) addView(RadioButton(a).apply { id = 1000 + i; text = i.toString(); minHeight = a.resources.getDimensionPixelSize(R.dimen.kahie_touch) })
+            check(1000 + customNow)
+        }
+        box.addView(customCount)
+        box.addView(TextView(a).apply { text = a.getString(R.string.settings_custom_colors_explain) })
+
         box.addView(heading(R.drawable.ic_m_toolbar, R.string.settings_toolbar))
         val position = choice(listOf(R.string.toolbar_top, R.string.toolbar_side), if (prefs.getString(Toolbar.PREF_POSITION, "top") == "side") 1 else 0)
         box.addView(position)
@@ -179,11 +190,12 @@ object Settings {
                     .putFloat(TextSizes.PREF_CONVERT, TextSizes.CONVERT_CHOICES[convertSize.index().coerceIn(0, TextSizes.CONVERT_CHOICES.lastIndex)])
                     .putBoolean(Extras.PREF, extras.isChecked)
                     .putBoolean(PEN_STABILISE, stabilise.isChecked)
+                    .putInt(QuickColors.PREF_CUSTOM_COUNT, customCount.index().coerceIn(0, QuickColors.MAX_CUSTOM))
                     .putBoolean(CrashReports.PREF_ENABLED, crash.isChecked)
                     .putBoolean(Updates.PREF_AUTO, updates.isChecked)
                     .commit()
                 if (!crash.isChecked) CrashReports.clear(a) // turning reports off deletes them
-                val layoutKeys = listOf(Toolbar.PREF_MODE, Toolbar.PREF_POSITION, Toolbar.PREF_LEFT_HANDED, PREF_THEME, TypesetFont.PREF, Extras.PREF)
+                val layoutKeys = listOf(Toolbar.PREF_MODE, Toolbar.PREF_POSITION, Toolbar.PREF_LEFT_HANDED, PREF_THEME, TypesetFont.PREF, Extras.PREF, QuickColors.PREF_CUSTOM_COUNT)
                 if (layoutKeys.any { before[it] != prefs.all[it] }) relayout()
             }
             .show()
