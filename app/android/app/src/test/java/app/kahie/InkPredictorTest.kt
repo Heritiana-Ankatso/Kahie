@@ -70,4 +70,17 @@ class InkPredictorTest {
         assertEquals(12.5f, InkPredictor.horizonFor(120f), 0.01f)
         assertEquals(10f, InkPredictor.horizonFor(240f), 0.01f)
     }
+
+    @Test
+    fun theLowLatencyLayerPredictsHalfAFrame() {
+        assertEquals(8.33f, InkPredictor.frontHorizonFor(60f), 0.01f)
+        assertEquals(4.17f, InkPredictor.frontHorizonFor(120f), 0.01f)
+        assertEquals(3f, InkPredictor.frontHorizonFor(240f), 0.01f)
+        // A shorter horizon reaches proportionally less far along the same direction.
+        val last = 9 * 4 * 0.5f
+        val out = moving(0.5f, 0f).predict(1036L, 4f)
+        assertEquals(4, out.size)
+        assertEquals(last + 2.0, out[2], 1e-4)
+        assertEquals(last + 1.0, out[0], 1e-4)
+    }
 }

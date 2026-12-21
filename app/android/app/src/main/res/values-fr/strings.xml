@@ -484,4 +484,7 @@
     <string name="color_capture_hint">Touchez n’importe quoi à l’écran pour en prendre la couleur. Touchez ici pour annuler.</string>
     <string name="settings_custom_colors">Couleurs personnalisées</string>
     <string name="settings_custom_colors_explain">À côté de vos quatre couleurs de base, la barre garde les dernières couleurs personnalisées choisies ou capturées (0 à 4). Appui long sur une couleur pour la changer.</string>
+    <string name="settings_pen">Stylet</string>
+    <string name="settings_fast_ink">Encre rapide (trace le trait dès que le stylet bouge)</string>
+    <string name="settings_fast_ink_explain">Utilise la couche à faible latence d\'Android pour que l\'encre suive le stylet. Désactivez-la si l\'encre clignote ou s\'affiche au mauvais endroit pendant l\'écriture.</string>
 </resources>

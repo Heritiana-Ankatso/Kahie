@@ -41,7 +41,7 @@ android {
         targetSdk = 35
         // CI passes its run number so each build installs as an update over the previous one.
         versionCode = System.getenv("KAHIE_VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = "0.1.0-alpha.18"
+        versionName = "0.1.0-alpha.19"
         // Native code for the ABIs in -Pkahie.abis (comma-separated, e.g. arm64-v8a); all by
         // default. Releases are arm64-v8a only (the tablets Kahie is for); CI also builds x86_64
         // for the emulator test.
@@ -102,6 +102,8 @@ dependencies {
     implementation("androidx.ink:ink-authoring:1.0.0")
     implementation("androidx.ink:ink-brush:1.0.0")
     implementation("androidx.ink:ink-strokes:1.0.0")
+    // Low-latency (front-buffered) layer for the stroke in progress (FastInk.kt).
+    implementation("androidx.graphics:graphics-core:1.0.4")
     // SVG → Picture for maths rendered by MathJax (Apache-2.0).
     implementation("com.caverock:androidsvg-aar:1.4")
     // Handwriting recognition (ML Kit) is in the optional module ../recognition.
