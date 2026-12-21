@@ -14,7 +14,7 @@
     <string name="paper_lbl_actions">Actions</string>
     <string name="settings_extras">Kahie Extras</string>
     <string name="settings_extras_switch">Show the extra tools</string>
-    <string name="settings_extras_explain">Off by default, so the app stays simple. On: presenting tools (laser pointer, curtain, timer) in More, planner, checklist and meeting paper in the paper picker, and the pen stabilisation setting below. Turning it off hides them; nothing is deleted.</string>
+    <string name="settings_extras_explain">Off by default, so the app stays simple. On: presenting tools (laser pointer, curtain, timer, page replay) in More, more paper in the paper picker (wide ruled, small squares, millimetre and graph paper, music staves, planner, checklist, meeting notes), and the pen stabilisation setting below. Turning it off hides them; nothing is deleted.</string>
     <string name="settings_stabilise">Pen stabilisation (smooths a shaky hand while writing)</string>
     <string name="more_present">Presenting</string>
     <string name="present_laser">Laser pointer</string>
@@ -33,4 +33,21 @@
     <string name="preset_maths">Maths</string>
     <string name="preset_teaching">Teaching</string>
     <string name="preset_sketching">Sketching</string>
+    <string name="present_replay">Replay the page</string>
+    <string name="present_replay_empty">There is nothing on this page to replay.</string>
+    <string name="present_replay_play">Play</string>
+    <string name="present_replay_pause">Pause</string>
+    <string name="present_replay_prev">Previous step</string>
+    <string name="present_replay_next">Next step</string>
+    <string name="present_replay_restart">Back to the start</string>
+    <string name="all_tools">All tools</string>
+    <string name="tools_cat_write">Write</string>
+    <string name="tools_cat_erase">Erase and select</string>
+    <string name="tools_cat_insert">Insert</string>
+    <string name="tools_cat_maths">Maths and shapes</string>
+    <string name="tools_cat_geometry">Geometry</string>
+    <string name="tools_cat_present">Presenting</string>
+    <string name="tools_comfort">Writing comfort</string>
+    <string name="full_screen">Full screen</string>
+    <string name="full_screen_hint">Swipe from the edge of the screen to bring the bars back.</string>
 </resources>

@@ -2,7 +2,7 @@
 
 export const STRINGS = {
   en: {
-    seyes: 'Seyès', cornell: 'Cornell notes', planner: 'Weekly planner', checklist: 'Checklist', meeting: 'Meeting notes',
+    wide: 'Wide ruled, margin', squares5: 'Small squares 5 mm, margin', graph: 'Millimetre (blue)', graph_red: 'Millimetre (red)', graph_grey: 'Graph paper (grey)', music: 'Music staves', planner: 'Weekly planner', checklist: 'Checklist', meeting: 'Meeting notes',
     exGeo: 'Geometry', exPres: 'Presenting', exWrite: 'Writing',
     exRuler: 'Ruler', exProtractor: 'Protractor', exLaser: 'Laser pointer', exCurtain: 'Curtain', exTimer: 'Timer', exReplay: 'Replay the page',
     exStab: 'Stabilisation', exStabOff: 'Off', exStabLight: 'Light', exStabStrong: 'Strong', exSnap: 'Snap shapes to the grid',
@@ -12,11 +12,11 @@ export const STRINGS = {
     exCurtainHint: 'Drag to reveal', exCurtainTurn: 'Change direction',
     exMin: '{0} min', exStart: 'Start', exPause: 'Pause', exAddMin: '+1 min', exTimeUp: 'Time is up',
     exPlay: 'Play', exPrev: 'Previous step', exNext: 'Next step', exReplayEmpty: 'There is nothing on this page to replay.',
-    cornellCues: 'Cues', cornellNotes: 'Notes', cornellSummary: 'Summary', plTitle: 'Week of', plToDo: 'To do', mtMeeting: 'Meeting', mtDate: 'Date', mtPeople: 'People',
+    plTitle: 'Week of', plToDo: 'To do', mtMeeting: 'Meeting', mtDate: 'Date', mtPeople: 'People',
     mtAgenda: 'Agenda', mtNotes: 'Notes', mtActions: 'Actions',
   },
   fr: {
-    seyes: 'Seyès', cornell: 'Notes Cornell', planner: 'Planning de la semaine', checklist: 'Liste à cocher', meeting: 'Compte rendu de réunion',
+    wide: 'Grandes lignes, marge', squares5: 'Petits carreaux 5 mm, marge', graph: 'Millimétré (bleu)', graph_red: 'Millimétré (rouge)', graph_grey: 'Papier quadrillé (gris)', music: 'Portées musicales', planner: 'Planning de la semaine', checklist: 'Liste à cocher', meeting: 'Compte rendu de réunion',
     exGeo: 'Géométrie', exPres: 'Présentation', exWrite: 'Écriture',
     exRuler: 'Règle', exProtractor: 'Rapporteur', exLaser: 'Pointeur laser', exCurtain: 'Cache', exTimer: 'Minuteur', exReplay: 'Rejouer la page',
     exStab: 'Stabilisation', exStabOff: 'Aucune', exStabLight: 'Légère', exStabStrong: 'Forte', exSnap: 'Aimanter les formes au quadrillage',
@@ -26,7 +26,7 @@ export const STRINGS = {
     exCurtainHint: 'Faites glisser pour dévoiler', exCurtainTurn: 'Changer de sens',
     exMin: '{0} min', exStart: 'Lancer', exPause: 'Pause', exAddMin: '+1 min', exTimeUp: 'Temps écoulé',
     exPlay: 'Lecture', exPrev: 'Étape précédente', exNext: 'Étape suivante', exReplayEmpty: 'Il n’y a rien à rejouer sur cette page.',
-    cornellCues: 'Questions', cornellNotes: 'Notes', cornellSummary: 'Résumé', plTitle: 'Semaine du', plToDo: 'À faire', mtMeeting: 'Réunion', mtDate: 'Date', mtPeople: 'Personnes',
+    plTitle: 'Semaine du', plToDo: 'À faire', mtMeeting: 'Réunion', mtDate: 'Date', mtPeople: 'Personnes',
     mtAgenda: 'Ordre du jour', mtNotes: 'Notes', mtActions: 'Actions',
   },
 };

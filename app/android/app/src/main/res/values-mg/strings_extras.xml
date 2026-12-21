@@ -14,7 +14,7 @@
     <string name="paper_lbl_actions">Asa harahina</string>
     <string name="settings_extras">Kahie Extras</string>
     <string name="settings_extras_switch">Asehoy ny fitaovana fanampiny</string>
-    <string name="settings_extras_explain">Tsy mandeha amin\'ny voalohany mba ho tsotra ny rindrambaiko. Rehefa alefa: fitaovana fampisehoana (laser, rakotra, mpanisa fotoana) ao amin\'ny Hafa, drafitra, lisitra ary fivoriana ao amin\'ny safidin\'ny taratasy, ary ny fanamafisana ny pensilihazo etsy ambany. Rehefa atsahatra dia miafina fa tsy mamafa na inona na inona.</string>
+    <string name="settings_extras_explain">Tsy mandeha amin\'ny voalohany mba ho tsotra ny rindrambaiko. Rehefa alefa: fitaovana fampisehoana (laser, rakotra, mpanisa fotoana, averina ny pejy) ao amin\'ny Hafa, taratasy fanampiny ao amin\'ny safidin\'ny taratasy (tsipika lehibe, efa-joro kely, milimetra, efa-joro, tsipika mozika, drafitra, lisitra, fivoriana), ary ny fanamafisana ny pensilihazo etsy ambany. Rehefa atsahatra dia miafina fa tsy mamafa na inona na inona.</string>
     <string name="settings_stabilise">Fanamafisana ny pensilihazo (manalama ny tanana mihorohoro)</string>
     <string name="more_present">Fampisehoana</string>
     <string name="present_laser">Laser</string>
@@ -33,4 +33,21 @@
     <string name="preset_maths">Matematika</string>
     <string name="preset_teaching">Fampianarana</string>
     <string name="preset_sketching">Sary</string>
+    <string name="present_replay">Averina ny pejy</string>
+    <string name="present_replay_empty">Tsy misy averina eto amin\'ity pejy ity.</string>
+    <string name="present_replay_play">Alefaso</string>
+    <string name="present_replay_pause">Hajanona</string>
+    <string name="present_replay_prev">Dingana teo aloha</string>
+    <string name="present_replay_next">Dingana manaraka</string>
+    <string name="present_replay_restart">Hiverina any am-piandohana</string>
+    <string name="all_tools">Ny fitaovana rehetra</string>
+    <string name="tools_cat_write">Manoratra</string>
+    <string name="tools_cat_erase">Mamafa sy mifidy</string>
+    <string name="tools_cat_insert">Hanampy</string>
+    <string name="tools_cat_maths">Matematika sy endrika</string>
+    <string name="tools_cat_geometry">Geometria</string>
+    <string name="tools_cat_present">Fampisehoana</string>
+    <string name="tools_comfort">Fanamorana ny fanoratana</string>
+    <string name="full_screen">Efijery feno</string>
+    <string name="full_screen_hint">Mitsambikina avy amin\'ny sisin\'ny efijery hamerina ny barika.</string>
 </resources>

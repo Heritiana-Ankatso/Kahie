@@ -295,7 +295,9 @@ class MainActivity : Activity() {
         root.setBackgroundColor(getColor(R.color.kahie_surface))
         aids.attach(page)
         // Kahie Extras: laser, curtain and timer float over the page (offered in More only with Extras on).
-        presenting = Presenting(this, page)
+        presenting = Presenting(this, page).also { it.ink = ink }
+        // Pictures dragged in from another app (split screen, a file manager) land on the page, as on the web.
+        page.setOnDragListener { _, ev -> onPageDrag(ev) }
         // Tips and tutorial steps float over the bottom of the page (never blocking it).
         coach.attach(page)
         setContentView(root)
@@ -2119,7 +2121,47 @@ class MainActivity : Activity() {
         focus = { setFocus(!focusOn) },
         rename = { setNotebookTitle(it) },
         present = { presenting?.start(it) },
+        fullScreen = { setFullScreen(!fullScreenOn) },
     )
+
+    private var fullScreenOn = false
+
+    /**
+     * System-bar full screen (the counterpart of the web's full screen button): the status and navigation
+     * bars hide and come back with a swipe from the edge. Not remembered: the app starts with the bars as usual.
+     */
+    private fun setFullScreen(on: Boolean) {
+        fullScreenOn = on
+        window.insetsController?.let {
+            if (on) {
+                it.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                it.hide(WindowInsets.Type.systemBars())
+            } else {
+                it.show(WindowInsets.Type.systemBars())
+            }
+        }
+        if (on) toast(getString(R.string.full_screen_hint))
+    }
+
+    /** A picture file dropped on the page is inserted like one from the gallery; anything else is not accepted. */
+    private fun onPageDrag(ev: android.view.DragEvent): Boolean {
+        when (ev.action) {
+            android.view.DragEvent.ACTION_DRAG_STARTED -> {
+                val d = ev.clipDescription ?: return false
+                return (0 until d.mimeTypeCount).any { d.getMimeType(it).startsWith("image/") }
+            }
+            android.view.DragEvent.ACTION_DROP -> {
+                val clip = ev.clipData ?: return false
+                val uris = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+                if (uris.isEmpty()) return false
+                // Read access for the drag's content ends with this call unless it is requested here.
+                requestDragAndDropPermissions(ev)
+                for (u in uris) insertImage(u)
+                return true
+            }
+        }
+        return true
+    }
 
     /**
      * Focus mode on or off (remembered). On: the bars, the page panel, its tab and the page pill
