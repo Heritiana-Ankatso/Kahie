@@ -5,7 +5,7 @@
 
 use crate::PageDoc;
 use nb_ink::Point;
-use nb_model::{Content, Dash, Item, Op};
+use nb_model::{Content, Dash, DashScale, Item, Op};
 
 /// How a stroke's line is drawn.
 #[derive(uniffi::Enum, Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,23 +45,25 @@ fn is_break(p: &Point) -> bool {
 
 /// Length of one dash and of one gap for a line of `width` page units. Dots are drawn as very
 /// short dashes with round caps, so a dot is as wide as the line.
-pub(crate) fn pattern(dash: Dash, width: f64) -> (f64, f64) {
+/// `scale` stretches the dashes (`len`, not the dots) and the gaps (`gap`).
+pub(crate) fn pattern(dash: Dash, width: f64, scale: DashScale) -> (f64, f64) {
     let w = width.max(0.5);
+    let scale = DashScale::new(scale.len, scale.gap);
     match dash {
         Dash::Solid => (f64::INFINITY, 0.0),
-        Dash::Dashed => ((3.5 * w).max(4.0), (2.2 * w).max(3.0)),
-        Dash::Dotted => (0.01, (2.0 * w).max(2.5)),
+        Dash::Dashed => ((3.5 * w).max(4.0) * scale.len, (2.2 * w).max(3.0) * scale.gap),
+        Dash::Dotted => (0.01, (2.0 * w).max(2.5) * scale.gap),
     }
 }
 
 /// The polyline `pts` (pieces separated by NaN points) cut into dashes or dots for a line of
 /// `width`; solid lines come back unchanged. The pattern runs on across corners, so a dashed
 /// rectangle looks even, and starts again on each piece.
-pub(crate) fn dashed(pts: &[Point], width: f64, dash: Dash) -> Vec<Point> {
+pub(crate) fn dashed(pts: &[Point], width: f64, dash: Dash, scale: DashScale) -> Vec<Point> {
     if dash == Dash::Solid {
         return pts.to_vec();
     }
-    let (on, off) = pattern(dash, width);
+    let (on, off) = pattern(dash, width, scale);
     let mut out: Vec<Point> = vec![];
     for piece in pts.split(is_break).filter(|p| !p.is_empty()) {
         if piece.len() == 1 {
@@ -122,7 +124,16 @@ impl PageDoc {
     /// The line style of the strokes and shapes drawn from now on in this view (not saved;
     /// the app keeps the choice per tool).
     pub fn set_line_style(&self, style: LineStyle) {
-        self.state.lock().unwrap().line_style = style.into();
+        self.set_line_style_scaled(style, 1.0, 1.0);
+    }
+
+    /// Like [`set_line_style`](Self::set_line_style), with the dashes stretched by `dash_len`
+    /// and the gaps (or the space between dots) by `gap` (1 is the usual pattern; values are
+    /// kept between 0.25 and 4). The advanced line settings.
+    pub fn set_line_style_scaled(&self, style: LineStyle, dash_len: f64, gap: f64) {
+        let mut st = self.state.lock().unwrap();
+        st.line_style = style.into();
+        st.line_scale = DashScale::new(dash_len, gap);
     }
 
     /// Give the strokes and drawn shapes among `ids` the line style `style`, as one undo step.
@@ -202,9 +213,9 @@ mod tests {
     #[test]
     fn solid_is_unchanged_and_dashes_follow_the_pattern() {
         let pts = line(100);
-        assert_eq!(dashed(&pts, 2.0, Dash::Solid), pts);
-        let d = dashed(&pts, 2.0, Dash::Dashed);
-        let (on, off) = pattern(Dash::Dashed, 2.0);
+        assert_eq!(dashed(&pts, 2.0, Dash::Solid, DashScale::default()), pts);
+        let d = dashed(&pts, 2.0, Dash::Dashed, DashScale::default());
+        let (on, off) = pattern(Dash::Dashed, 2.0, DashScale::default());
         let ps = pieces(&d);
         assert_eq!(ps.len(), (100.0 / (on + off)).ceil() as usize);
         for p in &ps[..ps.len() - 1] {
@@ -218,13 +229,57 @@ mod tests {
     }
 
     #[test]
+    fn the_scale_stretches_dashes_and_gaps_and_is_kept_in_range() {
+        let base = pattern(Dash::Dashed, 2.0, DashScale::default());
+        let (on, off) = pattern(Dash::Dashed, 2.0, DashScale::new(2.0, 0.5));
+        assert!((on - base.0 * 2.0).abs() < 1e-9 && (off - base.1 * 0.5).abs() < 1e-9);
+        // Dots keep their size; only the space changes.
+        let dot = pattern(Dash::Dotted, 2.0, DashScale::default());
+        let wide = pattern(Dash::Dotted, 2.0, DashScale::new(3.0, 3.0));
+        assert_eq!(wide.0, dot.0);
+        assert!((wide.1 - dot.1 * 3.0).abs() < 1e-9);
+        // Out of range or not a number: clamped, or the usual value.
+        assert_eq!(DashScale::new(100.0, 0.0), DashScale { len: 4.0, gap: 0.25 });
+        assert_eq!(DashScale::new(f64::NAN, 1.0).len, 1.0);
+        assert_eq!(
+            DashScale::from_text(&DashScale::new(1.5, 2.0).to_text()),
+            DashScale::new(1.5, 2.0)
+        );
+        assert_eq!(DashScale::from_text("junk"), DashScale::default());
+    }
+
+    #[test]
+    fn the_exchange_format_names_match_the_web_app() {
+        let mut s = nb_model::Stroke {
+            tool: nb_model::Tool::Pen,
+            color: 0,
+            width: 2.0,
+            dash: Dash::Dashed,
+            dash_scale: DashScale::new(2.0, 1.0),
+            points: vec![],
+            interp: None,
+            frame: nb_model::IDENTITY,
+        };
+        let j = serde_json::to_value(&s).unwrap();
+        assert_eq!(j["dashLen"], 2.0);
+        s.dash_scale = DashScale::default();
+        let j = serde_json::to_value(&s).unwrap();
+        assert!(j.get("dashLen").is_none() && j.get("dashGap").is_none());
+        let back: nb_model::Stroke = serde_json::from_str(
+            r#"{"tool":"pen","color":0,"width":2,"dash":"dotted","dashGap":3,"points":[],"interp":null}"#,
+        )
+        .unwrap();
+        assert_eq!(back.dash_scale, DashScale { len: 1.0, gap: 3.0 });
+    }
+
+    #[test]
     fn dots_are_evenly_spaced_and_corners_keep_the_rhythm() {
         // An L: 0,0 → 40,0 → 40,40.
         let mut pts = line(40);
         pts.extend((1..=40).map(|i| Point::xy(40.0, i as f64)));
-        let d = dashed(&pts, 2.0, Dash::Dotted);
+        let d = dashed(&pts, 2.0, Dash::Dotted, DashScale::default());
         let ps = pieces(&d);
-        let (_, off) = pattern(Dash::Dotted, 2.0);
+        let (_, off) = pattern(Dash::Dotted, 2.0, DashScale::default());
         assert!(ps.len() >= 80 / ((off + 0.01).ceil() as usize));
         // Every dot is tiny.
         for p in &ps {
@@ -238,7 +293,7 @@ mod tests {
         let mut pts = line(10);
         pts.push(brk());
         pts.push(Point::xy(50.0, 50.0));
-        let d = dashed(&pts, 1.0, Dash::Dashed);
+        let d = dashed(&pts, 1.0, Dash::Dashed, DashScale::default());
         let ps = pieces(&d);
         assert_eq!(ps.last().unwrap()[0].x, 50.0);
         assert!(d.iter().any(is_break));
@@ -305,7 +360,7 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         {
             let doc = PageDoc::open(path.clone()).unwrap();
-            doc.set_line_style(LineStyle::Dotted);
+            doc.set_line_style_scaled(LineStyle::Dotted, 1.0, 2.5);
             doc.add_shape(
                 "segment".into(),
                 0.0,
@@ -324,6 +379,12 @@ mod tests {
         }
         let again = PageDoc::open(path).unwrap();
         let id = again.layout()[0].split(':').next().unwrap().to_string();
-        assert_eq!(again.items_line_style(vec![id]), Some(LineStyle::Dotted));
+        assert_eq!(again.items_line_style(vec![id.clone()]), Some(LineStyle::Dotted));
+        let st = again.state.lock().unwrap();
+        let scale = st.doc.page().items.iter().find_map(|it| match &it.content {
+            Content::Stroke(s) if it.id == id => Some(s.dash_scale),
+            _ => None,
+        });
+        assert_eq!(scale, Some(DashScale { len: 1.0, gap: 2.5 }));
     }
 }

@@ -420,6 +420,7 @@
     <string name="paper_squares5">Efa-joro kely 5 mm, sisiny</string>
     <string name="paper_grid">Efa-joro</string>
     <string name="paper_dots">Teboka</string>
+    <string name="paper_axes">Axes (efa-joro misy axe)</string>
     <string name="paper_graph_blue">Milimetra (manga)</string>
     <string name="paper_graph_red">Milimetra (mena)</string>
     <string name="paper_graph_grey">Taratasy efa-joro (volondavenona)</string>
@@ -480,4 +481,8 @@
     <string name="modules_now_optional_title">Azo atao na tsia izao ny ampahany sasany amin’i Kahie</string>
     <string name="modules_now_optional_message">Mba hijanonan’i Kahie ho maivana, module ampiana raha ampiasainao ihany ireto:\n%1$s\n\nHaverina izao ve? Azonao ampiana na esorina any aoriana ao amin’ny Fikirana > Modules.</string>
     <string name="modules_add_all">Ampio</string>
+    <string name="color_capture">Maka loko avy amin’ny efijery</string>
+    <string name="color_capture_hint">Tsindrio na inona na inona eo amin’ny efijery raha maka ny lokony. Tsindrio eto raha hanafoana.</string>
+    <string name="settings_custom_colors">Loko manokana</string>
+    <string name="settings_custom_colors_explain">Eo anilan’ny loko fototra efatra, ny bara dia mitazona ireo loko manokana farany nofidinao na naka (0 hatramin’ny 4). Tsindrio maharitra loko iray raha hanova azy.</string>
 </resources>

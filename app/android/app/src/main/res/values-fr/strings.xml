@@ -419,6 +419,7 @@
     <string name="paper_squares5">Petits carreaux 5 mm, marge</string>
     <string name="paper_grid">Quadrillage</string>
     <string name="paper_dots">Points</string>
+    <string name="paper_axes">Repère (quadrillage avec axes)</string>
     <string name="paper_graph_blue">Millimétré (bleu)</string>
     <string name="paper_graph_red">Millimétré (rouge)</string>
     <string name="paper_graph_grey">Papier quadrillé (gris)</string>
@@ -479,4 +480,8 @@
     <string name="modules_now_optional_title">Certaines parties de Kahie sont désormais facultatives</string>
     <string name="modules_now_optional_message">Pour que Kahie reste léger, ces parties sont des modules à ajouter seulement si vous vous en servez :\n%1$s\n\nLes remettre maintenant ? Vous pourrez les ajouter ou les retirer plus tard dans Réglages > Modules.</string>
     <string name="modules_add_all">Les ajouter</string>
+    <string name="color_capture">Capturer une couleur à l’écran</string>
+    <string name="color_capture_hint">Touchez n’importe quoi à l’écran pour en prendre la couleur. Touchez ici pour annuler.</string>
+    <string name="settings_custom_colors">Couleurs personnalisées</string>
+    <string name="settings_custom_colors_explain">À côté de vos quatre couleurs de base, la barre garde les dernières couleurs personnalisées choisies ou capturées (0 à 4). Appui long sur une couleur pour la changer.</string>
 </resources>

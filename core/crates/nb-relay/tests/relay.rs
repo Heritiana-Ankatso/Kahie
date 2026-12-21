@@ -66,6 +66,7 @@ fn stroke(id: &str, x: f64) -> Item {
             color: 0,
             width: 3.0,
             dash: Default::default(),
+            dash_scale: Default::default(),
             points: (0..50).map(|k| Point::new(x + k as f64, 10.0, 0.5)).collect(),
             interp: None,
             frame: nb_model::IDENTITY,

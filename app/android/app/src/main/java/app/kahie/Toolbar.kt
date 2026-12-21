@@ -99,6 +99,8 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         val rename: (String) -> Unit = {},
         /** Presenting (Kahie Extras): "laser", "curtain" or "timer". */
         val present: (String) -> Unit = {},
+        /** System-bar full screen on or off. */
+        val fullScreen: () -> Unit = {},
     )
 
     companion object {
@@ -1287,11 +1289,23 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         if (!eraser) {
             // Solid, dashed or dotted: each pen nib and the highlighter keeps its own.
             val styles = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            val (chips, repaintStyles) = lineStyleChips({ ink.lineDash }) { ink.lineDash = it; preview.invalidate() }
+            var refreshAdvanced: () -> Unit = {}
+            val (chips, repaintStyles) = lineStyleChips({ ink.lineDash }) { ink.lineDash = it; refreshAdvanced(); preview.invalidate() }
             for (v in chips) styles.addView(v, LinearLayout.LayoutParams(0, chipH, 1f))
             box.addView(styles, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (4 * dp).toInt() })
+            // Advanced (closed until opened): length of the dashes and space between them or the dots.
+            val (advanced, refresh) = DashAdvanced.build(
+                a,
+                style = { ink.lineDash },
+                length = { ink.lineDashLength },
+                gap = { ink.lineDashGap },
+                set = { l, g -> ink.setLineDashPattern(l, g) },
+                changed = { preview.invalidate() },
+            )
+            box.addView(advanced, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            refreshAdvanced = refresh // picking a style shows or hides the advanced part
             val sync = syncTool
-            syncTool = { sync(); repaintStyles() }
+            syncTool = { sync(); repaintStyles(); refresh() }
         }
 
         if (penFamily) {
@@ -1346,8 +1360,8 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
                     if (k == 0) path.moveTo(x, y) else path.lineTo(x, y)
                 }
                 val w = base * 0.9f
-                val on = if (dash == "dotted") 0.01f else maxOf(3.5f * w, 4f * scale)
-                val off = if (dash == "dotted") maxOf(2f * w, 2.5f * scale) else maxOf(2.2f * w, 3f * scale)
+                val on = if (dash == "dotted") 0.01f else maxOf(3.5f * w, 4f * scale) * ink.lineDashLength
+                val off = (if (dash == "dotted") maxOf(2f * w, 2.5f * scale) else maxOf(2.2f * w, 3f * scale)) * ink.lineDashGap
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = w
                 paint.strokeCap = Paint.Cap.ROUND
@@ -1548,6 +1562,91 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             .show()
     }
 
+    // ---------- all tools, by category ----------
+
+    /** Icon and name of a [ToolCatalog] tool: a bar tool, or one of the presenting tools. */
+    private fun catalogLook(id: String): Pair<Int, Int> =
+        BarTool.entries.firstOrNull { it.key == id }?.let { barToolLook(it) } ?: when (id) {
+            "laser" -> R.drawable.ic_m_laser to R.string.present_laser
+            "curtain" -> R.drawable.ic_m_curtain to R.string.present_curtain
+            "timer" -> R.drawable.ic_m_timer to R.string.present_timer
+            else -> R.drawable.ic_m_replay to R.string.present_replay
+        }
+
+    private fun catalogAction(id: String): () -> Unit =
+        BarTool.entries.firstOrNull { it.key == id }?.let { barToolAction(it) } ?: { act.present(id) }
+
+    /**
+     * *More → All tools*, the counterpart of Kahie Web's *Tools* panel: every tool by category (Write, Erase and select,
+     * Insert, Maths and shapes, Geometry, and with Kahie Extras Presenting), whether or not it is on the bar, and with
+     * Extras the writing comfort options (pen stabilisation, snapping of tidy shapes to the grid).
+     */
+    private fun showAllTools() {
+        val extras = Extras.on(prefs)
+        val px = { v: Int -> (v * dp).toInt() }
+        val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(px(12), px(8), px(12), px(8)) }
+        var dialog: AlertDialog? = null
+        fun heading(text: Int) = TextView(a).apply {
+            this.text = a.getString(text)
+            setTextColor(color(R.color.kahie_on_surface_muted))
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, a.resources.getDimension(R.dimen.kahie_text_small))
+            typeface = Ui.MEDIUM
+            letterSpacing = 0.04f
+            isAccessibilityHeading = true
+            setPadding(px(12), px(14), 0, px(4))
+        }
+        fun card() = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply { cornerRadius = 14 * dp; setColor(color(R.color.kahie_surface)) }
+            clipToOutline = true
+            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+        }
+        for ((cat, entries) in ToolCatalog.byCategory(extras)) {
+            box.addView(heading(when (cat) {
+                ToolCatalog.Cat.WRITE -> R.string.tools_cat_write
+                ToolCatalog.Cat.ERASE -> R.string.tools_cat_erase
+                ToolCatalog.Cat.INSERT -> R.string.tools_cat_insert
+                ToolCatalog.Cat.MATHS -> R.string.tools_cat_maths
+                ToolCatalog.Cat.GEOMETRY -> R.string.tools_cat_geometry
+                ToolCatalog.Cat.PRESENT -> R.string.tools_cat_present
+            }))
+            val c = card()
+            entries.forEachIndexed { i, e ->
+                if (i > 0) c.addView(View(a).apply { setBackgroundColor(color(R.color.kahie_divider)) },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp.toInt().coerceAtLeast(1)).apply { marginStart = px(52) })
+                val (icon, label) = catalogLook(e.id)
+                val run = catalogAction(e.id)
+                c.addView(menuRow(MoreItem(icon, label, action = run)) { dialog?.dismiss(); run() })
+            }
+            box.addView(c)
+        }
+        if (extras) {
+            box.addView(heading(R.string.tools_comfort))
+            val c = card()
+            c.addView(android.widget.CheckBox(a).apply {
+                text = a.getString(R.string.settings_stabilise)
+                isChecked = prefs.getBoolean(Settings.PEN_STABILISE, false)
+                minHeight = px(44)
+                setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean(Settings.PEN_STABILISE, on).apply() }
+            })
+            c.addView(android.widget.CheckBox(a).apply {
+                text = a.getString(R.string.snap_toggle)
+                isChecked = ink.snapping
+                minHeight = px(44)
+                setOnCheckedChangeListener { _, on ->
+                    ink.snapping = on
+                    prefs.edit().putBoolean(DrawingAidsUi.PREF_SNAP, on).apply()
+                }
+            })
+            box.addView(c)
+        }
+        dialog = AlertDialog.Builder(a)
+            .setTitle(R.string.all_tools)
+            .setView(ScrollView(a).apply { addView(box) })
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     // ---------- the main menu (More) ----------
 
     private class MoreItem(val icon: Int, val label: Int, val danger: Boolean = false, val action: () -> Unit)
@@ -1594,6 +1693,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             drawing += MoreItem(icon, label, action = barToolAction(t))
         }
         if (!advanced) drawing += MoreItem(R.drawable.ic_m_shapes, R.string.shapes_title, action = act.toggleShapes)
+        drawing += MoreItem(R.drawable.ic_m_toolbar, R.string.all_tools, action = { showAllTools() })
         drawing += MoreItem(R.drawable.ic_pen, R.string.menu_pen_touch, action = act.toolOptions)
         if (!advanced) drawing += MoreItem(R.drawable.ic_m_customize, R.string.customize_toolbar, action = { showCustomize() })
         drawing += MoreItem(R.drawable.ic_m_toolbar, R.string.quick_customize, action = { quickBox?.showEditor() })
@@ -1603,9 +1703,11 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             MoreItem(R.drawable.ic_m_laser, R.string.present_laser, action = { act.present("laser") }),
             MoreItem(R.drawable.ic_m_curtain, R.string.present_curtain, action = { act.present("curtain") }),
             MoreItem(R.drawable.ic_m_timer, R.string.present_timer, action = { act.present("timer") }),
+            MoreItem(R.drawable.ic_m_replay, R.string.present_replay, action = { act.present("replay") }),
         ))
         val page = ArrayList<MoreItem>()
         page += MoreItem(R.drawable.ic_fit, R.string.fit, action = act.fit)
+        page += MoreItem(R.drawable.ic_m_fullscreen, R.string.full_screen, action = act.fullScreen)
         if (advanced) page += MoreItem(R.drawable.ic_focus, R.string.focus_mode, action = act.focus)
         if (ink.doc?.pdfSource() != null) {
             page += MoreItem(R.drawable.ic_m_cursor, R.string.pdf_select, action = act.pdfSelect)

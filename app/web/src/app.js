@@ -2,9 +2,9 @@
 
 import * as store from './store.js';
 import { t, setLang, getLang, LANGS } from './i18n.js';
-import { h, modal, promptText, confirmBox, toast, menu, pickFile, shortDate, showHelp, applyTheme, THEMES, choiceGroup } from './ui.js';
+import { sizePicker, h, modal, promptText, confirmBox, toast, menu, pickFile, shortDate, showHelp, applyTheme, THEMES, choiceGroup } from './ui.js';
 import { icon } from './icons.js';
-import { newNotebook, newPage, uid, normaliseImport, TEMPLATES, PAGE_SIZES } from './model.js';
+import { newNotebook, newPage, uid, normaliseImport, TEMPLATES } from './model.js';
 import { search } from './search.js';
 import { drawPage, pageSize } from './render.js';
 import { onMathReady, preloadMath } from './mathtex.js';
@@ -13,7 +13,7 @@ import { pdfSizes, onPdfReady } from './pdfbg.js';
 import { Editor } from './editor.js';
 import { loadExtras } from './extras-store.js';
 import { openExtrasDialog } from './extras-ui.js';
-import { unregisterTemplates } from './render.js';
+import { unregisterTemplates, extraTemplateNames } from './render.js';
 
 const COVERS = ['#3b6fd8', '#d1495b', '#2a9d8f', '#e09f3e', '#7b2cbf', '#3d405b', '#118ab2', '#8d6e63'];
 const app = document.getElementById('app');
@@ -281,19 +281,22 @@ function pageMenu(anchor, nb, pages, i) {
 }
 
 async function newPageDialog(nb, pages, after = null) {
-  let template = settings.lastTemplate || 'lined', size = settings.lastSize || 'A4';
+  let template = settings.lastTemplate || 'lined';
+  const sz = { size: settings.lastSize || 'A4', w: settings.lastW, h: settings.lastH };
+  if (sz.size === 'custom' && !(sz.w > 0 && sz.h > 0)) sz.size = 'A4';
   const ok = await modal(t('newPage'), h('div', {},
-    h('h3', {}, t('template')), choiceGroup(TEMPLATES, template, t('template'), (v) => (template = v)),
-    h('h3', {}, t('size')), choiceGroup(Object.keys(PAGE_SIZES), size, t('size'), (v) => (size = v))),
+    h('h3', {}, t('template')), choiceGroup([...TEMPLATES, ...extraTemplateNames()], template, t('template'), (v) => (template = v)),
+    h('h3', {}, t('size')), sizePicker(sz)),
   [{ label: t('cancel'), value: false }, { label: t('ok'), value: true, primary: true }]);
   if (!ok) return null;
-  settings.lastTemplate = template; settings.lastSize = size; saveSettings();
-  return insertPage(nb, pages, after, { template, size });
+  settings.lastTemplate = template; settings.lastSize = sz.size; settings.lastW = sz.w; settings.lastH = sz.h; saveSettings();
+  return insertPage(nb, pages, after, { template, size: sz.size }, sz.size === 'custom' ? { w: sz.w, h: sz.h } : null);
 }
 
-async function insertPage(nb, pages, after, opts) {
+async function insertPage(nb, pages, after, opts, dims = null) {
   const idx = after ? pages.findIndex((p) => p.id === after.id) + 1 : pages.length;
   const page = newPage(nb.id, { ...opts, order: idx });
+  if (dims) { page.w = dims.w; page.h = dims.h; }
   const all = [...pages.slice(0, idx), page, ...pages.slice(idx)];
   all.forEach((p, k) => (p.order = k));
   nb.updated = Date.now();
@@ -342,12 +345,12 @@ async function showPage(id, my) {
   if (my !== routeSeq) return;
   app.className = 'view-editor';
   editor = new Editor(app, {
-    page, notebook: nb, pageIds: pages.map((p) => p.id), settings,
+    page, notebook: nb, pageIds: pages.map((p) => p.id), pages, settings,
     saveSettings, extras, openExtras,
     save: async (p) => { await store.putPage(p); nb.updated = Date.now(); await store.putNotebook(nb); },
     back: () => go(`#/nb/${nb.id}`),
     goto: (pid) => go(`#/page/${pid}`),
-    addPage: (cur) => insertPage(nb, pages, cur, { template: cur.template, size: cur.size === 'custom' ? 'A4' : cur.size }),
+    addPage: (cur) => insertPage(nb, pages, cur, cur.background?.pdf ? { template: cur.template, size: 'A4' } : { template: cur.template, size: cur.size }, cur.size === 'custom' && !cur.background?.pdf ? { w: cur.w, h: cur.h } : null),
   });
   editor.stage.dataset.tool = editor.tool;
   if (/[?&]debug/.test(location.search)) window.kahieEditor = editor;

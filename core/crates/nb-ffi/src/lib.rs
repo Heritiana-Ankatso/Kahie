@@ -297,6 +297,7 @@ struct Current {
     color: u32,
     width: f64,
     dash: nb_model::Dash,
+    dash_scale: nb_model::DashScale,
     points: Vec<Point>,
     snapped: Option<Shape>,
     /// Set when the stroke started on an instrument (E2.10): points follow it.
@@ -313,6 +314,7 @@ impl Current {
             color,
             width,
             dash: st.line_style,
+            dash_scale: st.line_scale,
             points: vec![first],
             snapped: None,
             guide,
@@ -358,6 +360,8 @@ pub(crate) struct State {
     pub(crate) tiles: inktiles::TileScene,
     /// Line style of the next strokes and shapes ([`PageDoc::set_line_style`]); per view.
     pub(crate) line_style: nb_model::Dash,
+    /// Stretch of the dashes and gaps of that style ([`PageDoc::set_line_style_scaled`]); per view.
+    pub(crate) line_scale: nb_model::DashScale,
 }
 
 /// Minimum time between two local history checkpoints of a page, and how many are kept.
@@ -487,6 +491,8 @@ fn item_key(item: &Item) -> String {
         s.color.hash(&mut h);
         s.width.to_bits().hash(&mut h);
         s.dash.hash(&mut h);
+        s.dash_scale.len.to_bits().hash(&mut h);
+        s.dash_scale.gap.to_bits().hash(&mut h);
         std::mem::discriminant(&s.tool).hash(&mut h);
         if let Some(i) = &s.interp {
             i.show.hash(&mut h);
@@ -533,7 +539,7 @@ fn render_stroke(key: String, s: &Stroke) -> RenderItem {
             color: s.color,
             alpha,
             width: width as f32,
-            coords: flat(&linestyle::dashed(&stroke_line(s), width, s.dash)),
+            coords: flat(&linestyle::dashed(&stroke_line(s), width, s.dash, s.dash_scale)),
         };
     }
     match &s.interp {
@@ -818,6 +824,7 @@ impl PageDoc {
             color: cur.color,
             width: cur.width,
             dash: cur.dash,
+            dash_scale: cur.dash_scale,
             points: vec![],
             interp: Some(Interp { shape, show: true }),
             frame: IDENTITY,
@@ -1745,6 +1752,7 @@ impl PageDoc {
                 instrument: None,
                 tiles: Default::default(),
                 line_style: Default::default(),
+                line_scale: Default::default(),
                 seq: 0,
                 fresh: Vec::new(),
             }),

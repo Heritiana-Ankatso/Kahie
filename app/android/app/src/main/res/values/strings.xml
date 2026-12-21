@@ -421,6 +421,7 @@
     <string name="paper_squares5">Small squares 5 mm, margin</string>
     <string name="paper_grid">Grid</string>
     <string name="paper_dots">Dots</string>
+    <string name="paper_axes">Axes (grid with axes)</string>
     <string name="paper_graph_blue">Millimetre (blue)</string>
     <string name="paper_graph_red">Millimetre (red)</string>
     <string name="paper_graph_grey">Graph paper (grey)</string>
@@ -481,4 +482,8 @@
     <string name="modules_now_optional_title">Some parts of Kahie are now optional</string>
     <string name="modules_now_optional_message">To keep Kahie small, these come as modules you add only if you use them:\n%1$s\n\nAdd them back now? You can add or remove them later in Settings > Modules.</string>
     <string name="modules_add_all">Add them</string>
+    <string name="color_capture">Capture a colour from the screen</string>
+    <string name="color_capture_hint">Tap anything on the screen to take its colour. Tap here to cancel.</string>
+    <string name="settings_custom_colors">Custom colours</string>
+    <string name="settings_custom_colors_explain">Next to your four basic colours, the bar keeps the last custom colours you picked or captured (0 to 4). Long-press a colour to change it.</string>
 </resources>

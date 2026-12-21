@@ -26,8 +26,8 @@
 //! after every change; decoded ink is cached per object id because ink never changes.
 
 use crate::{
-    inkcodec, normalize_spans, Content, Dash, Interp, Item, Layer, Linear, Op, Page, PdfSource, Stroke, TextSpan, Tool,
-    BASE_LAYER, IDENTITY,
+    inkcodec, normalize_spans, Content, Dash, DashScale, Interp, Item, Layer, Linear, Op, Page, PdfSource, Stroke,
+    TextSpan, Tool, BASE_LAYER, IDENTITY,
 };
 use loro::event::{Diff, DiffEvent};
 use loro::{
@@ -939,6 +939,9 @@ impl CrdtPage {
                 if !s.dash.is_solid() {
                     m.insert("dash", s.dash.name()).expect("insert");
                 }
+                if !s.dash_scale.is_default() {
+                    m.insert("dashscale", s.dash_scale.to_text()).expect("insert");
+                }
                 m.insert("ink", LoroValue::Binary(inkcodec::encode(&s.points).into()))
                     .expect("insert");
                 m.insert("dx", 0.0).expect("insert");
@@ -1028,6 +1031,9 @@ impl CrdtPage {
                     if a.dash != b.dash {
                         m.insert("dash", b.dash.name()).expect("insert");
                     }
+                    if a.dash_scale != b.dash_scale {
+                        m.insert("dashscale", b.dash_scale.to_text()).expect("insert");
+                    }
                     m.insert("interp", interp_value(&b.interp)).expect("insert");
                     return;
                 }
@@ -1056,6 +1062,9 @@ impl CrdtPage {
                 }
                 if a.dash != b.dash {
                     m.insert("dash", b.dash.name()).expect("insert");
+                }
+                if a.dash_scale != b.dash_scale {
+                    m.insert("dashscale", b.dash_scale.to_text()).expect("insert");
                 }
                 if a.interp != b.interp {
                     m.insert("interp", interp_value(&b.interp)).expect("insert");
@@ -1255,6 +1264,9 @@ impl CrdtPage {
                     },
                     width: num_v(field(fields, "width")),
                     dash: Dash::from_name(str_field(fields, "dash").as_deref().unwrap_or("solid")),
+                    dash_scale: str_field(fields, "dashscale")
+                        .map(|t| DashScale::from_text(&t))
+                        .unwrap_or_default(),
                     points,
                     interp,
                     frame,
