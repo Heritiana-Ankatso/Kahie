@@ -10,6 +10,7 @@ fn stroke(id: &str, pts: &[(f64, f64)]) -> Item {
             color: 0x1d1d1f,
             width: 3.0,
             dash: Default::default(),
+            dash_scale: Default::default(),
             points: pts.iter().map(|&(x, y)| Point::new(x, y, 0.5)).collect(),
             interp: None,
             frame: IDENTITY,

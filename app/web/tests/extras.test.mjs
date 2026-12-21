@@ -173,6 +173,21 @@ test('pdf backdrop: zoom steps are half-octaves, so a small zoom change reuses w
 });
 
 // ---- line styles and arrows ----
+test('drawStroke: the advanced dash length and gap stretch the pattern (kept between 0.25 and 4)', async () => {
+  const { drawStroke } = await import('../src/render.js');
+  const dashOf = (item) => {
+    let d = null;
+    const ctx = new Proxy({}, { get: (o, k) => (...a) => { if (k === 'setLineDash' && a[0].length) d = a[0]; }, set: () => true });
+    drawStroke(ctx, { id: 'a', type: 'stroke', tool: 'pen', color: '#000', width: 3, points: [[0, 0, 0.5], [100, 0, 0.5]], ...item });
+    return d;
+  };
+  const [on, off] = dashOf({ dash: 'dashed' });
+  assert.deepEqual(dashOf({ dash: 'dashed', dashLen: 2, dashGap: 0.5 }), [on * 2, off * 0.5]);
+  assert.deepEqual(dashOf({ dash: 'dashed', dashLen: 99, dashGap: 'x' }), [on * 4, off]);
+  const dot = dashOf({ dash: 'dotted' });
+  assert.deepEqual(dashOf({ dash: 'dotted', dashLen: 3, dashGap: 2 }), [dot[0], dot[1] * 2], 'dots keep their size; only the space changes');
+});
+
 test('drawStroke: dashed and dotted strokes set a dash pattern, an arrow adds a head, a plain stroke keeps filling its outline', async () => {
   const { drawStroke } = await import('../src/render.js');
   const mk = () => {

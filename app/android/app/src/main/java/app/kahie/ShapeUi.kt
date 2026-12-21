@@ -35,6 +35,8 @@ class ShapeUi(
         tool.sides = prefs.getInt(PREF_SIDES, 5).coerceIn(3, 24)
         tool.advanced = prefs.getBoolean(PREF_ADVANCED, false)
         tool.lineStyle = LineStyles.entry(prefs.getString(PREF_LINE_STYLE, ToolSettings.SOLID) ?: ToolSettings.SOLID).name
+        tool.dashLength = ToolSettings.clampScale(prefs.getFloat(PREF_DASH_LEN, 1f))
+        tool.dashGap = ToolSettings.clampScale(prefs.getFloat(PREF_DASH_GAP, 1f))
         tool.onFigureTap = { showMeasures(it) }
         if (!tool.advanced && kindIsAdvanced(tool.kind)) tool.kind = "triangle"
     }
@@ -92,9 +94,39 @@ class ShapeUi(
                 onPicked()
             }
         }
+        // Advanced (one more line, only for dashed and dotted): length of the dashes and space between them.
+        val all = if (tool.lineStyle == ToolSettings.SOLID) entries
+        else entries + MenuEntry(R.drawable.ic_m_customize, activity.getString(R.string.dash_advanced)) { pickDashPattern() }
         AlertDialog.Builder(activity)
             .setTitle(R.string.line_style)
-            .setAdapter(IconMenu.adapter(activity, entries, LineStyles.ENTRIES.indexOfFirst { it.name == tool.lineStyle })) { _, i -> entries[i].action() }
+            .setAdapter(IconMenu.adapter(activity, all, LineStyles.ENTRIES.indexOfFirst { it.name == tool.lineStyle })) { _, i -> all[i].action() }
+            .show()
+    }
+
+    /** Advanced: how long the dashes are and how far apart they (or the dots) are, for the shapes drawn next. */
+    private fun pickDashPattern() {
+        val (view, _) = DashAdvanced.build(
+            activity,
+            style = { tool.lineStyle },
+            length = { tool.dashLength },
+            gap = { tool.dashGap },
+            set = { l, g ->
+                tool.dashLength = l
+                tool.dashGap = g
+                prefs.edit().putFloat(PREF_DASH_LEN, l).putFloat(PREF_DASH_GAP, g).apply()
+            },
+            changed = {},
+        )
+        val pad = (20 * activity.resources.displayMetrics.density).toInt()
+        val wrap = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+            addView(view)
+        }
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.line_style)
+            .setView(wrap)
+            .setPositiveButton(android.R.string.ok, null)
             .show()
     }
 
@@ -226,6 +258,9 @@ class ShapeUi(
         const val PREF_ADVANCED = "advancedShapes"
         /** Line style of the shapes drawn next (`solid`, `dashed`, `dotted`). */
         const val PREF_LINE_STYLE = "shapeLineStyle"
+        /** Advanced: stretch of the dashes and of the gaps of the shapes' line style. */
+        const val PREF_DASH_LEN = "shapeDashLength"
+        const val PREF_DASH_GAP = "shapeDashGap"
 
         /** Each shape's icon and name. */
         private val KINDS: Map<String, Pair<Int, Int>> = mapOf(

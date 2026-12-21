@@ -79,8 +79,9 @@ export function drawStroke(ctx, item) {
     ctx.lineWidth = w;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
-    if (item.dash === 'dashed') ctx.setLineDash([Math.max(3.5 * w, 8), Math.max(2.2 * w, 5)]);
-    else if (item.dash === 'dotted') ctx.setLineDash([0.01, Math.max(2.2 * w, 5)]);
+    const sc = (v) => (Number.isFinite(v) ? Math.min(4, Math.max(0.25, v)) : 1); // advanced stretch of the dashes and gaps
+    if (item.dash === 'dashed') ctx.setLineDash([Math.max(3.5 * w, 8) * sc(item.dashLen), Math.max(2.2 * w, 5) * sc(item.dashGap)]);
+    else if (item.dash === 'dotted') ctx.setLineDash([0.01, Math.max(2.2 * w, 5) * sc(item.dashGap)]);
     ctx.beginPath();
     pts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])));
     if (item.interp?.show && (item.interp.kind === 'polygon' || item.interp.kind === 'curve') && item.interp.closed) ctx.closePath();

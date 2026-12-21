@@ -60,4 +60,11 @@
     <string name="line_solid">Feno</string>
     <string name="line_dashed">Tsipika tapatapaka</string>
     <string name="line_dotted">Teboka</string>
+    <string name="dash_advanced">Mandroso</string>
+    <string name="dash_advanced_open">Miseho</string>
+    <string name="dash_advanced_closed">Miafina</string>
+    <string name="dash_length">Halavan\'ny tsipika</string>
+    <string name="dash_gap">Elanelana eo amin\'ny tsipika</string>
+    <string name="dot_gap">Elanelana eo amin\'ny teboka</string>
+    <string name="dash_reset">Averina</string>
 </resources>
