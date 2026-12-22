@@ -227,7 +227,11 @@ class InkView(context: Context) : View(context) {
     private fun eraserKey(partial: Boolean) = if (partial) ToolKey.ERASER_AREA else ToolKey.ERASER_STROKE
 
     /** Radius of the eraser that is erasing now (the stylus's eraser end may use the other mode). */
-    private fun erasingRadius(): Double = toolSettings.size(eraserKey(partialErasing))
+    private fun erasingRadius(): Double = toolSettings.size(eraserKey(partialErasing)) * (if (erasing && eraserGrows) scribble.scale else 1.0)
+
+    /** Rubbing frantically makes the eraser bigger (Settings → Pen and touch; on by default). */
+    var eraserGrows = true
+    private val scribble = ScribbleGrow()
     /** Stylus pressure varies the line width; off, every stroke has an even width. */
     var pressure = true
     /** Shape tidying (E2.8): free, suggest or auto; snapping to grid and shapes (E2.9). */
@@ -2112,6 +2116,7 @@ class InkView(context: Context) : View(context) {
         if (partial) d.beginPartialErase() else d.beginErase()
         partialErasing = partial
         erasing = true
+        scribble.reset()
         lastErase = floatArrayOf(toPageX(sx), toPageY(sy))
         eraseTo(sx, sy)
     }
@@ -2133,6 +2138,7 @@ class InkView(context: Context) : View(context) {
         val a = lastErase ?: return
         val bx = toPageX(sx)
         val by = toPageY(sy)
+        if (eraserGrows) scribble.move(sx, sy, android.os.SystemClock.uptimeMillis())
         if (d.eraseSegment(a[0].toDouble(), a[1].toDouble(), bx.toDouble(), by.toDouble(), (erasingRadius() * density / s))) {
             eraseHit = true
         }

@@ -243,6 +243,7 @@
     <string name="choose_color">Choose a colour…</string>
     <string name="partial_eraser">Partial eraser: erase only the part of a stroke you touch</string>
     <string name="eraser_end_partial">Stylus eraser end erases partially</string>
+    <string name="eraser_grows">Eraser grows when you rub frantically</string>
     <string name="side_button">Stylus side button</string>
     <string name="side_button_erase">Stroke eraser</string>
     <string name="side_button_partial">Partial eraser</string>
