@@ -417,6 +417,9 @@
     <string name="settings_text_font">Typeset text font</string>
     <string name="font_handwriting">Handwriting style</string>
     <string name="font_system">System font</string>
+    <string name="font_caveat">Caveat</string>
+    <string name="font_shantell">Shantell Sans</string>
+    <string name="font_serif">Serif (Lora)</string>
     <string name="settings_handwriting">Handwriting</string>
     <string name="settings_auto_convert">Convert handwriting to typeset text automatically</string>
     <string name="settings_auto_convert_explain">When you pause for a moment after writing with the pen, the new handwriting becomes typeset text, with titles, headings and lists recognised. Undo brings the handwriting back. Select handwriting and choose Convert to typeset text to do it by hand.</string>

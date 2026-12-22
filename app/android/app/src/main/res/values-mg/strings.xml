@@ -416,6 +416,9 @@
     <string name="settings_text_font">Endrik\'ny soratra voasoratra</string>
     <string name="font_handwriting">Karazana sora-tanana</string>
     <string name="font_system">Endrika an\'ny rafitra</string>
+    <string name="font_caveat">Caveat</string>
+    <string name="font_shantell">Shantell Sans</string>
+    <string name="font_serif">Serif (Lora)</string>
     <string name="settings_handwriting">Sora-tanana</string>
     <string name="settings_auto_convert">Avadika ho lahatsoratra voasoratra ho azy ny sora-tanana</string>
     <string name="settings_auto_convert_explain">Rehefa mijanona kelikely ianao aorian\'ny nanoratra tamin\'ny pensilihazo, ny sora-tananao vaovao dia lasa lahatsoratra voasoratra, miaraka amin\'ny lohateny sy ny lisitra fantatra. Ny "Hanafoana" dia mamerina ny sora-tanana. Raha te hanao azy amin\'ny tanana, fidio ny sora-tanana dia safidio ny Avadika ho lahatsoratra voasoratra.</string>
