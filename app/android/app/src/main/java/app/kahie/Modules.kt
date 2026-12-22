@@ -61,6 +61,7 @@ object Modules {
      */
     fun create(ctx: Context, name: String, className: String): Any? {
         if (!isInstalled(ctx, name)) return null
+        if (name == RECOGNITION) startWorkManager(ctx) // ML Kit needs it before its first use
         return runCatching {
             Class.forName(className, true, ctx.classLoader).getConstructor(Context::class.java).newInstance(ctx.applicationContext)
         }.onFailure { Log.w("Kahie", "module $name: ${it.message}") }.getOrNull()
@@ -81,10 +82,11 @@ object Modules {
     }
 
     /** WorkManager (in the recognition module, so reached by name) with its default settings. */
-    private fun startWorkManager(ctx: Context) {
+    fun startWorkManager(ctx: Context) {
         runCatching {
             val wm = Class.forName("androidx.work.WorkManager", true, ctx.classLoader)
-            if (wm.getMethod("isInitialized").invoke(null) == true) return
+            // Also covers a module added during this run (start() ran before it existed).
+            if (runCatching { wm.getMethod("isInitialized").invoke(null) }.getOrNull() == true) return
             val conf = Class.forName("androidx.work.Configuration", true, ctx.classLoader)
             val builder = Class.forName("androidx.work.Configuration\$Builder", true, ctx.classLoader).getConstructor().newInstance()
             val built = builder.javaClass.getMethod("build").invoke(builder)

@@ -399,7 +399,8 @@
     <string name="numbering_decimal">1. / 1.1 / 1.1.1</string>
     <string name="numbering_french">I. / A. / 1.</string>
     <string name="numbering_none">Aucune</string>
-    <string name="convert_explain">Le titre, les intertitres et les listes sont repérés d\'après la taille, la position, le soulignement et des marques comme #, Chapitre 1, 1.2 ou un tiret. La première utilisation d\'une langue télécharge son modèle une fois (environ 20 Mo), puis tout fonctionne hors ligne. Annuler rend l\'écriture.</string>
+    <string name="convert_explain">Le titre, les intertitres et les listes sont repérés d\'après la taille, la position, le soulignement et des marques comme #, Chapitre 1, 1.2 ou un tiret. Annuler rend l\'écriture.</string>
+    <string name="convert_download_note">La première utilisation d\'une langue télécharge son modèle une fois (environ 20 Mo), puis tout fonctionne hors ligne.</string>
     <string name="convert_action">Convertir</string>
     <string name="convert_downloading">Téléchargement du modèle d\'écriture (une seule fois)…</string>
     <string name="convert_failed">Lecture de l\'écriture impossible : %1$s</string>
