@@ -286,6 +286,13 @@
     <string name="color_pink">Rose</string>
     <string name="width_thin">Fin</string>
     <string name="width_medium">Moyen</string>
+    <string name="size_small">Petit</string>
+    <string name="size_medium">Moyen</string>
+    <string name="size_large">Grand</string>
+    <string name="size_edit_title">Tailles de cet outil</string>
+    <string name="size_edit_hint">Petit, moyen et grand pour cet outil seulement, entre %1$s et %2$s mm. Appui long sur un point pour les changer.</string>
+    <string name="size_reset">Réinitialiser</string>
+    <string name="size_edit_bad">Chaque taille doit être dans la plage, et petit &lt; moyen &lt; grand.</string>
     <string name="width_thick">Épais</string>
     <string name="selected">Sélectionné</string>
     <string name="style">Style…</string>

@@ -6,7 +6,7 @@ const SHELL = [
   './', 'index.html', 'collect.html', 'styles.css', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-192.png', 'icons/maskable-512.png',
   'src/app.js', 'src/collect.js', 'src/extras-store.js', 'src/extras-ui.js', 'src/collect-prompts.js', 'src/editor.js', 'src/export.js', 'src/expr.js', 'src/i18n.js', 'src/icons.js', 'src/ink.js', 'src/pagepanel.js',
-  'src/mathtex.js', 'src/model.js', 'src/palette.js', 'src/render.js', 'src/pdfbg.js', 'src/papers.js', 'src/search.js', 'src/shapes.js', 'src/curvefit.js', 'src/store.js', 'src/tools.js', 'src/ui.js',
+  'src/mathtex.js', 'src/model.js', 'src/palette.js', 'src/sizes.js', 'src/render.js', 'src/pdfbg.js', 'src/papers.js', 'src/search.js', 'src/shapes.js', 'src/curvefit.js', 'src/store.js', 'src/tools.js', 'src/ui.js',
   'vendor/mathjax/tex-svg-full.js',
   'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs',
   'vendor/fonts/inter/inter-latin-wght-normal.woff2', 'vendor/fonts/inter/inter-latin-ext-wght-normal.woff2',

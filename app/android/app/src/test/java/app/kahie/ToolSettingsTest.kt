@@ -132,4 +132,42 @@ class ToolSettingsTest {
         assertEquals("pen,3.0,ff1d1d1f", ToolSettings().encode().split(';')[0])
         assertEquals(1f, ToolSettings.decode("pen,5.0,ff000000,dashed,abc,NaN").dashLength(ToolKey.PEN), 0f)
     }
+
+    @Test fun smallMediumLargeAreSetPerTool() {
+        val t = ToolSettings()
+        assertTrue(t.setBarMm(ToolKey.PEN, listOf(0.5, 0.8, 1.5)))
+        assertEquals(listOf(0.5, 0.8, 1.5), t.barMm(ToolKey.PEN).map { Math.round(it * 100) / 100.0 })
+        // Other tools keep the usual sizes.
+        for (k in ToolKey.entries.filter { it != ToolKey.PEN }) assertEquals(ToolSettings.base(k) * ToolSettings.PRESETS[2], t.preset(k, 2), 1e-9)
+        assertTrue(t.setBarMm(ToolKey.ERASER_AREA, listOf(5.0, 10.0, 30.0)))
+        assertEquals(10.0 * ToolSettings.UNITS_PER_MM / 2, t.preset(ToolKey.ERASER_AREA, 2), 1e-9)
+        assertEquals(ToolSettings.base(ToolKey.ERASER_STROKE), t.preset(ToolKey.ERASER_STROKE, 2), 1e-9)
+    }
+
+    @Test fun theDotInUseStaysInUseAndBadValuesAreRefused() {
+        val t = ToolSettings()
+        t.setPreset(ToolKey.PEN, 3)
+        assertTrue(t.setBarMm(ToolKey.PEN, listOf(0.5, 0.8, 1.5)))
+        assertEquals(3, t.presetIndex(ToolKey.PEN))
+        assertEquals(1.5, t.size(ToolKey.PEN) / ToolSettings.UNITS_PER_MM, 1e-9)
+        assertTrue(!t.setBarMm(ToolKey.PEN, listOf(0.0, 0.8, 1.5)))
+        assertTrue(!t.setBarMm(ToolKey.PEN, listOf(0.8, 0.5, 1.5)))
+        assertTrue(!t.setBarMm(ToolKey.PEN, listOf(0.5, 0.8, 9.0)))
+        assertTrue(!t.setBarMm(ToolKey.PEN, listOf(0.5, Double.NaN, 1.5)))
+        assertEquals(1.5, t.barMm(ToolKey.PEN)[2], 1e-9)
+        t.resetBar(ToolKey.PEN)
+        assertEquals(3, t.presetIndex(ToolKey.PEN))
+        assertEquals(3.0 * 1.6, t.size(ToolKey.PEN), 1e-9)
+    }
+
+    @Test fun barSizesAreRememberedAndOldStringsStillLoad() {
+        val t = ToolSettings()
+        t.setBarMm(ToolKey.HIGHLIGHTER, listOf(4.0, 6.0, 9.0))
+        val back = ToolSettings.decode(t.encode())
+        assertEquals(t.barMm(ToolKey.HIGHLIGHTER), back.barMm(ToolKey.HIGHLIGHTER))
+        assertEquals(t.size(ToolKey.PEN), back.size(ToolKey.PEN), 1e-9)
+        // A string saved before this existed, and a damaged entry, give the usual sizes.
+        assertEquals(ToolSettings.base(ToolKey.PEN) * 1.0, ToolSettings.decode("pen,3.0,ff1d1d1f").preset(ToolKey.PEN, 2), 1e-9)
+        assertEquals(ToolSettings.base(ToolKey.PEN) * 0.6, ToolSettings.decode("@pen,1,x,3").preset(ToolKey.PEN, 1), 1e-9)
+    }
 }

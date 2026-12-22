@@ -6,6 +6,7 @@ import { icon } from './icons.js';
 import { History, opAdd, opRemove, opUpdate, opBatch, uid, itemBounds, interpPoints, translateItem, rectsIntersect, unionBounds, TEMPLATES } from './model.js';
 import { finishPoints, hitPolyline, segmentHitsPolyline, erasePieces } from './ink.js';
 import { recognize } from './shapes.js';
+import { sizesOf, currentSize, toolKey, toMm, setSizesMm, resetSizes, SIZE_MM } from './sizes.js';
 import { barColors, addCustom, setAt, customMax, MAX_CUSTOM } from './palette.js';
 import { stripIds, usable, byCategory, pushRecent, PROFILES, PROFILE_IDS } from './tools.js';
 import { drawPage, drawItem, drawWetSegment, drawStroke, pageSize, textHeight, setImageLoadHandler, extraTemplateNames } from './render.js';
@@ -17,7 +18,6 @@ import { pageToPngBlob, pageToSvg, download, safeName, printPages } from './expo
 
 export const COLORS = ['#1d1d1f', '#2b59c3', '#d1495b', '#2a9d8f', '#e09f3e'];
 const HL_COLORS = ['#ffe066', '#9be564', '#7cc6fe', '#ff99c8', '#ffb86b'];
-const WIDTHS = { pen: [1.6, 3, 6], highlighter: [12, 20, 32], eraser: [8, 18, 40] };
 const MATH_SNIPPETS = ['\\frac{a}{b}', '\\sqrt{x}', 'x^{2}', 'x_{n}', '\\int_{a}^{b}', '\\sum_{k=1}^{n}', '\\lim_{x\\to 0}', '\\pi', '\\le', '\\ge', '\\ne', '\\infty', '\\to', '\\vec{u}', '\\in', '\\mathbb{R}'];
 
 export class Editor {
@@ -152,7 +152,7 @@ export class Editor {
     adv ? h('button', { class: 'swatch capture', type: 'button', title: t('captureColor'), 'aria-label': t('captureColor'), onclick: () => this.captureColor(),
       html: '<svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></svg>' }) : null);
 
-    const wt = WIDTHS[this.tool] || WIDTHS.pen;
+    const wt = sizesOf(this.settings, this.tool);
     const curW = this.currentWidth();
     // The eraser's two ways of working: whole strokes (the default) or only the part you rub.
     const eraserModes = this.tool === 'eraser' ? h('div', { class: 'tb-group erase-modes', role: 'group', 'aria-label': t('eraseMode') }, ['stroke', 'part'].map((m) => h('button', {
@@ -160,10 +160,19 @@ export class Editor {
       title: t(m === 'part' ? 'erasePartHint' : 'eraseWholeHint'),
       onclick: () => { this.settings.eraserMode = m; this.saveSettings(); this.renderToolbar(); },
     }, t(m === 'part' ? 'erasePart' : 'eraseWhole')))) : null;
-    const widths = h('div', { class: 'tb-group widths' }, wt.map((w, i) => h('button', {
-      class: 'width-btn' + (Math.abs(w - curW) < 1e-6 ? ' active' : ''), title: t('width') + ' ' + (i + 1), 'aria-label': t('width') + ' ' + (i + 1), 'aria-pressed': String(Math.abs(w - curW) < 1e-6),
-      onclick: () => this.setWidth(w),
-    }, h('span', { class: 'dot', style: { width: 4 + i * 5 + 'px', height: 4 + i * 5 + 'px' } }))));
+    const sizeNames = [t('small'), t('medium'), t('large')];
+    const widths = h('div', { class: 'tb-group widths' }, wt.map((w, i) => {
+      let timer = null, held = false;
+      const edit = () => { held = true; this.editSizes(); };
+      const on = Math.abs(w - curW) < 1e-6;
+      return h('button', {
+        class: 'width-btn' + (on ? ' active' : ''), title: sizeNames[i] + ' · ' + toMm(w) + ' mm · ' + t('sizeHold'), 'aria-label': sizeNames[i] + ', ' + toMm(w) + ' mm', 'aria-pressed': String(on),
+        onclick: () => { if (held) { held = false; return; } this.setWidth(w); },
+        oncontextmenu: (e) => { e.preventDefault(); edit(); },
+        onpointerdown: () => { held = false; timer = setTimeout(edit, 600); },
+        onpointerup: () => clearTimeout(timer), onpointerleave: () => clearTimeout(timer), onpointercancel: () => clearTimeout(timer),
+      }, h('span', { class: 'dot', style: { width: 4 + i * 5 + 'px', height: 4 + i * 5 + 'px' } }));
+    }));
 
     this.undoBtn = h('button', { class: 'tool', title: t('undo') + ' (Ctrl+Z)', 'aria-label': t('undo'), 'aria-keyshortcuts': 'Control+Z', html: icon('undo'), onclick: () => this.undo() });
     this.redoBtn = h('button', { class: 'tool', title: t('redo') + ' (Ctrl+Shift+Z)', 'aria-label': t('redo'), 'aria-keyshortcuts': 'Control+Shift+Z', html: icon('redo'), onclick: () => this.redo() });
@@ -321,8 +330,7 @@ export class Editor {
     return this.settings[key] || barColors(this.settings, this.tool === 'highlighter')[0];
   }
   currentWidth() {
-    const tool = WIDTHS[this.tool] ? this.tool : 'pen';
-    return this.settings['w_' + tool] ?? WIDTHS[tool][1];
+    return currentSize(this.settings, this.tool);
   }
 
   eraserMode() { return this.settings.eraserMode === 'part' ? 'part' : 'stroke'; }
@@ -378,8 +386,28 @@ export class Editor {
   }
 
   setWidth(w) {
-    const tool = WIDTHS[this.tool] ? this.tool : 'pen';
-    this.settings['w_' + tool] = w;
+    this.settings['w_' + toolKey(this.tool)] = w;
+    this.saveSettings();
+    this.renderToolbar();
+  }
+
+  // Long press (or right click) on a size dot: set small, medium and large in millimetres for the current tool only.
+  async editSizes() {
+    const tool = toolKey(this.tool);
+    const mm = sizesOf(this.settings, tool).map(toMm);
+    const note = h('p', { class: 'mm-note', role: 'status' });
+    const fields = [t('small'), t('medium'), t('large')].map((label, i) => h('label', { class: 'mm-field' }, label,
+      h('input', { class: 'field', type: 'number', inputmode: 'decimal', min: SIZE_MM.min, max: SIZE_MM.max, step: 'any', value: mm[i], 'aria-label': label,
+        oninput: (e) => { mm[i] = parseFloat(e.target.value); } }), ' mm'));
+    const body = h('div', {}, h('p', { class: 'muted' }, t('sizesFor', t(tool))), h('div', { class: 'mm-row' }, fields), note);
+    const r = await modal(t('sizes'), body, [
+      { label: t('reset'), value: 'reset' },
+      { label: t('cancel'), value: null },
+      { label: t('ok'), value: 'ok', primary: true },
+    ]);
+    if (r === 'reset') resetSizes(this.settings, tool);
+    else if (r === 'ok' && !setSizesMm(this.settings, tool, mm)) { toast(t('sizeBad', SIZE_MM.min, SIZE_MM.max)); return; }
+    else if (r !== 'ok') return;
     this.saveSettings();
     this.renderToolbar();
   }
