@@ -16,6 +16,9 @@ interface LanSyncFeature {
 
     fun stop()
 
+    /** This device's pen on a page (page units), shown to the devices writing there. */
+    fun presence(dir: String, pageId: String, x: Double, y: Double, active: Boolean)
+
     /** Pair, show who is connected, turn sync on or off. */
     fun showSettings(a: Activity, prefs: SharedPreferences, root: File, events: LanSyncEvents)
 }
@@ -28,6 +31,9 @@ interface LanSyncEvents {
     /** A notebook arrived into directory [dir]; [folder]: its folders on the other device. */
     fun newNotebook(dir: String, folder: List<String>)
 
+    /** Another device's pen ([device], shown as [name]) is at ([x], [y]) on a page. */
+    fun presence(dir: String, pageId: String, device: String, name: String, x: Double, y: Double, active: Boolean)
+
     /** Relay group of a notebook shared through the relay, so both syncs see it as one notebook. */
     fun relayGroup(dir: String): String?
 }
@@ -37,12 +43,14 @@ object LanSync {
     const val PREF_ON = "lanSync"
 
     private var feature: LanSyncFeature? = null
+    private var looked = false
 
-    /** The module's code, or null when "Sync on this Wi-Fi" is not installed. */
+    /** The module's code, or null when "Sync on this Wi-Fi" is not installed (looked up once). */
     fun feature(ctx: Context): LanSyncFeature? {
-        feature?.let { return it }
-        val f = Modules.create(ctx, Modules.LOCAL_SYNC, "app.kahie.localsync.WifiSync") as? LanSyncFeature
-        feature = f
-        return f
+        if (!looked) {
+            feature = Modules.create(ctx, Modules.LOCAL_SYNC, "app.kahie.localsync.WifiSync") as? LanSyncFeature
+            looked = true
+        }
+        return feature
     }
 }

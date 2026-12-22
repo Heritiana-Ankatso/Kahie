@@ -116,6 +116,12 @@ class WifiSync(private val ctx: Context) : LanSyncFeature {
         seen.clear()
     }
 
+    override fun presence(dir: String, pageId: String, x: Double, y: Double, active: Boolean) {
+        val n = node ?: return
+        if (peers.isEmpty()) return
+        n.setPresence(dir, pageId, x, y, active)
+    }
+
     private val listener = object : LocalSyncListener {
         override fun onChanged(dir: String, pageId: String?) = post { events?.changed(dir, pageId) }
         override fun onNewNotebook(dir: String, folder: List<String>) = post { events?.newNotebook(dir, folder) }
@@ -135,6 +141,8 @@ class WifiSync(private val ctx: Context) : LanSyncFeature {
             setPairing(false)
             toast(if (wrongTries >= 3u) R.string.lan_code_wrong else R.string.lan_code_ended)
         }
+        override fun onPresence(dir: String, pageId: String, device: String, name: String, x: Double, y: Double, active: Boolean) =
+            post { events?.presence(dir, pageId, device, name, x, y, active) }
         override fun onError(detail: String) {
             Log.i("Kahie", "local sync: $detail")
         }

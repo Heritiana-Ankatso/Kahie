@@ -66,3 +66,20 @@ pub(crate) fn notebook(dir: &str) -> Option<Arc<NotebookDoc>> {
 pub(crate) fn keep_notebook(dir: &str, doc: Arc<NotebookDoc>) -> Arc<NotebookDoc> {
     keep(&NOTEBOOKS, dir, doc)
 }
+
+/// Pages open right now (path, copy).
+pub(crate) fn live_pages() -> Vec<(String, Arc<PageDoc>)> {
+    live(&PAGES)
+}
+
+/// Notebooks open right now (directory, copy).
+pub(crate) fn live_notebooks() -> Vec<(String, Arc<NotebookDoc>)> {
+    live(&NOTEBOOKS)
+}
+
+fn live<T>(map: &Mutex<Option<HashMap<String, Weak<T>>>>) -> Vec<(String, Arc<T>)> {
+    let g = map.lock().unwrap();
+    g.as_ref()
+        .map(|m| m.iter().filter_map(|(k, w)| Some((k.clone(), w.upgrade()?))).collect())
+        .unwrap_or_default()
+}

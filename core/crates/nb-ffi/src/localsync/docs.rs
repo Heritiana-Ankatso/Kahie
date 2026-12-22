@@ -387,6 +387,46 @@ impl Docs {
         Ok(dir)
     }
 
+    /// Versions of the documents open right now (cheap: no file is read), for fast pushes.
+    pub(crate) fn live_inventory(&self) -> BTreeMap<String, VersionVector> {
+        let mut out = BTreeMap::new();
+        let by_dir: HashMap<PathBuf, &String> = self
+            .state
+            .known
+            .iter()
+            .map(|(sid, d)| (self.root.join(d), sid))
+            .collect();
+        for (dir, nb) in registry::live_notebooks() {
+            if let Some(sid) = by_dir.get(Path::new(&dir)) {
+                out.insert(format!("o/{sid}"), nb.state.lock().unwrap().nb.version());
+            }
+        }
+        for (path, page) in registry::live_pages() {
+            let p = Path::new(&path);
+            let (Some(parent), Some(stem)) = (p.parent(), p.file_stem().and_then(|s| s.to_str())) else {
+                continue;
+            };
+            if let Some(sid) = by_dir.get(parent) {
+                out.insert(format!("p/{sid}/{stem}"), page.state.lock().unwrap().doc.version());
+            }
+        }
+        out
+    }
+
+    /// Sync id of a notebook directory (by its name).
+    pub(crate) fn sid_of(&self, dir: &str) -> Option<String> {
+        self.state
+            .known
+            .iter()
+            .find(|(_, d)| d.as_str() == dir)
+            .map(|(s, _)| s.clone())
+    }
+
+    /// Directory name of a notebook (by its sync id).
+    pub(crate) fn dir_of_sid(&self, sid: &str) -> Option<String> {
+        self.state.known.get(sid).cloned()
+    }
+
     /// Sync ids of notebooks removed for good on this device.
     pub(crate) fn gone(&self) -> Vec<String> {
         self.state.gone.iter().cloned().collect()

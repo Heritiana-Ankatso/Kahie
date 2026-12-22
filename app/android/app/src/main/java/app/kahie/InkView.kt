@@ -26,6 +26,8 @@ class InkView(context: Context) : View(context) {
     enum class Tool { PEN, PENCIL, BRUSH, HIGHLIGHTER, ERASER, TEXT, SELECT, MATH, PLOT, SHAPE }
 
     private companion object {
+        /** How long another device's pen stays shown after its last position. */
+        const val REMOTE_PEN_MS = 3000L
         /** Tools that write or erase with a stroke. */
         val INK_TOOLS = setOf(Tool.PEN, Tool.PENCIL, Tool.BRUSH, Tool.HIGHLIGHTER, Tool.ERASER)
         val PEN_NIBS = setOf(Tool.PEN, Tool.PENCIL, Tool.BRUSH)
@@ -757,10 +759,73 @@ class InkView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         val t0 = System.nanoTime()
         drawAll(canvas)
+        if (remotePens.isNotEmpty()) drawRemotePens(canvas)
         Diagnostics.time("page draw", (System.nanoTime() - t0) / 1e6)
         if (fading.isNotEmpty()) frontDrawn()
         val v = floatArrayOf(s, ox, oy, width.toFloat(), height.toFloat())
         if (!v.contentEquals(lastView)) { lastView = v; onViewChanged() }
+    }
+
+    // ---------- other devices' pens (Sync on this Wi-Fi, LanSync.kt) ----------
+
+    /** This device's pen on the page (page units; `down` false on lift), for paired devices. */
+    var onPen: (x: Float, y: Float, down: Boolean) -> Unit = { _, _, _ -> }
+
+    private class RemotePen(val name: String, val x: Float, val y: Float, val active: Boolean, val at: Long)
+
+    /** Pens of other devices writing on this page, by device id. */
+    private val remotePens = LinkedHashMap<String, RemotePen>()
+    private val remotePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val remoteLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 12f * resources.displayMetrics.density }
+    private val fadeRemote = Runnable { invalidate() }
+
+    /** Show where another device's pen is ([x], [y] in page units); it fades after a few seconds. */
+    fun showRemotePen(device: String, name: String, x: Float, y: Float, active: Boolean) {
+        remotePens[device] = RemotePen(name, x, y, active, android.os.SystemClock.uptimeMillis())
+        removeCallbacks(fadeRemote)
+        postDelayed(fadeRemote, REMOTE_PEN_MS + 50)
+        invalidate()
+    }
+
+    /** Forget other devices' pens (another page or notebook is shown). */
+    fun clearRemotePens() {
+        if (remotePens.isEmpty()) return
+        remotePens.clear()
+        invalidate()
+    }
+
+    private fun drawRemotePens(canvas: Canvas) {
+        val now = android.os.SystemClock.uptimeMillis()
+        remotePens.entries.removeAll { now - it.value.at > REMOTE_PEN_MS }
+        val d = resources.displayMetrics.density
+        val accent = context.getColor(R.color.kahie_accent)
+        for (p in remotePens.values) {
+            val age = (now - p.at).toFloat() / REMOTE_PEN_MS
+            val alpha = ((if (p.active) 1f else 0.6f) * (1f - age * age)).coerceIn(0f, 1f)
+            val vx = p.x * s + ox
+            val vy = p.y * s + oy
+            remotePaint.style = Paint.Style.FILL
+            remotePaint.color = accent
+            remotePaint.alpha = (alpha * 255).toInt()
+            canvas.drawCircle(vx, vy, 5f * d, remotePaint)
+            remotePaint.style = Paint.Style.STROKE
+            remotePaint.strokeWidth = 1.5f * d
+            remotePaint.color = android.graphics.Color.WHITE
+            remotePaint.alpha = (alpha * 255).toInt()
+            canvas.drawCircle(vx, vy, 5f * d, remotePaint)
+            // The device's name in a small pill above the pen.
+            val w = remoteLabel.measureText(p.name)
+            val pad = 4f * d
+            val top = vy - 12f * d - remoteLabel.textSize - 2 * pad
+            remotePaint.style = Paint.Style.FILL
+            remotePaint.color = accent
+            remotePaint.alpha = (alpha * 230).toInt()
+            canvas.drawRoundRect(vx - w / 2 - pad, top, vx + w / 2 + pad, top + remoteLabel.textSize + 2 * pad, 6f * d, 6f * d, remotePaint)
+            remoteLabel.color = android.graphics.Color.WHITE
+            remoteLabel.alpha = (alpha * 255).toInt()
+            canvas.drawText(p.name, vx - w / 2, top + pad + remoteLabel.textSize * 0.85f, remoteLabel)
+        }
+        if (remotePens.isNotEmpty()) postInvalidateDelayed(100)
     }
 
     /** Called after a frame when the zoom, the pan or the size changed (the page panel's viewport box follows it). */
@@ -1787,6 +1852,7 @@ class InkView(context: Context) : View(context) {
         val y = toPageY(e.getY(i))
         val p = pressureOf(e, i)
         val t = tiltOf(e, i)
+        onPen(x, y, true)
         wetTool = if (tool in listOf(Tool.PEN, Tool.PENCIL, Tool.BRUSH, Tool.HIGHLIGHTER)) tool else Tool.PEN
         val hl = wetTool == Tool.HIGHLIGHTER
         d.setInstrument(instruments.forStroke(s))
@@ -1865,6 +1931,7 @@ class InkView(context: Context) : View(context) {
     private fun moveInk(e: MotionEvent, idx: Int) {
         val d = doc ?: return
         addInkPoints(e, idx)
+        onPen(toPageX(e.getX(idx)), toPageY(e.getY(idx)), true)
         if (fastWet) wetInk?.add(e, activePointer)
         updateFront()
         if (guidedStart == null && hypot(e.getX(idx) - holdX, e.getY(idx) - holdY) > 4 * density) {
@@ -1897,6 +1964,7 @@ class InkView(context: Context) : View(context) {
         // fast stroke ended short of where the pen left the screen).
         val idx = e.findPointerIndex(activePointer)
         if (idx >= 0) addInkPoints(e, idx, lifting = true)
+        if (idx >= 0) onPen(toPageX(e.getX(idx)), toPageY(e.getY(idx)), false)
         val front = finishFront()
         drawing = false
         dropUnder()

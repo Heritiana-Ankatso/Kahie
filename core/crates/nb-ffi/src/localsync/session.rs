@@ -25,11 +25,14 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const PART: usize = 1 << 20;
-const PUSH_EVERY: Duration = Duration::from_millis(if cfg!(test) { 200 } else { 2000 });
+// Tests use a long period so that they show open pages arriving through the live path.
+const PUSH_EVERY: Duration = Duration::from_millis(if cfg!(test) { 3000 } else { 2000 });
+/// Open documents (being written in) are checked this often, so writing shows up live.
+const LIVE_EVERY: Duration = Duration::from_millis(150);
+/// The pen position is sent at most this often.
+const PRESENCE_EVERY: Duration = Duration::from_millis(50);
 const INVENTORY_EVERY: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 20 });
-/// A document the other device still lacks after this many sends is left alone for the rest of
-/// the connection (it refused it, e.g. a notebook it removed for good).
-const MAX_TRIES: u32 = 3;
+
 /// No message (not even the periodic inventory) for this long: the other device is gone.
 const SILENT_LIMIT: Duration = Duration::from_secs(if cfg!(test) { 10 } else { 70 });
 
@@ -102,6 +105,67 @@ fn decode_part(m: &[u8]) -> Option<Part> {
 /// An update being received: parts so far, the sender's version, the bytes.
 type Assembling = (u32, Option<Vec<u8>>, Vec<u8>);
 
+#[derive(Serialize, Deserialize)]
+struct PresenceMsg {
+    nb: String,
+    page: String,
+    x: f64,
+    y: f64,
+    active: bool,
+}
+
+/// What we know of the other device.
+#[derive(Default)]
+struct Peer {
+    /// The version it holds (at least) of each document.
+    vv: HashMap<String, VersionVector>,
+    /// Notebooks it removed for good.
+    gone: Vec<String>,
+    /// Documents it declined.
+    refused: std::collections::HashSet<String>,
+}
+
+/// Send each document of `docs` that the other device lacks.
+fn push(
+    shared: &Shared,
+    docs: BTreeMap<String, VersionVector>,
+    peer: &mut Peer,
+    writer: &mut TcpStream,
+    key: &mut wire::Sealer,
+) -> Result<(), String> {
+    for (k, local) in docs {
+        let sid = k.split('/').nth(1).unwrap_or_default();
+        if peer.gone.iter().any(|g| g == sid) || peer.refused.contains(&k) {
+            continue;
+        }
+        let known = peer.vv.get(&k).cloned().unwrap_or_default();
+        if known.includes_vv(&local) {
+            continue;
+        }
+        let Some(bytes) = shared.docs.lock().unwrap().updates_for(&k, &known) else {
+            continue;
+        };
+        let vv = local.encode();
+        let chunks: Vec<&[u8]> = if bytes.is_empty() {
+            vec![&[][..]]
+        } else {
+            bytes.chunks(PART).collect()
+        };
+        let count = chunks.len() as u32;
+        for (i, c) in chunks.into_iter().enumerate() {
+            wire::send(
+                writer,
+                key,
+                &encode_part(&k, i as u32, count, (i == 0).then_some(&vv[..]), c),
+            )?;
+        }
+        let mut merged = known;
+        merged.merge(&local);
+        peer.vv.insert(k, merged);
+    }
+    Ok(())
+}
+
 pub(crate) struct Session {
     pub(crate) peer_device: String,
     pub(crate) peer_name: String,
@@ -142,15 +206,16 @@ pub(crate) fn run(stream: TcpStream, ch: Channel, shared: Arc<Shared>, listener:
         return e;
     }
     let mut session: Option<Session> = None;
-    let mut peer_vv: HashMap<String, VersionVector> = HashMap::new();
-    let mut peer_gone: Vec<String> = vec![];
+    let mut peer = Peer::default();
     let mut peer_meta: BTreeMap<String, NotebookMeta> = BTreeMap::new();
-    let mut tries: HashMap<String, u32> = HashMap::new();
     let mut assembling: HashMap<String, Assembling> = HashMap::new();
     let mut have_inventory = false;
     let mut last_inventory: Option<Instant> = None;
     let mut last_push = Instant::now();
     let mut push_now = false;
+    let mut last_live = Instant::now();
+    let mut last_presence = Instant::now();
+    let mut presence_sent = 0u64;
     let mut last_rx = Instant::now();
 
     let result = loop {
@@ -173,62 +238,52 @@ pub(crate) fn run(stream: TcpStream, ch: Channel, shared: Arc<Shared>, listener:
             }
             last_inventory = Some(Instant::now());
         }
-        // Send what the other device lacks.
+        // Send what the other device lacks: open documents often (live writing), all of them
+        // now and then.
         if have_inventory && (push_now || last_push.elapsed() >= PUSH_EVERY) {
             push_now = false;
             last_push = Instant::now();
+            last_live = Instant::now();
             let (docs, _) = shared.docs.lock().unwrap().inventory();
-            let mut failed = None;
-            for (key, local) in docs {
-                if key.starts_with("o/") && peer_gone.iter().any(|g| key[2..] == **g) {
-                    continue;
-                }
-                if let Some(sid) = key.strip_prefix("p/").and_then(|r| r.split('/').next()) {
-                    if peer_gone.iter().any(|g| g == sid) {
-                        continue;
-                    }
-                }
-                let known = peer_vv.get(&key).cloned().unwrap_or_default();
-                if known.includes_vv(&local) {
-                    continue;
-                }
-                let t = tries.entry(key.clone()).or_insert(0);
-                if *t >= MAX_TRIES {
-                    continue;
-                }
-                *t += 1;
-                let Some(bytes) = shared.docs.lock().unwrap().updates_for(&key, &known) else {
-                    continue;
-                };
-                let vv = local.encode();
-                let chunks: Vec<&[u8]> = if bytes.is_empty() {
-                    vec![&[][..]]
-                } else {
-                    bytes.chunks(PART).collect()
-                };
-                let count = chunks.len() as u32;
-                for (i, c) in chunks.into_iter().enumerate() {
-                    let m = encode_part(&key, i as u32, count, (i == 0).then_some(&vv[..]), c);
-                    if let Err(e) = send(&mut writer, &mut tx_key, &m) {
-                        failed = Some(e);
-                        break;
-                    }
-                }
-                if failed.is_some() {
-                    break;
-                }
-                let mut merged = known;
-                merged.merge(&local);
-                peer_vv.insert(key, merged);
-            }
-            if let Some(e) = failed {
+            if let Err(e) = push(&shared, docs, &mut peer, &mut writer, &mut tx_key) {
                 break e;
+            }
+        } else if have_inventory && last_live.elapsed() >= LIVE_EVERY {
+            last_live = Instant::now();
+            let docs = shared.docs.lock().unwrap().live_inventory();
+            if let Err(e) = push(&shared, docs, &mut peer, &mut writer, &mut tx_key) {
+                break e;
+            }
+        }
+        // Where this device's pen is, at most every PRESENCE_EVERY.
+        if session.is_some() && last_presence.elapsed() >= PRESENCE_EVERY {
+            let current = shared.presence.lock().unwrap().clone();
+            if current.seq != presence_sent {
+                presence_sent = current.seq;
+                last_presence = Instant::now();
+                if let Some(p) = current.at {
+                    let sid = shared.docs.lock().unwrap().sid_of(&p.dir);
+                    if let Some(nb) = sid {
+                        let msg = PresenceMsg {
+                            nb,
+                            page: p.page,
+                            x: p.x,
+                            y: p.y,
+                            active: p.active,
+                        };
+                        let mut m = vec![4u8];
+                        m.extend_from_slice(&serde_json::to_vec(&msg).unwrap_or_default());
+                        if let Err(e) = send(&mut writer, &mut tx_key, &m) {
+                            break e;
+                        }
+                    }
+                }
             }
         }
         if last_rx.elapsed() > SILENT_LIMIT {
             break "the other device stopped answering".into();
         }
-        let msg = match rx.recv_timeout(Duration::from_millis(100)) {
+        let msg = match rx.recv_timeout(Duration::from_millis(20)) {
             Ok(Ok(m)) => {
                 last_rx = Instant::now();
                 m
@@ -259,17 +314,10 @@ pub(crate) fn run(stream: TcpStream, ch: Channel, shared: Arc<Shared>, listener:
                     let Some(vv) = unhex(&v).and_then(|b| VersionVector::decode(&b).ok()) else {
                         continue;
                     };
-                    // The other side has (at least) this now: forget earlier attempts.
-                    if let Some(old) = peer_vv.get(&k) {
-                        if !vv.includes_vv(old) {
-                            // It lacks something we thought it had: count as one more try.
-                        } else {
-                            tries.remove(&k);
-                        }
-                    }
-                    peer_vv.insert(k, vv);
+                    // Keep what we sent since (it may still be on its way): add, never forget.
+                    peer.vv.entry(k).or_default().merge(&vv);
                 }
-                peer_gone = inv.gone;
+                peer.gone = inv.gone;
                 peer_meta = inv.nb;
                 have_inventory = true;
                 push_now = true;
@@ -303,12 +351,19 @@ pub(crate) fn run(stream: TcpStream, ch: Channel, shared: Arc<Shared>, listener:
                 }
                 let (_, vv, bytes) = assembling.remove(&p.key).unwrap_or_default();
                 if let Some(v) = vv.and_then(|b| VersionVector::decode(&b).ok()) {
-                    let e = peer_vv.entry(p.key.clone()).or_default();
-                    e.merge(&v);
+                    peer.vv.entry(p.key.clone()).or_default().merge(&v);
                 }
                 let changed = shared.docs.lock().unwrap().import(&p.key, &bytes);
                 match changed {
                     Ok(list) => {
+                        if list.is_empty() {
+                            // Declined here (e.g. a notebook removed for good): say so once.
+                            let mut m = vec![5u8];
+                            m.extend_from_slice(p.key.as_bytes());
+                            if let Err(e) = send(&mut writer, &mut tx_key, &m) {
+                                break e;
+                            }
+                        }
                         for c in list {
                             match c {
                                 Changed::Outline { dir } => listener.on_changed(dir, None),
@@ -324,6 +379,33 @@ pub(crate) fn run(stream: TcpStream, ch: Channel, shared: Arc<Shared>, listener:
                         push_now = true;
                     }
                     Err(e) => listener.on_error(format!("{}: {e}", p.key)),
+                }
+            }
+            Some(4) if session.is_some() => {
+                let Ok(p) = serde_json::from_slice::<PresenceMsg>(&msg[1..]) else {
+                    continue;
+                };
+                let dir = shared.docs.lock().unwrap().dir_of_sid(&p.nb);
+                if let (Some(dir), Some(s)) = (dir, session.as_ref()) {
+                    if p.x.is_finite()
+                        && p.y.is_finite()
+                        && super::docs::parse_key(&format!("p/{}/{}", p.nb, p.page)).is_some()
+                    {
+                        listener.on_presence(
+                            dir,
+                            p.page,
+                            s.peer_device.clone(),
+                            s.peer_name.clone(),
+                            p.x,
+                            p.y,
+                            p.active,
+                        );
+                    }
+                }
+            }
+            Some(5) if session.is_some() => {
+                if let Ok(k) = std::str::from_utf8(&msg[1..]) {
+                    peer.refused.insert(k.to_string());
                 }
             }
             _ => {}
