@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lib_select">Misafidiana</string>
+    <string name="lib_select_done">Vita ny fisafidianana</string>
+    <string name="lib_selected">%d voafidy</string>
+    <string name="lib_select_all">Fidio daholo</string>
+    <string name="lib_export">Alefa any ivelany</string>
+    <string name="lib_select_none">Tsy misy voafidy</string>
+    <string name="lib_export_empty">Tsy misy kahie azo alefa eto</string>
+    <string name="lib_export_name">Kahie Kahie</string>
+    <string name="lib_picked">%s, voafidy</string>
+    <plurals name="exported_many">
+        <item quantity="one">Kahie %d voaroaka</item>
+        <item quantity="other">Kahie %d voaroaka</item>
+    </plurals>
+</resources>
