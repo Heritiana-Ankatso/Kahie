@@ -48,7 +48,14 @@ class PalmRejection(private val pxPerMm: Float) {
         const val HOLD_STILL_MM = 3f
         /** ... and its contact is smaller than this (a fingertip, not the side of a hand). */
         const val HOLD_MAJOR_MM = 13f
+        /** A deliberate two- or three-finger tap has fingertip contacts at least this far apart (palm fragments are closer). */
+        const val TAP_MIN_GAP_MM = 14f
+        /** ... each smaller than this: a bigger contact is the side of a hand. */
+        const val TAP_MAX_MAJOR_MM = 13f
     }
+
+    /** One finger of a possible multi-finger tap. */
+    class Contact(val x: Float, val y: Float, val major: Float)
 
     var leftHanded = false
     /** A still finger can turn the pen into a lasso (preference `holdLasso`, on by default). */
@@ -137,6 +144,20 @@ class PalmRejection(private val pxPerMm: Float) {
         if (kinds[id] != PointerKind.FINGER || !palmSized(major)) return false
         kinds[id] = PointerKind.PALM
         return true
+    }
+
+    /**
+     * True when these simultaneous contacts look like a resting hand, not two or three deliberate
+     * fingers: one is too big for a fingertip, two are too close together, or they sit in the
+     * writing hand's zone of the pen shortly after it was used. Such a "tap" must not undo.
+     */
+    fun looksLikeHand(contacts: List<Contact>, t: Long): Boolean {
+        if (contacts.any { it.major >= mm(TAP_MAX_MAJOR_MM) && it.major < mm(MAX_SANE_MM) }) return true
+        for (a in contacts.indices) for (b in a + 1 until contacts.size) {
+            if (kotlin.math.hypot(contacts[a].x - contacts[b].x, contacts[a].y - contacts[b].y) < mm(TAP_MIN_GAP_MM)) return true
+        }
+        val since = lastStylusAt?.let { t - it }
+        return since != null && since in 0 until NEAR_MS && contacts.any { inHandZone(it.x, it.y) }
     }
 
     /** The holding finger is not used (the tool cannot lasso, it is on an instrument…): it is a palm. */

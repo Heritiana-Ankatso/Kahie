@@ -1863,6 +1863,8 @@ class InkView(context: Context) : View(context) {
     private var tapFingers = 0
     private var tapMoved = 0f
     private var tapScale = 1f
+    /** The fingers of this tap look like a resting hand ([PalmRejection.looksLikeHand]): no undo or redo. */
+    private var tapHand = false
 
     private fun handleGesture(e: MotionEvent): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_DOWN) slide?.cancel()
@@ -1871,8 +1873,14 @@ class InkView(context: Context) : View(context) {
             tapFingers = 0
             tapMoved = 0f
             tapScale = s
+            tapHand = false
         }
         tapFingers = max(tapFingers, e.pointerCount)
+        if (e.actionMasked == MotionEvent.ACTION_POINTER_DOWN || e.actionMasked == MotionEvent.ACTION_DOWN) {
+            val contacts = (0 until e.pointerCount).filter { !isStylusTool(e.getToolType(it)) }
+                .map { PalmRejection.Contact(e.getX(it), e.getY(it), e.getTouchMajor(it)) }
+            if (palm.looksLikeHand(contacts, e.eventTime)) tapHand = true
+        }
         scaleDetector.onTouchEvent(e)
         // Pan with the centroid of all fingers.
         var cx = 0f
@@ -1897,7 +1905,7 @@ class InkView(context: Context) : View(context) {
             }
             MotionEvent.ACTION_UP -> {
                 panning = false
-                val quick = e.eventTime - tapStart < 300
+                val quick = e.eventTime - tapStart < 300 && !tapHand
                 val still = tapMoved < 12 * density && kotlin.math.abs(s / tapScale - 1f) < 0.03f
                 if (quick && still) {
                     when (tapFingers) {
