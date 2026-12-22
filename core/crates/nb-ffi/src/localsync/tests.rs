@@ -25,6 +25,12 @@ impl LocalSyncListener for Arc<Events> {
     fn on_error(&self, detail: String) {
         self.0.lock().unwrap().push(format!("error {detail}"));
     }
+    fn on_presence(&self, dir: String, page_id: String, _device: String, name: String, x: f64, y: f64, active: bool) {
+        self.0
+            .lock()
+            .unwrap()
+            .push(format!("pen {dir} {page_id} {name} {x} {y} {active}"));
+    }
 }
 
 fn tmp(name: &str) -> PathBuf {
@@ -220,4 +226,42 @@ fn registry_shares_one_open_copy() {
     drop((a, b));
     let c = PageDoc::open(p).unwrap();
     assert_eq!(Arc::strong_count(&c), 1);
+}
+
+#[test]
+fn writing_on_an_open_page_shows_up_live_with_the_pen() {
+    let secret = local_sync_new_secret();
+    let (ra, rb) = (tmp("live-a"), tmp("live-b"));
+    {
+        let (nb, _) = first_page(&ra.join("nb-0001"));
+        nb.set_title("Ensemble".into());
+    }
+    let (a, _) = node(&ra, &secret, "a");
+    let (b, eb) = node(&rb, &secret, "b");
+    b.connect("127.0.0.1".into(), a.port());
+    wait_for("the notebook on B", || titles(&rb).len() == 1);
+    let dir_b = rb.join(&titles(&rb)[0].0);
+    wait_for("the page on B", || {
+        let nb = NotebookDoc::open(dir_b.to_string_lossy().into_owned(), String::new()).unwrap();
+        !nb.page_ids().is_empty() && std::path::Path::new(&nb.page_path(nb.page_ids()[0].clone())).exists()
+    });
+    // Both devices have the page open, as when two people write on it.
+    let (_na, page_a) = first_page(&ra.join("nb-0001"));
+    let (_nb, page_b) = first_page(&dir_b);
+    let page_id = _na.page_ids()[0].clone();
+    std::thread::sleep(Duration::from_millis(400));
+    let t = Instant::now();
+    page_a.add_text(10.0, 10.0, 100.0, 20.0, "live".into(), 16.0, 0);
+    wait_for("the text on B", || page_b.item_count() == 1);
+    assert!(t.elapsed() < Duration::from_millis(1500), "took {:?}", t.elapsed());
+    // A's pen position reaches B.
+    a.set_presence("nb-0001".into(), page_id.clone(), 120.5, 80.0, true);
+    wait_for("A's pen on B", || {
+        eb.0.lock()
+            .unwrap()
+            .iter()
+            .any(|e| e.starts_with("pen nb-0001 ") && e.contains("device a 120.5 80 true"))
+    });
+    a.stop();
+    b.stop();
 }

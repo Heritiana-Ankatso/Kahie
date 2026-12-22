@@ -1,4 +1,4 @@
-# Sync on this Wi-Fi (local sync, step 1)
+# Sync on this Wi-Fi (local sync, steps 1 and 2)
 
 Your own devices keep every notebook the same when they are on the same Wi-Fi: no account, no server, nothing sent to the internet. It is the optional module **Sync on this Wi-Fi** (`app/android/localsync`, see [ADR-0008](adr/0008-optional-modules.md)); the sync itself is in the Rust core (`core/crates/nb-ffi/src/localsync/`).
 
@@ -18,7 +18,8 @@ From then on, every notebook syncs both ways while Kahie is open on both devices
 ## What syncs, and what does not (yet)
 
 - **Syncs:** every notebook (title, sections, pages, page order, trash of pages), every page (ink, text, maths, plots, images, shapes, layers, paper), PDFs (the notebook's PDF store). Changes merge without conflicts (the same CRDT as the relay); edits made while apart are exchanged at the next meeting.
-- **When:** while Kahie is open (in front) on both devices; about every 2 seconds while connected. Writing together live on the same page, with cursors, is step 2.
+- **When:** while Kahie is open (in front) on both devices. Pages and notebooks that are open are checked every 0.15 s, so two people writing on the same page see each other's strokes a moment after each pen lift (step 2); everything else every 2 s.
+- **Writing together (step 2):** while another device writes on the page you are looking at, its pen shows as a dot with the device's name, and fades 3 s after its last move. A stroke appears on the other device when it is finished (pen lifted), not while it is being drawn.
 - **Library:** a notebook that arrives is put in the folder with the same path as on the other device (made if missing). Moving it to another folder later, folder colours and icons, and the library's trash stay per device.
 - **Removing:** a notebook removed for good (emptied from the library's trash) on one device is not brought back by the others, but they keep their own copy.
 - **Browsers:** not in step 1. Step 3 lets a browser on the same Wi-Fi open the tablet's notebooks.
@@ -35,7 +36,8 @@ From then on, every notebook syncs both ways while Kahie is open on both devices
 
 - Each notebook gets a **sync id** in `<notebook>/sync-id` the first time it syncs (directory names like `nb-0001` differ between devices; a notebook shared through the relay keeps its relay group). `notebooks/.localsync.json` maps ids to directories and remembers the ones removed for good.
 - Devices advertise `_kahie._tcp` (Android network service discovery) with `g` = group id, `d` = device id, `n` = name, `p=1` while showing a code. Of two devices, the one with the smaller id connects.
-- A connection exchanges **inventories** (every document with its CRDT version: `o/<id>` for a notebook's outline, `p/<id>/<page>` for a page), then each side sends the changes the other lacks (`updates_since`), cut into parts of 1 MiB, and repeats every 2 s; inventories again every 20 s.
+- A connection exchanges **inventories** (every document with its CRDT version: `o/<id>` for a notebook's outline, `p/<id>/<page>` for a page), then each side sends the changes the other lacks (`updates_since`), cut into parts of 1 MiB, and repeats every 2 s, every 0.15 s for open documents (only the open copies are looked at, no file is read); inventories again every 20 s. A device that declines a document (a notebook it removed for good) says so once and is not sent it again during that connection.
+- **Pens:** the app reports its pen on the page (`LocalSync.set_presence`); at most 20 positions a second go to each connected device (message 4, encrypted like the rest), and the other app draws them (`InkView.showRemotePen`).
 - The app and the sync share **one open copy** of each page and notebook (`localsync/registry.rs`): each copy compacts its file into a snapshot of what it holds, so two copies would drop each other's changes.
 
-Tests: `cargo test -p nb-ffi localsync` (two devices on localhost: notebooks and edits both ways, an open page receiving changes, removed notebooks staying removed, another group refused, pairing, wrong codes).
+Tests: `cargo test -p nb-ffi localsync` (two devices on localhost: a change on an open page arriving in under 1.5 s with the pen's position, notebooks and edits both ways, an open page receiving changes, removed notebooks staying removed, another group refused, pairing, wrong codes).

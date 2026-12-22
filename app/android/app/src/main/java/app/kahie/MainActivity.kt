@@ -180,6 +180,12 @@ class MainActivity : Activity() {
         editing = EditingUi(this, ink, { doc }, io)
         editing.importPdf = { startPdfImport() }
         ink.onStrokeEnded = { editing.strokeEnded() }
+        // Sync on this Wi-Fi: paired devices writing on the same page see where this pen is.
+        ink.onPen = { x, y, down ->
+            val dir = notebookDir?.name
+            val page = pageIds.getOrNull(pageIndex)
+            if (dir != null && page != null) LanSync.feature(this)?.presence(dir, page, x.toDouble(), y.toDouble(), down)
+        }
         editing.restore()
         ink.onAttachmentTap = { editing.openAttachment(it) }
         ink.onPdfTextSelected = { showSelectedPdfText(it) }
@@ -795,6 +801,10 @@ class MainActivity : Activity() {
             val title = runCatching { library.list(null) + library.folders().flatMap { library.list(it.node) } }
                 .getOrDefault(emptyList()).firstOrNull { it.dir == dir }?.title
             if (!title.isNullOrBlank()) toast(getString(R.string.lan_new_notebook, title))
+        }
+
+        override fun presence(dir: String, pageId: String, device: String, name: String, x: Double, y: Double, active: Boolean) {
+            if (dir == notebookDir?.name && pageIds.getOrNull(pageIndex) == pageId) ink.showRemotePen(device, name, x.toFloat(), y.toFloat(), active)
         }
 
         override fun relayGroup(dir: String): String? = prefs.getString("sync_$dir", null)?.let { parseShareCode(it)?.group }
@@ -1650,6 +1660,7 @@ class MainActivity : Activity() {
         if (i < 0 || i >= pageIds.size) return
         main.removeCallbacks(saveRunnable)
         saveNow()
+        if (i != pageIndex) ink.clearRemotePens()
         pageIndex = i
         doc = try {
             PageDoc.open(notebook.pagePath(pageIds[i]))

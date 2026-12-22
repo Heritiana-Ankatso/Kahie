@@ -44,6 +44,26 @@ pub trait LocalSyncListener: Send + Sync {
     /// The code shown here can no longer be used (expired, or too many wrong tries).
     fn on_pairing_ended(&self, wrong_tries: u32);
     fn on_error(&self, detail: String);
+    /// Where another device's pen is on page `page_id` of notebook `dir` (page units), while
+    /// someone writes there; `active` false: the pen left the page or was lifted for a while.
+    #[allow(clippy::too_many_arguments)]
+    fn on_presence(&self, dir: String, page_id: String, device: String, name: String, x: f64, y: f64, active: bool);
+}
+
+/// This device's pen, for the other devices.
+#[derive(Clone, Default)]
+pub(crate) struct PenAt {
+    pub(crate) dir: String,
+    pub(crate) page: String,
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+    pub(crate) active: bool,
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct Presence {
+    pub(crate) seq: u64,
+    pub(crate) at: Option<PenAt>,
 }
 
 pub(crate) struct Shared {
@@ -57,6 +77,7 @@ pub(crate) struct Shared {
     /// Addresses being connected to right now.
     dialing: Mutex<HashSet<String>>,
     pairing: Mutex<Option<pair::Pairing>>,
+    pub(crate) presence: Mutex<Presence>,
 }
 
 impl Shared {
@@ -171,6 +192,7 @@ impl LocalSync {
             peers: Mutex::default(),
             dialing: Mutex::default(),
             pairing: Mutex::new(None),
+            presence: Mutex::default(),
         });
         let listener: Arc<dyn LocalSyncListener> = Arc::from(listener);
         let (sh, li) = (shared.clone(), listener.clone());
@@ -230,6 +252,21 @@ impl LocalSync {
 
     pub fn stop_pairing(&self) {
         *self.shared.pairing.lock().unwrap() = None;
+    }
+
+    /// Where this device's pen is (page units) on page `page_id` of notebook directory `dir`;
+    /// `active` false when it is lifted or leaves the page. Sent to connected devices, at most
+    /// 20 times a second.
+    pub fn set_presence(&self, dir: String, page_id: String, x: f64, y: f64, active: bool) {
+        let mut p = self.shared.presence.lock().unwrap();
+        p.seq += 1;
+        p.at = Some(PenAt {
+            dir,
+            page: page_id,
+            x,
+            y,
+            active,
+        });
     }
 
     /// Stop listening and close every connection.
