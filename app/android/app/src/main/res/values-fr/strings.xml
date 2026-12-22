@@ -241,6 +241,7 @@
     <string name="choose_color">Choisir une couleur…</string>
     <string name="partial_eraser">Gomme partielle : n\'efface que la partie du trait touchée</string>
     <string name="eraser_end_partial">Le bout gomme du stylet efface partiellement</string>
+    <string name="eraser_grows">La gomme grossit quand vous frottez frénétiquement</string>
     <string name="side_button">Bouton latéral du stylet</string>
     <string name="side_button_erase">Gomme à traits</string>
     <string name="side_button_partial">Gomme partielle</string>

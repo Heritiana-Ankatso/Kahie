@@ -184,6 +184,7 @@ class EditingUi(
     fun restore() {
         if (prefs.contains(OLD_PREF_AUTO_CONVERT)) prefs.edit().remove(OLD_PREF_AUTO_CONVERT).apply()
         ink.partialEraser = prefs.getBoolean("partialEraser", false)
+        ink.eraserGrows = prefs.getBoolean(ScribbleGrow.PREF, true)
         ink.eraserEndPartial = prefs.getBoolean("eraserEndPartial", false)
         ink.sideButton = prefs.getInt("sideButton", 0)
         // Stylus draws, finger erases by default; the choice is in Settings → Pen and touch.

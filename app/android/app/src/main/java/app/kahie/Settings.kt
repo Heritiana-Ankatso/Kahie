@@ -60,7 +60,7 @@ object Settings {
     /** Changing one of these lays the screen out again (the activity is recreated and reads them). */
     private val LAYOUT_KEYS = listOf(
         Toolbar.PREF_POSITION, Toolbar.PREF_LEFT_HANDED, PREF_THEME, PREF_LANGUAGE, PREF_HORIZONTAL,
-        TypesetFont.PREF, Extras.PREF, QuickColors.PREF_CUSTOM_COUNT, "sideButton", "eraserEndPartial", "fingerAction", "holdLasso",
+        TypesetFont.PREF, Extras.PREF, QuickColors.PREF_CUSTOM_COUNT, "sideButton", "eraserEndPartial", ScribbleGrow.PREF, "fingerAction", "holdLasso",
     ) + FAST_INK_TOOLS.map { fastInkKey(it.first) }
 
     private class Section(val icon: Int, val title: Int, val build: (Ctx) -> Unit)
@@ -173,6 +173,7 @@ object Settings {
         c.heading(R.string.side_button)
         val side = c.choiceOf(listOf(R.string.side_button_erase, R.string.side_button_partial, R.string.side_button_none), p.getInt("sideButton", 0))
         val end = c.check(R.string.eraser_end_partial, p.getBoolean("eraserEndPartial", false))
+        val grow = c.check(R.string.eraser_grows, p.getBoolean(ScribbleGrow.PREF, true))
         c.heading(R.string.finger)
         val fingers = listOf(FingerAction.ERASE, FingerAction.DRAW, FingerAction.NAVIGATE)
         val now = FingerAction.fromPref(p.getInt("fingerAction", FingerAction.ERASE.pref))
@@ -183,6 +184,7 @@ object Settings {
             for ((tool, box) in fast) e.putBoolean(fastInkKey(tool), box.isChecked)
             e.putInt("sideButton", side.index().coerceIn(0, 2))
             e.putBoolean("eraserEndPartial", end.isChecked)
+            e.putBoolean(ScribbleGrow.PREF, grow.isChecked)
             e.putInt("fingerAction", fingers[finger.index().coerceIn(0, 2)].pref)
             e.putBoolean("holdLasso", hold.isChecked)
         }
