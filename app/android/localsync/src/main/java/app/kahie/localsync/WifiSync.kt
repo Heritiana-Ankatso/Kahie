@@ -299,6 +299,16 @@ class WifiSync(private val ctx: Context) : LanSyncFeature {
             }
         })
         box.addView(Button(a).apply {
+            text = a.getString(R.string.lan_browser)
+            isAllCaps = false
+            setOnClickListener {
+                dialog?.dismiss()
+                prefs.edit().putBoolean(LanSync.PREF_ON, true).apply()
+                start(a, prefs, root, events)
+                showBrowserLinks(a)
+            }
+        })
+        box.addView(Button(a).apply {
             text = a.getString(R.string.lan_join)
             isAllCaps = false
             setOnClickListener { dialog?.dismiss(); join(a, prefs, root, events) }
@@ -339,6 +349,37 @@ class WifiSync(private val ctx: Context) : LanSyncFeature {
             .setMessage(message)
             .setPositiveButton(android.R.string.cancel) { _, _ -> setPairing(false) }
             .setOnCancelListener { setPairing(false) }
+            .show()
+    }
+
+    /** Links for browsers on this Wi-Fi (step 3): one that may write, one that only looks. */
+    private fun showBrowserLinks(a: Activity) {
+        val n = node ?: return toast(R.string.lan_browser_needs_setup)
+        val ip = localAddress() ?: return toast(R.string.lan_browser_no_address)
+        val write = "http://$ip:${n.port()}/k/${n.startHosting(false)}/"
+        val view = "http://$ip:${n.port()}/k/${n.startHosting(true)}/"
+        val pad = (16 * a.resources.displayMetrics.density).toInt()
+        val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
+        box.addView(TextView(a).apply { text = a.getString(R.string.lan_browser_message) })
+        fun link(label: Int, url: String, copy: Int) {
+            box.addView(TextView(a).apply { text = a.getString(label, url); setTextIsSelectable(true); textSize = 16f; setPadding(0, pad / 2, 0, 0) })
+            box.addView(Button(a).apply {
+                text = a.getString(copy)
+                isAllCaps = false
+                setOnClickListener {
+                    val cm = a.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("Kahie", url))
+                    toast(R.string.lan_browser_copied)
+                }
+            })
+        }
+        link(R.string.lan_browser_write, write, R.string.lan_browser_copy_write)
+        link(R.string.lan_browser_view, view, R.string.lan_browser_copy_view)
+        AlertDialog.Builder(a)
+            .setTitle(R.string.lan_browser_title)
+            .setView(android.widget.ScrollView(a).apply { addView(box) })
+            .setNegativeButton(R.string.lan_browser_stop) { _, _ -> node?.stopHosting() }
+            .setPositiveButton(android.R.string.ok, null)
             .show()
     }
 

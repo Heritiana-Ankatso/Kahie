@@ -1,4 +1,4 @@
-# Sync on this Wi-Fi (local sync, steps 1 and 2)
+# Sync on this Wi-Fi (local sync, steps 1 to 3)
 
 Your own devices keep every notebook the same when they are on the same Wi-Fi: no account, no server, nothing sent to the internet. It is the optional module **Sync on this Wi-Fi** (`app/android/localsync`, see [ADR-0008](adr/0008-optional-modules.md)); the sync itself is in the Rust core (`core/crates/nb-ffi/src/localsync/`).
 
@@ -22,7 +22,15 @@ From then on, every notebook syncs both ways while Kahie is open on both devices
 - **Writing together (step 2):** while another device writes on the page you are looking at, its pen shows as a dot with the device's name, and fades 3 s after its last move. A stroke appears on the other device when it is finished (pen lifted), not while it is being drawn.
 - **Library:** a notebook that arrives is put in the folder with the same path as on the other device (made if missing). Moving it to another folder later, folder colours and icons, and the library's trash stay per device.
 - **Removing:** a notebook removed for good (emptied from the library's trash) on one device is not brought back by the others, but they keep their own copy.
-- **Browsers:** not in step 1. Step 3 lets a browser on the same Wi-Fi open the tablet's notebooks.
+- **Browsers (step 3):** see *Browsers on the same Wi-Fi* below.
+
+## Browsers on the same Wi-Fi (step 3)
+
+On the tablet: *Sync on this Wi-Fi → Open in a browser on this Wi-Fi* shows two addresses, `http://<tablet address>:<port>/k/<token>/`: one that may write, one that only looks. On any computer or phone on the same Wi-Fi, open one in a browser (nothing to install): it lists the tablet's notebooks; a page shows live, with the pens of the others (tablet, paired devices' writing reaches it through the tablet, other browsers), and with the writing link the browser writes with a pen, mouse or finger (pen, highlighter, eraser, four colours). Its strokes appear on the tablet and its paired devices a moment after each pen lift. *Stop* (or closing Kahie) ends both links; a new *Open in a browser* replaces them.
+
+- **The tablet does every merge.** The browser holds no copy of the notebook: it sends finished strokes and erasures over a WebSocket, and the tablet sends back the page's items as they change (every 0.15 s). This is why no compiled core is needed in the browser, and why the web version (Kahie Web) is not involved: its own notebooks stay separate.
+- **What the browser shows:** ink (with pressure, highlighter, dashes), text, maths as its LaTeX source, plots as a frame with their formulas, pictures, attachments as a box with the file name, the paper (lined, squared, dotted, Seyès). Not yet: PDF pages under the ink, typeset maths, drawn plots, undo in the browser (the tablet's *Undo* can undo a browser's stroke), sections and page titles.
+- **Security:** the page and the WebSocket are plain HTTP on the local network. The token in the address keeps out anyone without the link, and a read-only link cannot change anything, but someone able to read the Wi-Fi's traffic could read the pages shown and the link itself. Use it on a Wi-Fi you trust, and press *Stop* when done. The page is served with a strict content security policy and stores nothing but the name typed for the session (until the tab closes).
 
 ## Security
 
@@ -40,4 +48,4 @@ From then on, every notebook syncs both ways while Kahie is open on both devices
 - **Pens:** the app reports its pen on the page (`LocalSync.set_presence`); at most 20 positions a second go to each connected device (message 4, encrypted like the rest), and the other app draws them (`InkView.showRemotePen`).
 - The app and the sync share **one open copy** of each page and notebook (`localsync/registry.rs`): each copy compacts its file into a snapshot of what it holds, so two copies would drop each other's changes.
 
-Tests: `cargo test -p nb-ffi localsync` (two devices on localhost: a change on an open page arriving in under 1.5 s with the pen's position, notebooks and edits both ways, an open page receiving changes, removed notebooks staying removed, another group refused, pairing, wrong codes).
+Tests: `cargo test -p nb-ffi localsync` (a browser link: the list, a page's items, a stroke from the browser reaching the tablet's open page and the tablet's writing reaching the browser, its pen, a read-only link refused, links dead after *Stop*; two devices on localhost: a change on an open page arriving in under 1.5 s with the pen's position, notebooks and edits both ways, an open page receiving changes, removed notebooks staying removed, another group refused, pairing, wrong codes).

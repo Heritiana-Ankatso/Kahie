@@ -413,6 +413,32 @@ impl Docs {
         out
     }
 
+    /// Notebooks for a browser: sync id, title and page ids in reading order.
+    pub(crate) fn web_notebooks(&mut self) -> Vec<(String, String, Vec<String>)> {
+        let mut out = vec![];
+        for (sid, name) in self.notebooks() {
+            let dir = self.root.join(&name);
+            let title = crate::library::read_title(&dir).unwrap_or_default();
+            let pages = match registry::notebook(&dir.to_string_lossy()) {
+                Some(live) => live.state.lock().unwrap().nb.page_ids(),
+                None => load_chunks(&dir.join("notebook.db"))
+                    .and_then(|c| {
+                        let refs: Vec<&[u8]> = c.iter().map(Vec::as_slice).collect();
+                        CrdtNotebook::load(&refs, 1).ok().map(|nb| nb.page_ids())
+                    })
+                    .unwrap_or_default(),
+            };
+            out.push((sid, title, pages));
+        }
+        out.sort_by_key(|a| a.1.to_lowercase());
+        out
+    }
+
+    /// File of page `page` of notebook `sid`.
+    pub(crate) fn page_path(&self, sid: &str, page: &str) -> Option<PathBuf> {
+        Some(self.dir_of(sid)?.join(format!("{page}.kpage")))
+    }
+
     /// Sync id of a notebook directory (by its name).
     pub(crate) fn sid_of(&self, dir: &str) -> Option<String> {
         self.state
