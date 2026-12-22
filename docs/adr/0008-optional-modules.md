@@ -93,6 +93,7 @@ Step 0 and option A (the owner's choice, 2026-12-17). The first two modules:
 |---|---|---|---|
 | Maths tools (`cas`) | `split_cas.apk` | Giac, as `libkahie_cas.so` (crate `nb-cas`, C ABI `kahie_cas_abi` / `kahie_cas_eval2` / `kahie_cas_free`, `PLUGIN_ABI` 1) | `nb-ffi` without Giac; `nb_math::cas::plugin` loads the library with `dlopen` from the path the class loader gives for `kahie_cas` (`…/split_cas.apk!/lib/<abi>/libkahie_cas.so`) |
 | Handwriting to text (`recognition`) | `split_recognition.apk` | ML Kit digital ink, `MlKitReader` | the interface `HandwritingReader`; the class is loaded by name when the split is installed |
+| Graphs (`graphs`, 2026-12-22) | `split_graphs.apk` | Graph mode: `app.kahie.graphs.GraphTool` (gestures, overlay, menus) | the interface `GraphMode`; the graph engine in the core (`nb_recog::figure::graph`), so graphs already drawn show, move and export without the module |
 
 How it is built and shipped:
 

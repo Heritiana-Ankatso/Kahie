@@ -132,7 +132,7 @@
           "description": "Figure drawn with the shape tool, or made from a stroke by the tidy maths mode; its fields depend on fig (points are {x, y, p}, lengths in page units). The stroke's points are its outline, or the hand-drawn ink until a point of the figure is moved.",
           "properties": {
             "kind": { "const": "figure" },
-            "fig": { "enum": ["segment", "triangle", "rectangle", "regular_polygon", "circle", "ellipse", "bezier", "quadratic", "polygon", "point", "parabola", "hyperbola"] }
+            "fig": { "enum": ["segment", "triangle", "rectangle", "regular_polygon", "circle", "ellipse", "bezier", "quadratic", "polygon", "point", "parabola", "hyperbola", "graph"], "description": "graph (graph mode): vertices [{p, hollow}], edges [{u, v, bend, directed, angle, reach}] (u, v index vertices; bend is the middle's offset as a fraction of the edge's length, to the right of u→v; angle and reach are a loop's direction in radians and its size), r (vertex radius) and w (line width), in page units." }
           }
         }
       ]
