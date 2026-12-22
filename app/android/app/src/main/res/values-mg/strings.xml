@@ -194,7 +194,7 @@
     <string name="plot_same_scale">Refy mitovy</string>
     <string name="plot_grid_axes">Takelaka sy famaky</string>
     <string name="plot_white_background">Ambadika fotsy (manafina ny tsipiky ny taratasy)</string>
-    <string name="plot_empty_hint">Soraty ny fiasa iray, ohatra y = x^2 - 2</string>
+    <string name="plot_empty_hint">Raha tsy misy fiasa, OK dia mampiditra takelaka sy famaky foana. Na soraty ny fiasa iray, ohatra y = x^2 - 2</string>
     <string name="plot_line_error">Andalana %1$d: %2$s</string>
     <string name="plot_preview">Topimason’ny sary</string>
     <string name="plot_analyse">Hamakafaka…</string>

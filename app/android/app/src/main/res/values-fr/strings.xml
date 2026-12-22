@@ -193,7 +193,7 @@
     <string name="plot_same_scale">Même échelle</string>
     <string name="plot_grid_axes">Grille et axes</string>
     <string name="plot_white_background">Fond blanc (cache les lignes du papier)</string>
-    <string name="plot_empty_hint">Tapez une fonction, par exemple y = x^2 - 2</string>
+    <string name="plot_empty_hint">Sans fonction, OK insère un repère vide (grille et axes). Ou tapez une fonction, par exemple y = x^2 - 2</string>
     <string name="plot_line_error">Ligne %1$d : %2$s</string>
     <string name="plot_preview">Aperçu de la courbe</string>
     <string name="plot_analyse">Analyser…</string>

@@ -195,7 +195,7 @@
     <string name="plot_same_scale">Same scale</string>
     <string name="plot_grid_axes">Grid and axes</string>
     <string name="plot_white_background">White background (hides the paper lines)</string>
-    <string name="plot_empty_hint">Type a function, for example y = x^2 - 2</string>
+    <string name="plot_empty_hint">No function: OK inserts an empty frame with grid and axes. Or type a function, for example y = x^2 - 2</string>
     <string name="plot_line_error">Line %1$d: %2$s</string>
     <string name="plot_preview">Preview of the plot</string>
     <string name="plot_analyse">Analyse…</string>

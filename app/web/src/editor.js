@@ -1285,7 +1285,8 @@ export class Editor {
   async editPlot(item, wx, wy) {
     this.commitInline();
     const exprs = h('textarea', { class: 'field mono', rows: 3, placeholder: t('plotExprs'), 'aria-label': t('plotExprs'), spellcheck: 'false' });
-    exprs.value = (item?.exprs || ['y = x^2 - 2']).join('\n');
+    // A new plot starts empty: OK with no function gives a bare frame (grid, axes, ticks) to write on.
+    exprs.value = (item?.exprs || []).join('\n');
     const num = (v, label) => h('label', { class: 'num' }, label, h('input', { class: 'field', type: 'number', step: 'any', value: v, 'aria-label': label }));
     const fx0 = num(item?.x0 ?? -5, 'x min'), fx1 = num(item?.x1 ?? 5, 'x max'), fy0 = num(item?.y0 ?? -4, 'y min'), fy1 = num(item?.y1 ?? 4, 'y max');
     const val = (l) => Number(l.querySelector('input').value);
@@ -1308,7 +1309,6 @@ export class Editor {
     if (!res) return;
     if (!(res.x1 > res.x0)) [res.x0, res.x1] = [-5, 5];
     if (!(res.y1 > res.y0)) [res.y0, res.y1] = [-4, 4];
-    if (!res.exprs.length) { if (item) this.apply(opRemove(this.page, [item.id])); return; }
     const next = item ? { ...item, ...res } : { id: uid(), type: 'plot', x: wx, y: wy, w: 420, h: 300, ...res };
     this.apply(item ? opUpdate(this.page, [next]) : opAdd(this.page, [next]));
   }
