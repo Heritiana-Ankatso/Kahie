@@ -348,6 +348,19 @@ pub fn total_turning(pts: &[Point]) -> f64 {
     sum
 }
 
+/// The sharpest turn (degrees) between steps of about `step` along the stroke: small for a
+/// smooth curve, large where the pen jerked or a corner is.
+pub fn sharpest_turn(pts: &[Point], step: f64) -> f64 {
+    let p = resample(&pts.iter().map(|q| v(*q)).collect::<Vec<_>>(), step.max(1.0));
+    p.windows(3)
+        .map(|w| {
+            let (a, b) = (sub(w[1], w[0]), sub(w[2], w[1]));
+            let c = dot(a, b) / (len(a) * len(b)).max(1e-12);
+            c.clamp(-1.0, 1.0).acos().to_degrees()
+        })
+        .fold(0.0, f64::max)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
