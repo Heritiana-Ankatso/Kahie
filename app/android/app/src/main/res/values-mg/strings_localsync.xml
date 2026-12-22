@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mampitovy amin’ity Wi-Fi ity (2026-12-22): draft, needs a native speaker -->
+<resources>
+    <string name="module_localsync_title">Mampitovy amin’ity Wi-Fi ity</string>
+    <string name="module_localsync_summary">Mitazona ny kahie rehetra ho mitovy amin’ireo fitaovanao rehefa amin’ny Wi-Fi iray ihany, tsy mila kaonty na mpizara. Ampifandraisina indray mandeha amin’ny kaody ny fitaovana; voaafina izay rehetra alefany.</string>
+    <string name="lan_title">Mampitovy amin’ity Wi-Fi ity</string>
+    <string name="lan_explain">Mifanakalo mivantana ny kahie rehetra ireo fitaovanao mifandray, raha misokatra eo aminy ny Kahie ary amin’ny Wi-Fi iray ihany izy ireo. Tsy misy mandalo amin’ny Internet.</string>
+    <string name="lan_not_set_up">Mbola tsy voalamina amin’ity fitaovana ity.</string>
+    <string name="lan_start_group">Hanomboka amin’ity fitaovana ity</string>
+    <string name="lan_join">Hiditra amin’ny kaodin’ny fitaovana hafa</string>
+    <string name="lan_on">Ampitoviana amin’ireo fitaovako mifandray ny kahie</string>
+    <string name="lan_connected">Mifandray izao: %1$s</string>
+    <string name="lan_none_connected">Tsy mbola misy fitaovana mifandray hita amin’ity Wi-Fi ity.</string>
+    <string name="lan_add_device">Hanampy fitaovana</string>
+    <string name="lan_leave">Hanapaka ny fifandraisan’ity fitaovana ity</string>
+    <string name="lan_leave_message">Mijanona tsy mampitovy ity fitaovana ity ary manadino ny fifandraisana. Mijanona eto ny kahieny. Mba hampifandraisana azy indray, ampiasao ny kaodin’ny iray amin’ireo fitaovanao.</string>
+    <string name="lan_code_title">Kaody ho an’ilay fitaovana hafa</string>
+    <string name="lan_code_message">Amin’ilay fitaovana hafa, sokafy ny Mampitovy amin’ity Wi-Fi ity, safidio ny Hiditra amin’ny kaody, ary soraty:\n\n%1$s\n\nIndray mandeha ihany no azo ampiasaina ny kaody, ao anatin’ny 5 minitra. Raha tsy hitan’ilay fitaovana hafa ity iray ity, soraty koa ny adiresiny: %2$s</string>
+    <string name="lan_code_message_no_address">Amin’ilay fitaovana hafa, sokafy ny Mampitovy amin’ity Wi-Fi ity, safidio ny Hiditra amin’ny kaody, ary soraty:\n\n%1$s\n\nIndray mandeha ihany no azo ampiasaina ny kaody, ao anatin’ny 5 minitra.</string>
+    <string name="lan_join_code_hint">Kaody misy isa 6</string>
+    <string name="lan_join_address_hint">Adiresy (raha angatahina ihany, oh. 192.168.1.20:41234)</string>
+    <string name="lan_joining">Mampifandray…</string>
+    <string name="lan_join_not_found">Tsy nisy fitaovana mampiseho kaody hita tamin’ity Wi-Fi ity. Soraty ilay adiresy aseho eo ambanin’ny kaody.</string>
+    <string name="lan_join_failed">Tsy nety ny fampifandraisana: %1$s</string>
+    <string name="lan_paired_with">Mifandray amin’i %1$s. Mitovy ny kahie raha misokatra amin’ireo fitaovana roa ireo ny Kahie.</string>
+    <string name="lan_device_paired">Mifandray amin’ity fitaovana ity izao i %1$s.</string>
+    <string name="lan_code_ended">Tsy nampiasaina ilay kaody. Asehoy kaody vaovao mba hampifandraisana fitaovana.</string>
+    <string name="lan_code_wrong">Diso in-3 ny kaody, ka tsy mandeha intsony. Asehoy kaody vaovao.</string>
+    <string name="lan_new_notebook">Tonga avy amin’ny fitaovana hafa ny “%1$s”.</string>
+    <string name="lan_secret_lost">Tsy voavaky teto ny fifandraisana. Ampifandraiso indray amin’ny kaody.</string>
+</resources>

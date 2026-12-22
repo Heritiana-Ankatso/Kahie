@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Synchroniser sur ce Wi-Fi (module facultatif « localsync », docs/local-sync.md) -->
+<resources>
+    <string name="module_localsync_title">Synchroniser sur ce Wi-Fi</string>
+    <string name="module_localsync_summary">Garde tous les cahiers identiques sur vos propres appareils quand ils sont sur le même Wi-Fi, sans compte ni serveur. Les appareils sont associés une fois avec un code ; tout ce qu’ils s’envoient est chiffré.</string>
+    <string name="lan_title">Synchroniser sur ce Wi-Fi</string>
+    <string name="lan_explain">Vos appareils associés échangent tous les cahiers directement, tant que Kahie est ouvert sur eux et qu’ils sont sur le même Wi-Fi. Rien ne passe par Internet.</string>
+    <string name="lan_not_set_up">Pas encore configuré sur cet appareil.</string>
+    <string name="lan_start_group">Commencer avec cet appareil</string>
+    <string name="lan_join">Rejoindre avec le code d’un autre appareil</string>
+    <string name="lan_on">Synchroniser les cahiers avec mes appareils associés</string>
+    <string name="lan_connected">Connectés en ce moment : %1$s</string>
+    <string name="lan_none_connected">Aucun appareil associé trouvé sur ce Wi-Fi pour le moment.</string>
+    <string name="lan_add_device">Ajouter un appareil</string>
+    <string name="lan_leave">Dissocier cet appareil</string>
+    <string name="lan_leave_message">Cet appareil arrête la synchronisation et oublie l’association. Ses cahiers restent ici. Pour l’associer de nouveau, utilisez un code de l’un de vos appareils.</string>
+    <string name="lan_code_title">Code pour votre autre appareil</string>
+    <string name="lan_code_message">Sur l’autre appareil, ouvrez Synchroniser sur ce Wi-Fi, choisissez Rejoindre avec un code et tapez :\n\n%1$s\n\nLe code sert une fois, pendant 5 minutes. Si l’autre appareil ne trouve pas celui-ci, tapez aussi son adresse : %2$s</string>
+    <string name="lan_code_message_no_address">Sur l’autre appareil, ouvrez Synchroniser sur ce Wi-Fi, choisissez Rejoindre avec un code et tapez :\n\n%1$s\n\nLe code sert une fois, pendant 5 minutes.</string>
+    <string name="lan_join_code_hint">Code à 6 chiffres</string>
+    <string name="lan_join_address_hint">Adresse (seulement si demandée, ex. 192.168.1.20:41234)</string>
+    <string name="lan_joining">Association…</string>
+    <string name="lan_join_not_found">Aucun appareil affichant un code n’a été trouvé sur ce Wi-Fi. Tapez l’adresse affichée sous le code.</string>
+    <string name="lan_join_failed">L’association a échoué : %1$s</string>
+    <string name="lan_paired_with">Associé à %1$s. Les cahiers se synchronisent tant que Kahie est ouvert sur les deux appareils.</string>
+    <string name="lan_device_paired">%1$s est maintenant associé à cet appareil.</string>
+    <string name="lan_code_ended">Le code n’a pas servi. Affichez-en un nouveau pour associer un appareil.</string>
+    <string name="lan_code_wrong">Le code a été mal tapé 3 fois, il ne fonctionne plus. Affichez-en un nouveau.</string>
+    <string name="lan_new_notebook">« %1$s » est arrivé d’un autre appareil.</string>
+    <string name="lan_secret_lost">L’association n’a pas pu être lue sur cet appareil. Associez-le de nouveau avec un code.</string>
+</resources>

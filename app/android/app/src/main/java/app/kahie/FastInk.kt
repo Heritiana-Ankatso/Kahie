@@ -19,6 +19,10 @@ import java.util.concurrent.atomic.AtomicReference
  *
  * Each update clears the buffer and draws the whole list again: the tip of a stroke moves as
  * the smoothing settles, and some devices do not keep the buffer's contents between draws.
+ *
+ * [hide] calls [LowLatencyCanvasView.clear], which moves the layer off screen in step with the
+ * view hierarchy's next frame: called together with the page's own update, the hand-over from
+ * this layer to the page shows neither a gap nor the stroke twice.
  */
 class FastInk(context: Context) : InkView.FrontInk {
     private val strokes = AtomicReference<List<InkView.FrontStroke>>(emptyList())
@@ -46,9 +50,19 @@ class FastInk(context: Context) : InkView.FrontInk {
         drawn = true
         canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
         for (s in strokes.get()) {
+            // Translucent ink multiplies with the page: draw the page under it first, as the
+            // view below shows it, so the blend is the same. Without that, plain transparency.
+            val under = s.under
+            val withPage = under != null && s.underClip != null && canvas.isHardwareAccelerated
+            if (withPage) {
+                canvas.save()
+                canvas.clipRect(s.underClip!!)
+                canvas.drawRenderNode(under!!)
+                canvas.restore()
+            }
             canvas.save()
             canvas.concat(s.matrix)
-            canvas.drawPath(s.path, s.paint)
+            canvas.drawPath(s.path, if (withPage || s.plainPaint == null) s.paint else s.plainPaint)
             canvas.restore()
         }
     }

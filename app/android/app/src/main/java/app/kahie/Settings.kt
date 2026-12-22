@@ -34,14 +34,24 @@ object Settings {
     const val PREF_THEME = "theme" // "" (system), "light", "dark"
     /** Kahie Extras: smooth the pen's points while writing (only offered with [Extras] on, and only used then). */
     const val PEN_STABILISE = "penStabilise"
-    /** Draw the stroke in progress on Android's low-latency layer (on by default). */
+    /** alpha.19's single Fast ink switch: now only the default of each tool's own switch. */
     const val FAST_INK = "fastInk"
     const val PREF_LANGUAGE = "language" // "" (system), "en", "fr", "mg"
     const val PREF_HORIZONTAL = "horizontalPages"
+    /** Ink tools that can be drawn on Android's low-latency layer, each with its own switch. */
+    val FAST_INK_TOOLS = listOf(
+        InkView.Tool.PEN to R.string.pen, InkView.Tool.PENCIL to R.string.pencil,
+        InkView.Tool.BRUSH to R.string.brush, InkView.Tool.HIGHLIGHTER to R.string.highlighter,
+    )
+    fun fastInkKey(t: InkView.Tool) = "fastInk_" + t.name.lowercase()
+    /** The tools whose Fast ink switch is on (all of them by default). */
+    fun fastInkTools(prefs: SharedPreferences): Set<InkView.Tool> =
+        FAST_INK_TOOLS.map { it.first }.filter { prefs.getBoolean(fastInkKey(it), prefs.getBoolean(FAST_INK, true)) }.toSet()
 
     /** What some sections open, provided by the activity (they need its screens). */
     class Hooks(
         val syncServer: (() -> Unit)? = null,
+        val localSync: (() -> Unit)? = null,
         val backup: (() -> Unit)? = null,
         val tutorials: (() -> Unit)? = null,
         val report: (() -> Unit)? = null,
@@ -49,9 +59,9 @@ object Settings {
 
     /** Changing one of these lays the screen out again (the activity is recreated and reads them). */
     private val LAYOUT_KEYS = listOf(
-        FAST_INK, Toolbar.PREF_POSITION, Toolbar.PREF_LEFT_HANDED, PREF_THEME, PREF_LANGUAGE, PREF_HORIZONTAL,
+        Toolbar.PREF_POSITION, Toolbar.PREF_LEFT_HANDED, PREF_THEME, PREF_LANGUAGE, PREF_HORIZONTAL,
         TypesetFont.PREF, Extras.PREF, QuickColors.PREF_CUSTOM_COUNT, "sideButton", "eraserEndPartial", "fingerAction", "holdLasso",
-    )
+    ) + FAST_INK_TOOLS.map { fastInkKey(it.first) }
 
     private class Section(val icon: Int, val title: Int, val build: (Ctx) -> Unit)
 
@@ -156,7 +166,9 @@ object Settings {
     private fun penAndTouch(c: Ctx) {
         val p = c.prefs
         c.heading(R.string.settings_pen)
-        val fast = c.check(R.string.settings_fast_ink, p.getBoolean(FAST_INK, true))
+        c.explain(R.string.settings_fast_ink)
+        val onNow = fastInkTools(p)
+        val fast = FAST_INK_TOOLS.map { (tool, name) -> tool to c.check(name, tool in onNow) }
         c.explain(R.string.settings_fast_ink_explain)
         c.heading(R.string.side_button)
         val side = c.choiceOf(listOf(R.string.side_button_erase, R.string.side_button_partial, R.string.side_button_none), p.getInt("sideButton", 0))
@@ -168,7 +180,7 @@ object Settings {
         // A finger held still on the page turns the pen into a lasso while it stays (on by default).
         val hold = c.check(R.string.finger_hold_lasso, p.getBoolean("holdLasso", true))
         c.save { e ->
-            e.putBoolean(FAST_INK, fast.isChecked)
+            for ((tool, box) in fast) e.putBoolean(fastInkKey(tool), box.isChecked)
             e.putInt("sideButton", side.index().coerceIn(0, 2))
             e.putBoolean("eraserEndPartial", end.isChecked)
             e.putInt("fingerAction", fingers[finger.index().coerceIn(0, 2)].pref)
@@ -238,6 +250,7 @@ object Settings {
     private fun syncAndBackup(c: Ctx) {
         c.explain(R.string.settings_sync_explain)
         c.hooks.syncServer?.let { c.leaveButton(R.string.sync_settings, it) }
+        c.hooks.localSync?.let { c.leaveButton(R.string.lan_title, it) }
         c.hooks.backup?.let { c.leaveButton(R.string.backup, it) }
     }
 

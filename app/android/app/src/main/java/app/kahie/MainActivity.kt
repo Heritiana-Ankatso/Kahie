@@ -33,6 +33,7 @@ import uniffi.nb_ffi.customPageSize
 import uniffi.nb_ffi.customPageSizeMm
 import uniffi.nb_ffi.parseShareCode
 import uniffi.nb_ffi.ShareInfo
+import uniffi.nb_ffi.LibraryKind
 import uniffi.nb_ffi.importKahie
 import uniffi.nb_ffi.PageDoc
 import uniffi.nb_ffi.PdfPageSize
@@ -192,11 +193,12 @@ class MainActivity : Activity() {
             val wet = JetpackWetInk(this)
             ink.wetInk = wet
             page.addView(wet.view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        } else if (prefs.getBoolean(Settings.FAST_INK, true)) {
+        } else if (Settings.fastInkTools(prefs).isNotEmpty()) {
             // The same stroke on Android's low-latency layer, so the ink keeps up with the pen.
             val fast = runCatching { FastInk(this) }.onFailure { Diagnostics.note("fast ink unavailable") }.getOrNull()
             if (fast != null) {
                 ink.frontInk = fast
+                ink.fastInkTools = Settings.fastInkTools(prefs)
                 page.addView(fast.view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             }
         }
@@ -317,6 +319,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        LanSync.feature(this)?.start(this, prefs, notebooksRoot, lanEvents)
         // New-version check, at most once a day and only if the user said yes (Settings → Updates).
         Updates.onResume(this, prefs) { yes, no ->
             coach.ask(R.string.update_ask_message, 30_000, R.string.update_ask_yes to yes, R.string.update_ask_no to no)
@@ -325,6 +328,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        LanSync.feature(this)?.stop()
         main.removeCallbacks(saveRunnable)
         saveNow()
         editing.rememberPen()
@@ -730,6 +734,56 @@ class MainActivity : Activity() {
         main.removeCallbacks(periodicSync)
         notebookSync?.stop(); notebookSync = null
         pageSync?.stop(); pageSync = null
+    }
+
+    // ---------- sync on this Wi-Fi (optional module, docs/local-sync.md) ----------
+
+    private fun lanSyncSettings() {
+        val f = LanSync.feature(this) ?: return Modules.offer(this, Modules.LOCAL_SYNC)
+        f.showSettings(this, prefs, notebooksRoot, lanEvents)
+    }
+
+    /** The open notebook's outline changed on another device: show its pages as they are now. */
+    private fun outlineArrived() {
+        val current = pageIds.getOrNull(pageIndex)
+        pageIds = notebook.pageIds()
+        when {
+            pageIds.isEmpty() -> return
+            pageIndex < 0 || current == null -> goToPage(0)
+            current in pageIds -> pageIndex = pageIds.indexOf(current)
+            else -> goToPage(pageIndex.coerceAtMost(pageIds.size - 1))
+        }
+        if (pageIndex >= 0) pageLabel.text = getString(R.string.page_count, pageIndex + 1, pageIds.size)
+        toolbar.setTitle(notebook.title())
+    }
+
+    private val lanEvents = object : LanSyncEvents {
+        override fun changed(dir: String, pageId: String?) {
+            if (dir != notebookDir?.name) return
+            // The open notebook and page are the same objects the sync merged into: redraw.
+            if (pageId == null) outlineArrived()
+            else if (pageId == "assets") { PdfPages.reset(); ink.invalidate() }
+            else if (pageIds.getOrNull(pageIndex) == pageId) { ink.refresh(); updateHistoryButtons() }
+        }
+
+        override fun newNotebook(dir: String, folder: List<String>) {
+            runCatching {
+                library.rescan()
+                // File it in the folder of the same name as on the other device (made if missing).
+                var parent: String? = null
+                for (title in folder) {
+                    parent = library.list(parent).firstOrNull { it.kind == LibraryKind.FOLDER && it.title == title }?.node
+                        ?: library.addFolder(parent, title) ?: break
+                }
+                if (parent != null) library.nodeOf(dir)?.let { library.moveTo(it, parent) }
+                library.refreshTitles()
+            }
+            val title = runCatching { library.list(null) + library.folders().flatMap { library.list(it.node) } }
+                .getOrDefault(emptyList()).firstOrNull { it.dir == dir }?.title
+            if (!title.isNullOrBlank()) toast(getString(R.string.lan_new_notebook, title))
+        }
+
+        override fun relayGroup(dir: String): String? = prefs.getString("sync_$dir", null)?.let { parseShareCode(it)?.group }
     }
 
     // ---------- .kahie export / import (system file picker) ----------
@@ -2120,6 +2174,7 @@ class MainActivity : Activity() {
     /** What Settings opens that belongs to this activity (sync server, backup, tutorials, report a problem). */
     private fun settingsHooks(beforeScreen: () -> Unit = {}) = Settings.Hooks(
         syncServer = { beforeScreen(); syncSettings() },
+        localSync = { beforeScreen(); lanSyncSettings() },
         backup = { beforeScreen(); if (prefs.getString("backupTree", null) == null) chooseBackupFolder() else showBackup() },
         tutorials = { beforeScreen(); coach.chooseTutorial() },
         report = { reportProblem() },
