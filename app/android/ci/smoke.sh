@@ -17,7 +17,7 @@ OUT=smoke-out
 mkdir -p "$OUT"
 adb install -r "$APK"
 # The base APK alone must start: modules are optional.
-adb shell am start -W -n app.kahie/.MainActivity
+adb shell am start -W -n app.kahie/.MainActivity --ez noHome true
 sleep 5
 if ! adb shell pidof app.kahie >/dev/null; then
   echo "the base APK alone does not start"
@@ -44,7 +44,7 @@ if [[ -n $MODULES ]]; then
 fi
 adb shell am force-stop app.kahie
 adb logcat -c
-adb shell am start -W -n app.kahie/.MainActivity
+adb shell am start -W -n app.kahie/.MainActivity --ez noHome true
 sleep 6
 # Step trail, printed again at the end of a failure.
 step() { echo "step: $*" | tee -a "$OUT/steps.txt"; }
@@ -262,7 +262,7 @@ echo "smoke: tools OK"
 step "tile cache"
 adb shell am force-stop app.kahie
 adb logcat -c
-adb shell am start -W -n app.kahie/.MainActivity --ei tileCacheMin 0
+adb shell am start -W -n app.kahie/.MainActivity --ez noHome true --ei tileCacheMin 0
 sleep 6
 adb shell pidof app.kahie >/dev/null || { echo "app is not running after relaunch with tiles"; crashlog; exit 1; }
 ty0=$((H * 36 / 100)); ty1=$((H * 46 / 100))
@@ -387,7 +387,7 @@ step "page panel"
 adb shell wm size 1600x2560
 adb shell wm density 320
 adb shell am force-stop app.kahie
-adb shell am start -W -n app.kahie/.MainActivity
+adb shell am start -W -n app.kahie/.MainActivity --ez noHome true
 sleep 6
 dump
 has "Hide pages" || { echo "no page panel (Hide pages) on a wide screen"; false; }
@@ -397,7 +397,7 @@ has "Show pages" || { echo "edge tab (Show pages) missing after hiding the panel
 if has "Hide pages"; then echo "page panel still shown after Hide pages"; false; fi
 shot panel-hidden 0
 adb shell am force-stop app.kahie
-adb shell am start -W -n app.kahie/.MainActivity
+adb shell am start -W -n app.kahie/.MainActivity --ez noHome true
 sleep 6
 dump
 has "Show pages" || { echo "page panel came back after a restart (choice not remembered)"; false; }
@@ -562,7 +562,7 @@ python3 app/android/ci/ink_check.py "$OUT/pdf-before.png" "$OUT/pdf-ink.png" "$p
 # Restart (the page is saved on pause): the writing is still on the PDF page.
 adb shell input keyevent 3; sleep 2
 adb shell am force-stop app.kahie
-adb shell am start -W -n app.kahie/.MainActivity
+adb shell am start -W -n app.kahie/.MainActivity --ez noHome true
 sleep 6
 adb exec-out screencap -p > "$OUT/pdf-restarted.png"
 python3 app/android/ci/ink_check.py "$OUT/pdf-before.png" "$OUT/pdf-restarted.png" "$px0" "$py0" "$px1" "$py1" \

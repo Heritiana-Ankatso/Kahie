@@ -320,6 +320,12 @@ class MainActivity : Activity() {
         if (savedInstanceState == null) {
             if (intent?.action == Updates.ACTION_INSTALL_STATUS) Updates.onInstallStatus(this, intent)
             else handleIncoming(intent)
+            // A fresh start (not a turn or a restart) lands on Home, not on the notebook that was open last.
+            // Not on the first run (a blank page, pen in hand) nor when another app handed over a file.
+            val handedOver = intent?.action in setOf(android.content.Intent.ACTION_VIEW, android.content.Intent.ACTION_SEND, Updates.ACTION_INSTALL_STATUS)
+            // CI smoke test (a release APK): `--ez noHome true` keeps the old landing on the notebook.
+            val noHome = intent.getBooleanExtra("noHome", false)
+            if (!firstRun && !handedOver && !noHome) main.post { if (!isFinishing) showNotebooks() }
         }
     }
 
