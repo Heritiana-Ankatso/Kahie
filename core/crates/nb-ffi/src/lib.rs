@@ -645,6 +645,9 @@ impl PageDoc {
     /// nothing is lost when that copy compacts the file ([`localsync`]).
     #[uniffi::constructor]
     pub fn open(path: String) -> Result<std::sync::Arc<Self>, CoreError> {
+        let _one_at_a_time = localsync::registry::OPENING_PAGE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         if let Some(live) = localsync::registry::page(&path) {
             return Ok(live);
         }
