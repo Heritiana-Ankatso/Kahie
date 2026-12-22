@@ -1138,7 +1138,7 @@ class InkView(context: Context) : View(context) {
         val was = frontCurrent
         frontCurrent = g?.let { frontStroke(it) }
         val now = frontCurrent
-        if (now != null) f.show(listOf(now)) else if (was != null) f.hide()
+        if (now != null) { pendingHide = null; f.show(listOf(now)) } else if (was != null) { pendingHide = null; f.hide() }
         Diagnostics.time("fast ink", (System.nanoTime() - t0) / 1e6)
     }
 
@@ -1171,12 +1171,24 @@ class InkView(context: Context) : View(context) {
      * change (the committed stroke, the snapped shape, nothing for a cancel): the layer hides
      * in step with this view's next frame, so the hand-over shows no gap and no double ink.
      */
-    private fun dropFront() {
+    private fun dropFront(afterPage: Boolean = false) {
         val had = frontCurrent != null
         frontCurrent = null
         frontUnder = null
-        if (had) frontInk?.hide()
+        if (!had) return
+        if (afterPage) {
+            // The layer hides on its own thread, so it can reach the screen a frame before this
+            // view has drawn the kept stroke: the stroke blinked off and on after the lift. The
+            // layer draws the same pixels as the page (the page under a translucent stroke
+            // included), so leaving it up for two frames costs nothing and leaves no gap.
+            val choreographer = android.view.Choreographer.getInstance()
+            val hide = Runnable { pendingHide = null; frontInk?.hide() }
+            pendingHide = hide
+            choreographer.postFrameCallback { choreographer.postFrameCallback { if (pendingHide === hide) hide.run() } }
+        } else { pendingHide = null; frontInk?.hide() }
     }
+
+    private var pendingHide: Runnable? = null
 
     /**
      * The stroke in progress. The core draws it with exactly the smoothing, simplification and
@@ -2072,7 +2084,7 @@ class InkView(context: Context) : View(context) {
         wet.clear()
         snapPreview = null
         refresh()
-        dropFront() // in step with refresh(): the next frame shows the kept stroke instead
+        dropFront(afterPage = true) // the kept stroke is drawn by this view in the next frame; the layer goes after it
         onChanged()
         onStrokeEnded()
         suggested?.let { onShapeSuggested(it) }
