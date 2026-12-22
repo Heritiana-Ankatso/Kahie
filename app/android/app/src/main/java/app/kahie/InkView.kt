@@ -1856,13 +1856,17 @@ class InkView(context: Context) : View(context) {
         updateSelBounds()
     }
 
-    /** Quick two-finger tap: undo; three-finger tap: redo (P1-25). */
+    /** Quick two-finger tap: undo; two fingers held still for about a second: redo (P1-25). */
     var onUndoGesture: () -> Unit = {}
     var onRedoGesture: () -> Unit = {}
     private var tapStart = 0L
+    private val REDO_HOLD_MIN_MS = 500L
+    private val REDO_HOLD_MAX_MS = 1500L
     private var tapFingers = 0
     private var tapMoved = 0f
     private var tapScale = 1f
+    /** The fingers of this tap look like a resting hand ([PalmRejection.looksLikeHand]): no undo or redo. */
+    private var tapHand = false
 
     private fun handleGesture(e: MotionEvent): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_DOWN) slide?.cancel()
@@ -1871,8 +1875,14 @@ class InkView(context: Context) : View(context) {
             tapFingers = 0
             tapMoved = 0f
             tapScale = s
+            tapHand = false
         }
         tapFingers = max(tapFingers, e.pointerCount)
+        if (e.actionMasked == MotionEvent.ACTION_POINTER_DOWN || e.actionMasked == MotionEvent.ACTION_DOWN) {
+            val contacts = (0 until e.pointerCount).filter { !isStylusTool(e.getToolType(it)) }
+                .map { PalmRejection.Contact(e.getX(it), e.getY(it), e.getTouchMajor(it)) }
+            if (palm.looksLikeHand(contacts, e.eventTime)) tapHand = true
+        }
         scaleDetector.onTouchEvent(e)
         // Pan with the centroid of all fingers.
         var cx = 0f
@@ -1897,13 +1907,14 @@ class InkView(context: Context) : View(context) {
             }
             MotionEvent.ACTION_UP -> {
                 panning = false
-                val quick = e.eventTime - tapStart < 300
+                val quick = e.eventTime - tapStart < 300 && !tapHand
                 val still = tapMoved < 12 * density && kotlin.math.abs(s / tapScale - 1f) < 0.03f
                 if (quick && still) {
-                    when (tapFingers) {
-                        2 -> if (!readOnly) onUndoGesture()
-                        3 -> if (!readOnly) onRedoGesture()
-                    }
+                    if (tapFingers == 2 && !readOnly) onUndoGesture()
+                } else if (tapFingers == 2 && !tapHand && still && !readOnly &&
+                    e.eventTime - tapStart in REDO_HOLD_MIN_MS..REDO_HOLD_MAX_MS) {
+                    // Two fingers held still on the page, then lifted: redo (three fingers are the tablet's own).
+                    onRedoGesture()
                 } else if (horizontal) {
                     settleHorizontal()
                 } else {

@@ -107,4 +107,23 @@ class PalmRejectionTest {
         p.reset()
         assertEquals(null, p.kindOf(0))
     }
+
+    private fun c(x: Float, y: Float, major: Float = fingertip) = PalmRejection.Contact(x, y, major)
+
+    @Test fun twoSeparateFingertipsAreADeliberateTap() {
+        assertFalse(pr().looksLikeHand(listOf(c(300f, 300f), c(500f, 300f)), t = 0))
+    }
+
+    @Test fun contactsTooCloseOrTooBigAreAHand() {
+        assertTrue(pr().looksLikeHand(listOf(c(300f, 300f), c(380f, 320f)), t = 0))
+        assertTrue(pr().looksLikeHand(listOf(c(300f, 300f), c(600f, 300f, major = 140f)), t = 0))
+    }
+
+    @Test fun contactsBesideTheJustUsedPenAreAHand() {
+        val p = pr()
+        p.stylus(tip, tip, t = 10_000)
+        val pair = listOf(c(tip + 100f, tip + 300f), c(tip + 300f, tip + 300f))
+        assertTrue(p.looksLikeHand(pair, t = 10_000 + PalmRejection.NEAR_MS - 1))
+        assertFalse(p.looksLikeHand(pair, t = 10_000 + PalmRejection.NEAR_MS))
+    }
 }
