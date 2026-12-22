@@ -139,7 +139,19 @@ impl NotebookDoc {
         self.state.lock().unwrap().dir.clone()
     }
 
+    /// While a notebook is open, opening it again returns the same object (see `PageDoc::open`).
     fn open_inner(dir: String, title: String, default_page: bool) -> Result<std::sync::Arc<Self>, CoreError> {
+        let _one_at_a_time = crate::localsync::registry::OPENING_NOTEBOOK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(live) = crate::localsync::registry::notebook(&dir) {
+            return Ok(live);
+        }
+        let opened = Self::open_unshared(dir.clone(), title, default_page)?;
+        Ok(crate::localsync::registry::keep_notebook(&dir, opened))
+    }
+
+    fn open_unshared(dir: String, title: String, default_page: bool) -> Result<std::sync::Arc<Self>, CoreError> {
         let dir = PathBuf::from(dir);
         std::fs::create_dir_all(&dir).map_err(|e| CoreError::Io { detail: e.to_string() })?;
         let store = Store::open(dir.join("notebook.db")).map_err(fmt_err)?;
