@@ -250,6 +250,7 @@
     <string name="finger_erase">Mamafa rehefa ahisaka, mifidy rehefa kitihina</string>
     <string name="finger_draw">Manoratra amin’ny fitaovana voafidy</string>
     <string name="finger_navigate">Mampikisaka ny pejy</string>
+    <string name="finger_hold_lasso">Tazony amin\'ny rantsantanana ny pejy, ary manodidino amin\'ny stylet mba hisafidianana</string>
     <string name="tool_options">Fitaovana</string>
     <string name="insert">Ampidiro</string>
     <string name="insert_photo_gallery">Sary avy amin\'ny galerie</string>
