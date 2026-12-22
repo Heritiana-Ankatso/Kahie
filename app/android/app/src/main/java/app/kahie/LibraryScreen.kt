@@ -176,7 +176,7 @@ class LibraryScreen(
         iconAction(R.drawable.ic_search, str(R.string.search)) { host.search() }
         var options: View? = null
         options = iconAction(R.drawable.ic_more, str(R.string.home_options)) { options?.let { showOptions(it) } }
-        floatingAction(icon = R.drawable.ic_plus, label = str(R.string.new_what)) { showNew() }
+        floatingAction(icon = R.drawable.ic_plus, label = str(R.string.new_notebook)) { showNew() }
         // Room under the last row for the floating button.
         body.setPadding(body.paddingLeft, body.paddingTop, body.paddingRight, px(96))
         if (path.isNotEmpty()) header.addView(breadcrumb(path))
