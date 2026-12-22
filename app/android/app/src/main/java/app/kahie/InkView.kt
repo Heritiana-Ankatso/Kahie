@@ -276,6 +276,11 @@ class InkView(context: Context) : View(context) {
      * ([PointerKind.HOLD]); the pointer id of that stylus, or -1.
      */
     private var holdStylus = -1
+    /**
+     * The stroke in progress is a straight line from where the pen landed to where it is, because
+     * two fingers hold the page ([PointerKind.LINE_HOLD]): the core keeps it as a held shape.
+     */
+    private var lineMode = false
     /** Tap on an attached file with the Select tool (P1-19). */
     var onAttachmentTap: (id: String) -> Unit = {}
 
@@ -1336,7 +1341,9 @@ class InkView(context: Context) : View(context) {
             }
             if (!drawing && !erasing && !readOnly && tool in INK_TOOLS) {
                 ignoreRest = false
+                lineMode = palm.lineHoldDown
                 beginInk(e, i, TouchUse.DRAW)
+                if (!drawing) lineMode = false
             }
             return true
         }
@@ -1998,9 +2005,9 @@ class InkView(context: Context) : View(context) {
         val color = if (hl) (highlighterColor and 0xFFFFFF) or (90 shl 24) else colorFor(wetTool)
         val sizePx = (widthFor(wetTool) * s).toFloat()
         // Dashed and dotted ink is drawn by the core (its live geometry is already cut into dashes).
-        fastWet = if (guided || (!pressure && !hl) || dash != ToolSettings.SOLID) false else wetInk?.start(e, activePointer, hl, color, sizePx) ?: false
+        fastWet = if (guided || lineMode || (!pressure && !hl) || dash != ToolSettings.SOLID) false else wetInk?.start(e, activePointer, hl, color, sizePx) ?: false
         holdX = e.getX(i); holdY = e.getY(i)
-        if (!guided) armHold()
+        if (!guided && !lineMode) armHold()
         updateFront()
         invalidate()
     }
@@ -2043,7 +2050,8 @@ class InkView(context: Context) : View(context) {
         onPen(toPageX(e.getX(idx)), toPageY(e.getY(idx)), true)
         if (fastWet) wetInk?.add(e, activePointer)
         updateFront()
-        if (guidedStart == null && hypot(e.getX(idx) - holdX, e.getY(idx) - holdY) > 4 * density) {
+        if (lineMode) trySnapLine()
+        else if (guidedStart == null && hypot(e.getX(idx) - holdX, e.getY(idx) - holdY) > 4 * density) {
             holdX = e.getX(idx); holdY = e.getY(idx)
             if (snapPreview != null) { d.clearSnap(); snapPreview = null }
             armHold()
@@ -2056,8 +2064,24 @@ class InkView(context: Context) : View(context) {
         handler.postDelayed(holdRunnable, 550)
     }
 
+    /** Show the stroke as the straight line from its start to the pen (two fingers hold the page). */
+    private fun trySnapLine() {
+        val d = doc ?: return
+        val g = d.snapLineCurrent()
+        if (g == null) {
+            if (snapPreview != null) { d.clearSnap(); snapPreview = null; updateFront() }
+            return
+        }
+        if (fastWet) { wetInk?.cancel(null); fastWet = false }
+        val first = snapPreview == null
+        snapPreview = toPath(g)
+        updateFront()
+        if (first) performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+        invalidate()
+    }
+
     private fun trySnap() {
-        if (!drawing) return
+        if (!drawing || lineMode) return
         val g = doc?.snapCurrent() ?: return
         // The snapped shape replaces the raw ink, so InkView draws the rest of this stroke itself.
         if (fastWet) { wetInk?.cancel(null); fastWet = false }
@@ -2073,6 +2097,7 @@ class InkView(context: Context) : View(context) {
         // fast stroke ended short of where the pen left the screen).
         val idx = e.findPointerIndex(activePointer)
         if (idx >= 0) addInkPoints(e, idx, lifting = true)
+        if (lineMode) { doc?.snapLineCurrent(); lineMode = false }
         if (idx >= 0) onPen(toPageX(e.getX(idx)), toPageY(e.getY(idx)), false)
         drawing = false
         dropUnder()
@@ -2093,6 +2118,7 @@ class InkView(context: Context) : View(context) {
     private fun cancelInk(e: MotionEvent? = null) {
         handler.removeCallbacks(holdRunnable)
         if (fastWet) { wetInk?.cancel(e); fastWet = false }
+        lineMode = false
         dropFront()
         if (drawing) doc?.cancelStroke()
         if (erasing) doc?.cancelErase()
