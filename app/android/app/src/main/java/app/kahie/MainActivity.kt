@@ -213,11 +213,12 @@ class MainActivity : Activity() {
             val wet = JetpackWetInk(this)
             ink.wetInk = wet
             page.addView(wet.view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        } else if (prefs.getBoolean(Settings.FAST_INK, true)) {
+        } else if (Settings.fastInkTools(prefs).isNotEmpty()) {
             // The same stroke on Android's low-latency layer, so the ink keeps up with the pen.
             val fast = runCatching { FastInk(this) }.onFailure { Diagnostics.note("fast ink unavailable") }.getOrNull()
             if (fast != null) {
                 ink.frontInk = fast
+                ink.fastInkTools = Settings.fastInkTools(prefs)
                 page.addView(fast.view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             }
         }
