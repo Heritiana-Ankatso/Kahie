@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_cat_pen">Stylet et toucher</string>
+    <string name="settings_cat_toolbar">Barre d\'outils et couleurs</string>
+    <string name="settings_cat_appearance">Apparence et langue</string>
+    <string name="settings_cat_sync">Synchronisation et sauvegarde</string>
+    <string name="settings_cat_updates">Modules et mises à jour</string>
+    <string name="settings_cat_help">Aide et signalements</string>
+    <string name="settings_sync_explain">Le serveur relais et son jeton servent à tous les cahiers que vous partagez. La sauvegarde copie tous vos cahiers dans un dossier de votre choix.</string>
+    <string name="settings_toolbar_explain">Pour choisir et ranger les outils de la barre, ou régler la boîte à outils rapide, ouvrez un cahier puis Plus → Personnaliser la barre.</string>
+    <string name="settings_saved">Réglages enregistrés</string>
+    <string name="more_notebook">Ce cahier</string>
+    <string name="more_view">Affichage</string>
+    <string name="notebook_options">Options du cahier</string>
+    <string name="page_options">Options de la page</string>
+    <string name="help_feedback">Aide et signalements</string>
+    <string name="new_what">Nouveau</string>
+    <string name="new_blank">Cahier vierge</string>
+    <string name="new_from_template">À partir d\'un modèle</string>
+    <string name="new_from_pdf">À partir d\'un PDF</string>
+    <string name="focus_mode_hint">Mode concentration : les barres sont masquées. Touchez le bouton de sortie de la pastille ou Retour pour les retrouver.</string>
+    <string name="settings_close">Fermer</string>
+    <string name="settings_numbering">Numérotation des listes</string>
+    <string name="share_export">Partager et exporter</string>
+</resources>

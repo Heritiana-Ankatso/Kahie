@@ -46,7 +46,7 @@ class MainActivity : Activity() {
     private lateinit var aids: DrawingAidsUi
     private lateinit var shapeUi: ShapeUi
     private lateinit var layersUi: LayersUi
-    /** Page toolbar (Toolbar.kt): simple/advanced, top/side, left-handed (P1-38, P1-41). */
+    /** Page toolbar (Toolbar.kt): one customizable bar, top or side, left-handed (P1-38, P1-41). */
     private lateinit var toolbar: Toolbar
     /** Page thumbnails at the left of the page (wide screens only). */
     private var pagePanel: PagePanel? = null
@@ -128,27 +128,6 @@ class MainActivity : Activity() {
             config.uiMode = (config.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or night
         }
         super.attachBaseContext(base.createConfigurationContext(config))
-    }
-
-    private fun chooseLanguage() {
-        val tags = listOf("", "en", "fr", "mg")
-        val names = listOf(
-            MenuEntry(R.drawable.ic_m_device, getString(R.string.language_system)),
-            MenuEntry(R.drawable.ic_m_language, "English"),
-            MenuEntry(R.drawable.ic_m_language, "Français"),
-            MenuEntry(R.drawable.ic_m_language, "Malagasy"),
-        )
-        val current = tags.indexOf(prefs.getString("language", "")).coerceAtLeast(0)
-        AlertDialog.Builder(this)
-            .setTitle(R.string.language)
-            .setAdapter(IconMenu.adapter(this, names, checked = current)) { _, which ->
-                if (which != current) {
-                    saveNow()
-                    prefs.edit().putString("language", tags[which]).commit()
-                    recreate()
-                }
-            }
-            .show()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -471,11 +450,14 @@ class MainActivity : Activity() {
                     REQ_NEW_FROM_PDF,
                 )
             }
-            override fun more() = showNotebookActions()
+            override fun newFromTemplate() = newNotebookFromTemplate()
+            override fun importKahie() = startImport()
+            override fun join() = joinNotebook()
             override fun search() = showSearch()
-            override fun settings(close: () -> Unit) = Settings.show(this@MainActivity, prefs) { close(); recreate() }
-            override fun tutorials() = coach.chooseTutorial()
-            override fun report() = reportProblem()
+            override fun settings(close: () -> Unit) =
+                Settings.show(this@MainActivity, prefs, { close(); saveNow(); recreate() }, settingsHooks(close))
+            override fun help(close: () -> Unit) =
+                Settings.showHelp(this@MainActivity, prefs, { close(); saveNow(); recreate() }, settingsHooks(close))
         }).show()
         io.execute { runCatching { library.refreshTitles() } }
     }
@@ -505,51 +487,55 @@ class MainActivity : Activity() {
         }.show()
     }
 
+    /**
+     * *More → Notebook options*: what belongs to the open notebook alone (design pass 2026-12-21,
+     * `docs/ux-audit.md`). Exports are in [showShareExport]; ways to start a notebook (template,
+     * `.kahie` file, PDF, join) in the library's *New notebook*; language, page scrolling, the sync
+     * server and the backup in Settings; adding PDF pages in *Insert*.
+     */
     private fun showNotebookActions() {
-        // The `when` below goes by position: keep the two in the same order.
         val actions = listOf(
-            R.drawable.ic_m_rename to R.string.rename, R.drawable.ic_m_export to R.string.export_kahie,
-            R.drawable.ic_m_import to R.string.import_kahie, R.drawable.ic_m_export_pdf to R.string.export_pdf,
-            R.drawable.ic_m_import_pdf to R.string.import_pdf, R.drawable.ic_m_share to R.string.share_pdf,
-            R.drawable.ic_m_sync_share to R.string.sync_share, R.drawable.ic_m_sync_join to R.string.sync_join,
-            R.drawable.ic_m_sync_settings to R.string.sync_settings, R.drawable.ic_m_language to R.string.language,
-            R.drawable.ic_m_backup to R.string.backup, R.drawable.ic_m_scroll_vertical to R.string.page_scrolling,
-            R.drawable.ic_m_template to R.string.new_notebook_from_template, R.drawable.ic_m_template_save to R.string.save_notebook_as_template,
-            R.drawable.ic_m_markdown to R.string.export_markdown, R.drawable.ic_m_latex to R.string.export_latex,
-            R.drawable.ic_m_wifi_sync to R.string.lan_title,
-        ).map { (icon, label) -> MenuEntry(icon, getString(label)) }
-        AlertDialog.Builder(this)
-            .setAdapter(IconMenu.adapter(this, actions)) { _, which ->
-                when (which) {
-                    0 -> askText(R.string.rename, notebook.title()) { setNotebookTitle(it) }
-                    1 -> startExport()
-                    2 -> startImport()
-                    3 -> startPdfExport()
-                    4 -> startPdfImport()
-                    5 -> sharePdf()
-                    6 -> shareNotebook()
-                    7 -> joinNotebook()
-                    8 -> syncSettings()
-                    9 -> chooseLanguage()
-                    10 -> if (prefs.getString("backupTree", null) == null) chooseBackupFolder() else showBackup()
-                    11 -> choosePageScrolling()
-                    12 -> newNotebookFromTemplate()
-                    14 -> startDocExport(REQ_EXPORT_MD, "-markdown.zip")
-                    15 -> startDocExport(REQ_EXPORT_TEX, "-latex.zip")
-                    16 -> lanSyncSettings()
-                    13 -> askText(R.string.template_name, notebook.title()) { name ->
-                        saveNow()
-                        val nb = notebook
-                        io.execute {
-                            val r = runCatching { nb.save(); Templates.saveNotebook(this, nb, name) }
-                            main.post {
-                                r.onSuccess { toast(getString(R.string.template_saved)) }
-                                r.onFailure { toast(getString(R.string.open_failed, it.message ?: "")) }
-                            }
+            MenuEntry(R.drawable.ic_m_rename, getString(R.string.rename)) { askText(R.string.rename, notebook.title()) { setNotebookTitle(it) } },
+            MenuEntry(R.drawable.ic_m_sync_share, getString(R.string.sync_share)) { shareNotebook() },
+            MenuEntry(R.drawable.ic_m_template_save, getString(R.string.save_notebook_as_template)) {
+                askText(R.string.template_name, notebook.title()) { name ->
+                    saveNow()
+                    val nb = notebook
+                    io.execute {
+                        val r = runCatching { nb.save(); Templates.saveNotebook(this, nb, name) }
+                        main.post {
+                            r.onSuccess { toast(getString(R.string.template_saved)) }
+                            r.onFailure { toast(getString(R.string.open_failed, it.message ?: "")) }
                         }
                     }
                 }
-            }
+            },
+        )
+        AlertDialog.Builder(this)
+            .setTitle(R.string.notebook_options)
+            .setIconItems(actions)
+            .show()
+    }
+
+    /**
+     * *More → Share and export*: every way to send or save the notebook or the page shown
+     * elsewhere, in one list. Before, the notebook's exports were in a menu reached from the
+     * library and the page's in the page's own menu.
+     */
+    private fun showShareExport() {
+        val actions = listOf(
+            MenuEntry(R.drawable.ic_m_share, getString(R.string.share_pdf)) { sharePdf() },
+            MenuEntry(R.drawable.ic_m_export_pdf, getString(R.string.export_pdf)) { startPdfExport() },
+            MenuEntry(R.drawable.ic_m_share, getString(R.string.share_png)) { sharePng() },
+            MenuEntry(R.drawable.ic_m_png, getString(R.string.export_png)) { startPngExport() },
+            MenuEntry(R.drawable.ic_m_svg, getString(R.string.export_svg)) { startSvgExport() },
+            MenuEntry(R.drawable.ic_m_markdown, getString(R.string.export_markdown)) { startDocExport(REQ_EXPORT_MD, "-markdown.zip") },
+            MenuEntry(R.drawable.ic_m_latex, getString(R.string.export_latex)) { startDocExport(REQ_EXPORT_TEX, "-latex.zip") },
+            MenuEntry(R.drawable.ic_m_export, getString(R.string.export_kahie)) { startExport() },
+        )
+        AlertDialog.Builder(this)
+            .setTitle(R.string.share_export)
+            .setIconItems(actions)
             .show()
     }
 
@@ -1730,14 +1716,12 @@ class MainActivity : Activity() {
                     showPages()
                 }
             },
-            entry(R.drawable.ic_m_png, R.string.export_png) { startPngExport() },
-            entry(R.drawable.ic_m_share, R.string.share_png) { sharePng() },
-            entry(R.drawable.ic_m_svg, R.string.export_svg) { startSvgExport() },
             entry(R.drawable.ic_m_history, R.string.page_versions) { showVersions() },
             entry(R.drawable.ic_m_restore, R.string.trash) { showTrash() },
             entry(R.drawable.ic_trash, R.string.delete_page, danger = true) { confirmDeletePage() },
         )
         AlertDialog.Builder(this)
+            .setTitle(R.string.page_options)
             .setIconItems(actions)
             .show()
     }
@@ -1958,21 +1942,6 @@ class MainActivity : Activity() {
             .show()
     }
 
-    /** Vertical (default: pan freely, arrows turn pages) or horizontal (swipe to turn) page scrolling. */
-    private fun choosePageScrolling() {
-        val names = listOf(
-            MenuEntry(R.drawable.ic_m_scroll_vertical, getString(R.string.page_scrolling_vertical)),
-            MenuEntry(R.drawable.ic_m_scroll_horizontal, getString(R.string.page_scrolling_horizontal)),
-        )
-        AlertDialog.Builder(this)
-            .setTitle(R.string.page_scrolling)
-            .setAdapter(IconMenu.adapter(this, names, checked = if (ink.horizontal) 1 else 0)) { _, which ->
-                prefs.edit().putBoolean("horizontalPages", which == 1).apply()
-                ink.horizontal = which == 1
-            }
-            .show()
-    }
-
     /** Paper size of the open page (P1-05): a named size or a custom one in millimetres. */
     private fun choosePageSize() {
         val d = doc ?: return
@@ -2188,7 +2157,7 @@ class MainActivity : Activity() {
         pdfText = { showPdfText() },
         pdfSelect = { if (ink.pdfSelectStart()) toast(getString(R.string.pdf_select_hint)) else toast(getString(R.string.pdf_text_none)) },
         tutorials = { coach.chooseTutorial() },
-        settings = { Settings.show(this, prefs, ::recreate) },
+        settings = { Settings.show(this, prefs, { saveNow(); recreate() }, settingsHooks()) },
         relayout = { saveNow(); recreate() },
         report = { reportProblem() },
         modules = { Modules.show(this) },
@@ -2200,7 +2169,6 @@ class MainActivity : Activity() {
             updateToolbar()
             if (ink.lasso) toast(getString(R.string.lasso_hint))
         },
-        toolOptions = { editing.showToolOptions { updateToolbar() } },
         search = { showSearch() },
         widthPreset = { editing.setWidth(it) },
         currentWidthPreset = { editing.activeWidthPreset() },
@@ -2208,17 +2176,26 @@ class MainActivity : Activity() {
         focus = { setFocus(!focusOn) },
         rename = { setNotebookTitle(it) },
         present = { presenting?.start(it) },
-        fullScreen = { setFullScreen(!fullScreenOn) },
+        shareExport = { showShareExport() },
+        notebookOptions = { showNotebookActions() },
+        pageOptions = { showPageActions() },
+        help = { Settings.showHelp(this, prefs, { saveNow(); recreate() }, settingsHooks()) },
     )
 
-    private var fullScreenOn = false
+    /** What Settings opens that belongs to this activity (sync server, backup, tutorials, report a problem). */
+    private fun settingsHooks(beforeScreen: () -> Unit = {}) = Settings.Hooks(
+        syncServer = { beforeScreen(); syncSettings() },
+        localSync = { beforeScreen(); lanSyncSettings() },
+        backup = { beforeScreen(); if (prefs.getString("backupTree", null) == null) chooseBackupFolder() else showBackup() },
+        tutorials = { beforeScreen(); coach.chooseTutorial() },
+        report = { reportProblem() },
+    )
 
     /**
-     * System-bar full screen (the counterpart of the web's full screen button): the status and navigation
-     * bars hide and come back with a swipe from the edge. Not remembered: the app starts with the bars as usual.
+     * The system bars in focus mode: they hide and come back with a swipe from the edge (the old
+     * *More → Full screen*, now part of focus mode so there is one way to clear the screen).
      */
-    private fun setFullScreen(on: Boolean) {
-        fullScreenOn = on
+    private fun setSystemBarsHidden(on: Boolean) {
         window.insetsController?.let {
             if (on) {
                 it.systemBarsBehavior = android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -2227,7 +2204,6 @@ class MainActivity : Activity() {
                 it.show(WindowInsets.Type.systemBars())
             }
         }
-        if (on) toast(getString(R.string.full_screen_hint))
     }
 
     /** A picture file dropped on the page is inserted like one from the gallery; anything else is not accepted. */
@@ -2251,13 +2227,15 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Focus mode on or off (remembered). On: the bars, the page panel, its tab and the page pill
-     * hide, and the focus pill shows. Off: everything comes back as it was (the page panel as the
-     * user last left it). Back leaves focus mode.
+     * Focus mode on or off (remembered). On: the bars, the page panel, its tab, the page pill and
+     * the system bars hide (a swipe from the edge shows the system bars for a moment), and the
+     * focus pill shows. Off: everything comes back as it was (the page panel as the user last left
+     * it). Back leaves focus mode.
      */
     private fun setFocus(on: Boolean, announce: Boolean = true) {
         focusOn = on
         prefs.edit().putBoolean("focusMode", on).apply()
+        setSystemBarsHidden(on)
         barView?.visibility = if (on) View.GONE else View.VISIBLE
         focusView?.visibility = if (on) View.VISIBLE else View.GONE
         val panel = pagePanel
