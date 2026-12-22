@@ -46,6 +46,11 @@ export async function pageToPngBlob(page, scale = 2) {
   return new Promise((resolve) => c.toBlob(resolve, 'image/png'));
 }
 
+export async function pageToJpegBlob(page, scale = 2) {
+  const c = await pageToCanvas(page, scale);
+  return new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.92));
+}
+
 export async function pageToSvg(page) {
   const r = exportRect(page);
   const paper = pageSize(page);

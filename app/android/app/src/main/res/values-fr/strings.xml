@@ -69,6 +69,7 @@
     <string name="export_pdf">Exporter en PDF</string>
     <string name="preparing_export">Préparation de l’export…</string>
     <string name="export_png">Exporter cette page (PNG)</string>
+    <string name="export_jpeg">Exporter cette page (JPEG)</string>
     <string name="sync_online">Synchronisé</string>
     <string name="sync_offline">Non synchronisé : %1$s</string>
     <string name="plot_tool">Courbe</string>

@@ -15,7 +15,7 @@ import { onMathReady, texToSvg } from './mathtex.js';
 import { onPdfReady } from './pdfbg.js';
 import { compile } from './expr.js';
 import { PagePanel } from './pagepanel.js';
-import { pageToPngBlob, pageToSvg, download, safeName, printPages } from './export.js';
+import { pageToPngBlob, pageToJpegBlob, pageToSvg, download, safeName, printPages } from './export.js';
 
 export const COLORS = ['#1d1d1f', '#2b59c3', '#d1495b', '#2a9d8f', '#e09f3e'];
 const HL_COLORS = ['#ffe066', '#9be564', '#7cc6fe', '#ff99c8', '#ffb86b'];
@@ -433,6 +433,7 @@ export class Editor {
       { label: t('pageSetup'), onClick: () => this.pageSetup() },
       { sep: true }, { header: t('export') },
       { label: t('exportPng'), onClick: async () => download(await pageToPngBlob(p), name + '.png') },
+      { label: t('exportJpeg'), onClick: async () => download(await pageToJpegBlob(p), name + '.jpg') },
       { label: t('exportSvg'), onClick: async () => download(new Blob([await pageToSvg(p)], { type: 'image/svg+xml' }), name + '.svg') },
       { label: t('print'), onClick: () => printPages([p]) },
       { sep: true },

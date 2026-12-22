@@ -70,6 +70,7 @@
     <string name="export_pdf">Hamoaka PDF</string>
     <string name="preparing_export">Manomana ny famoahana…</string>
     <string name="export_png">Hamoaka ity pejy ity (PNG)</string>
+    <string name="export_jpeg">Hamoaka ity pejy ity (JPEG)</string>
     <string name="sync_online">Mifanaraka</string>
     <string name="sync_offline">Tsy mifanaraka: %1$s</string>
     <string name="plot_tool">Sary fiasa</string>
