@@ -462,6 +462,29 @@ mod tests {
             panic!("a point")
         };
         assert!((p.x - 300.0).abs() < 1e-6 && (p.y - 120.0).abs() < 1e-6, "{p:?}");
+        // A wave with several bends (up-down-up-down) is one smooth curve whose points can
+        // be dragged, not segments joined end to end.
+        let wave: Vec<(f64, f64)> = (0..=160)
+            .map(|k| {
+                let t = k as f64 / 160.0;
+                (100.0 + 400.0 * t, 700.0 - 60.0 * (t * 4.0 * std::f64::consts::PI).sin())
+            })
+            .collect();
+        draw(&doc, &wave);
+        doc.end_stroke_tidy(1.0, TidyMode::Maths, false, 8.0);
+        let Some(Figure::Spline { points }) = figure(&doc) else {
+            panic!("a spline: {:?}", figure(&doc))
+        };
+        assert!((4..=10).contains(&points.len()), "{} points", points.len());
+        let id = last_id(&doc);
+        assert!(doc.figure_drop(id, 2, points[2].x, points[2].y - 30.0, false, 8.0));
+        // In Auto mode the same wave is one tidied curve too.
+        draw(&doc, &wave);
+        doc.end_stroke_tidy(1.0, TidyMode::Auto, false, 8.0);
+        assert!(matches!(
+            shape_of(&doc, &last_id(&doc)).map(|i| i.shape),
+            Some(Shape::Curve { closed: false, .. })
+        ));
         // A short stroke (handwriting) stays ink.
         draw(&doc, &line(400.0, 400.0, 418.0, 402.0));
         doc.end_stroke_tidy(1.0, TidyMode::Maths, false, 8.0);

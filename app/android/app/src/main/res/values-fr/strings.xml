@@ -249,6 +249,7 @@
     <string name="finger_erase">Efface en glissant, sélectionne d’un toucher</string>
     <string name="finger_draw">Écrit avec l’outil choisi</string>
     <string name="finger_navigate">Fait défiler la page</string>
+    <string name="finger_hold_lasso">Tenir la page avec un doigt et entourer avec le stylet pour sélectionner</string>
     <string name="tool_options">Outils</string>
     <string name="insert">Insérer</string>
     <string name="insert_photo_gallery">Photo de la galerie</string>
