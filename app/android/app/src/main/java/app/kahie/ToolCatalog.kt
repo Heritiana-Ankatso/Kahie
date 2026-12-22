@@ -21,6 +21,7 @@ object ToolCatalog {
         Entry("maths", Cat.MATHS),
         Entry("plot", Cat.MATHS),
         Entry("shapes", Cat.MATHS),
+        Entry("graph", Cat.MATHS),
         Entry("instruments", Cat.GEOMETRY),
         Entry("laser", Cat.PRESENT, extra = true),
         Entry("curtain", Cat.PRESENT, extra = true),
