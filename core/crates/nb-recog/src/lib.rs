@@ -305,6 +305,11 @@ pub(crate) fn fits_polyline(pts: &[Point], poly: &[Point], l: f64) -> bool {
     total / (pts.len() as f64) < (0.025 * l).max(3.0)
 }
 
+/// The straight line from `a` to `b`, turned to a multiple of 45° when within 5° of one.
+pub fn straight_line(a: Point, b: Point) -> Shape {
+    snap_line(a, b)
+}
+
 fn snap_line(a: Point, b: Point) -> Shape {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let ang = dy.atan2(dx);

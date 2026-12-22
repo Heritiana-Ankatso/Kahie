@@ -3,8 +3,10 @@ package app.kahie
 /**
  * What a pointer on the page is taken to be. [HOLD] is a finger of the other hand holding the page
  * still when the stylus lands: while it stays down, the pen lassoes instead of writing.
+ * [LINE_HOLD] is each of two fingers held still on the page when the stylus lands: while they stay
+ * down, the pen draws straight lines ([PalmRejection.lineHoldDown]).
  */
-enum class PointerKind { STYLUS, FINGER, PALM, HOLD }
+enum class PointerKind { STYLUS, FINGER, PALM, HOLD, LINE_HOLD }
 
 /**
  * Palm rejection for the page (InkView). Each pointer is classified when it lands, and a finger
@@ -29,6 +31,10 @@ enum class PointerKind { STYLUS, FINGER, PALM, HOLD }
  * [HOLD_MAJOR_MM]) and is not in the writing hand's zone of the stylus tip. A palm resting under
  * the pen fails the last test; a finger that erases, draws or scrolls fails the stillness test.
  * Switched off with [holdEnabled].
+ *
+ * Line hold (straight lines): when the stylus lands and exactly two fingers are down, both are
+ * [PointerKind.LINE_HOLD] if each passes the same tests as a holding finger and they are at least
+ * [TAP_MIN_GAP_MM] apart. Switched off with [lineEnabled].
  *
  * Positions in pixels, times in milliseconds of `MotionEvent.eventTime`.
  * @param pxPerMm screen pixels per millimetre
@@ -60,6 +66,8 @@ class PalmRejection(private val pxPerMm: Float) {
     var leftHanded = false
     /** A still finger can turn the pen into a lasso (preference `holdLasso`, on by default). */
     var holdEnabled = true
+    /** Two still fingers can turn the pen into a straight-line tool (on by default). */
+    var lineEnabled = true
     private val kinds = HashMap<Int, PointerKind>()
 
     /** Where and when each finger went down, how far it has moved since, and its last contact size. */
@@ -79,13 +87,15 @@ class PalmRejection(private val pxPerMm: Float) {
     fun kindOf(id: Int): PointerKind? = kinds[id]
     val stylusDown get() = kinds.containsValue(PointerKind.STYLUS)
     /** A palm, or a holding finger, is on the page (both keep other fingers from navigating). */
-    val palmDown get() = kinds.containsValue(PointerKind.PALM) || kinds.containsValue(PointerKind.HOLD)
+    val palmDown get() = kinds.containsValue(PointerKind.PALM) || kinds.containsValue(PointerKind.HOLD) || lineHoldDown
     /** A finger is holding the page: the stylus lassoes. */
     val holdDown get() = kinds.containsValue(PointerKind.HOLD)
+    /** Two fingers are holding the page: the stylus draws straight lines. */
+    val lineHoldDown get() = kinds.containsValue(PointerKind.LINE_HOLD)
     /** The holding finger's pointer id, or null. */
     val holdId get() = kinds.entries.firstOrNull { it.value == PointerKind.HOLD }?.key
     /** The pointer rests on the page without acting (a palm or the holding finger). */
-    fun resting(id: Int) = kinds[id] == PointerKind.PALM || kinds[id] == PointerKind.HOLD
+    fun resting(id: Int) = kinds[id] == PointerKind.PALM || kinds[id] == PointerKind.HOLD || kinds[id] == PointerKind.LINE_HOLD
     val fingerCount get() = kinds.values.count { it == PointerKind.FINGER }
 
     private fun mm(v: Float) = v * pxPerMm
@@ -108,6 +118,15 @@ class PalmRejection(private val pxPerMm: Float) {
             val others = kinds.filterValues { it == PointerKind.FINGER || it == PointerKind.PALM }.keys
             val hold = others.singleOrNull()?.takeIf { f ->
                 holdEnabled && !kinds.containsValue(PointerKind.STYLUS) && tracks[f]?.let { isHold(it, t) } == true
+            }
+            // Two fingers held still, apart, on the page: the pen draws straight lines.
+            val line = others.takeIf { it.size == 2 && lineEnabled && !kinds.containsValue(PointerKind.STYLUS) }?.toList()
+                ?.takeIf { l -> l.all { f -> tracks[f]?.let { isHold(it, t) } == true } }
+                ?.takeIf { l -> tracks[l[0]]!!.let { a -> tracks[l[1]]!!.let { b -> kotlin.math.hypot(a.x - b.x, a.y - b.y) >= mm(TAP_MIN_GAP_MM) } } }
+            if (line != null) {
+                for (k in line) kinds[k] = PointerKind.LINE_HOLD
+                kinds[id] = PointerKind.STYLUS
+                return PointerKind.STYLUS
             }
             for (k in fingers) kinds[k] = PointerKind.PALM
             if (hold != null) kinds[hold] = PointerKind.HOLD
@@ -162,7 +181,7 @@ class PalmRejection(private val pxPerMm: Float) {
 
     /** The holding finger is not used (the tool cannot lasso, it is on an instrument…): it is a palm. */
     fun dropHold() {
-        for (k in kinds.keys.toList()) if (kinds[k] == PointerKind.HOLD) kinds[k] = PointerKind.PALM
+        for (k in kinds.keys.toList()) if (kinds[k] == PointerKind.HOLD || kinds[k] == PointerKind.LINE_HOLD) kinds[k] = PointerKind.PALM
     }
 
     /** Android cancelled this pointer (`FLAG_CANCELED`): it was a palm. */
