@@ -251,6 +251,7 @@
     <string name="finger_erase">Drag to erase, tap to select</string>
     <string name="finger_draw">Draws with the current tool</string>
     <string name="finger_navigate">Scrolls the page</string>
+    <string name="finger_hold_lasso">Hold the page with a finger and circle with the pen to select</string>
     <string name="tool_options">Tools</string>
     <string name="insert">Insert</string>
     <string name="insert_photo_gallery">Photo from the gallery</string>

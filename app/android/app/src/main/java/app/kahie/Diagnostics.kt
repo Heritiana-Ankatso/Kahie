@@ -69,7 +69,7 @@ object Diagnostics {
     @Synchronized
     private fun noteLines(): String = if (notes.isEmpty()) "(none)\n" else notes.joinToString("\n", postfix = "\n")
 
-    private val SAFE_PREFS = listOf("theme", "jetpackInk", "inkPrediction", "fastInk", "horizontalPages", "tileCacheMin", "uiMode", "toolbarPosition",
+    private val SAFE_PREFS = listOf("theme", "jetpackInk", "inkPrediction", "fastInk", "holdLasso", "horizontalPages", "tileCacheMin", "uiMode", "toolbarPosition",
         "leftHanded", "crashReports", "hwrLang", "hwrNumbering")
 
     fun report(ctx: Context): String {

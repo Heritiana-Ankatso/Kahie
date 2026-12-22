@@ -5,14 +5,16 @@
 //! a segment, a triangle, a rectangle or square, a regular polygon when the sides are nearly
 //! equal, any other polygon or polyline (with its turns snapped to 15° steps), a circle or an
 //! ellipse. A smooth open stroke that is none of those becomes a quadratic curve or, when that
-//! does not fit, a cubic Bézier curve. A dot becomes a marked point. A smooth stroke that
+//! does not fit, a cubic Bézier curve, and a curve with more bends (the graph of a function
+//! with several maxima and minima, a wave) a smooth spline through a few points. A dot
+//! becomes a marked point, and a straight line ending in a drawn head an arrow. A smooth stroke that
 //! needs several Bézier pieces keeps the tidied curve recognition gave it.
 //!
 //! Behind the `tidy-maths` feature, so the mode can ship as an optional module.
 
-use crate::figure::{Figure, Heads, UNITS_PER_CM};
+use crate::figure::{spline_path, Figure, Heads, UNITS_PER_CM};
 use crate::snap::snap_angle;
-use crate::{corners, fits_polyline, Shape, ShapeLabel};
+use crate::{corners, fits_polyline, straight_sides, Shape, ShapeLabel};
 use nb_ink::{dist, path_length, Point};
 
 /// Strokes shorter than this (page units, about 8 mm) stay ink, so handwriting next to a
@@ -43,13 +45,18 @@ pub fn figure_for(points: &[Point], shape: Option<&Shape>, width: f64) -> Option
     if l < MIN_LENGTH {
         return None;
     }
+    if let Some(f) = arrow(&pts, l) {
+        return Some(f);
+    }
     match shape {
         // An open polyline and a curve can both fit a stroke: the closer one wins.
         Some(Shape::Polygon {
             points, closed: false, ..
         }) => closer(&pts, curve(&pts, l), from_shape(shape?).map(|f| (f, points.clone()))),
+        // Straight sides between sharp corners (a zigzag) are a polyline, even where a
+        // curve through the corners would also fit; anything rounder is a curve.
+        Some(Shape::Curve { closed: false, .. }) | None => polyline(&pts, l).map(|p| p.0).or_else(|| curve(&pts, l)),
         Some(s) => from_shape(s).or_else(|| curve(&pts, l)),
-        None => closer(&pts, curve(&pts, l), polyline(&pts, l)),
     }
 }
 
@@ -221,7 +228,9 @@ fn polyline(pts: &[Point], l: f64) -> Option<(Figure, Vec<Point>)> {
     let poly = corners(pts, l);
     // Recognition's own fit, and no point further than 4 % of the length from the sides.
     let close = max_dev_path(pts, &poly) <= (0.04 * l).max(4.0);
-    ((3..=9).contains(&poly.len()) && fits_polyline(pts, &poly, l) && close).then(|| {
+    // Sharp corners only: a wave the simplifier cut into pieces is a curve, not a polyline.
+    let sharp = straight_sides(pts, &poly);
+    ((3..=9).contains(&poly.len()) && fits_polyline(pts, &poly, l) && close && sharp).then(|| {
         (
             Figure::Polygon {
                 points: snap_turns(&poly),
@@ -255,12 +264,116 @@ fn curve(pts: &[Point], l: f64) -> Option<Figure> {
         ts = reparam(pts, &ts, |t| cubic(p0, c0, c1, p1, t));
         (c0, c1) = fit_cubic(pts, &ts, p0, p1)?;
     }
-    (max_dev(pts, |t| cubic(p0, c0, c1, p1, t)) <= tol).then_some(Figure::Bezier {
-        p0,
-        c0,
-        c1,
-        p1,
-        heads: Heads::None,
+    if max_dev(pts, |t| cubic(p0, c0, c1, p1, t)) <= tol {
+        return Some(Figure::Bezier {
+            p0,
+            c0,
+            c1,
+            p1,
+            heads: Heads::None,
+        });
+    }
+    spline(pts, tol)
+}
+
+/// Most points a spline from a stroke gets (a graph with about six bends).
+const MAX_KNOTS: usize = 14;
+
+/// A smooth spline through as few points of the stroke as follow it within `tol`: points
+/// are added where the stroke is furthest from the spline, then dropped where they are not
+/// needed. None for a stroke that needs more than [`MAX_KNOTS`] (a scribble).
+fn spline(pts: &[Point], tol: f64) -> Option<Figure> {
+    let n = pts.len();
+    if n < 4 {
+        return None;
+    }
+    let dev_of = |idx: &[usize]| -> (usize, f64) {
+        let knots: Vec<Point> = idx.iter().map(|&i| pts[i]).collect();
+        let path = spline_path(&knots);
+        pts.iter()
+            .enumerate()
+            .map(|(i, p)| (i, dist_to_path(p, &path)))
+            .fold((0, 0.0), |b, x| if x.1 > b.1 { x } else { b })
+    };
+    let mut idx = vec![0, n - 1];
+    loop {
+        let (worst, d) = dev_of(&idx);
+        if d <= tol {
+            break;
+        }
+        if idx.len() >= MAX_KNOTS || idx.contains(&worst) {
+            return None;
+        }
+        let at = idx.partition_point(|&i| i < worst);
+        idx.insert(at, worst);
+    }
+    // Fewer points are easier to drag: drop each one the curve does not need.
+    let mut k = 1;
+    while k + 1 < idx.len() {
+        let mut fewer = idx.clone();
+        fewer.remove(k);
+        if dev_of(&fewer).1 <= tol {
+            idx = fewer;
+        } else {
+            k += 1;
+        }
+    }
+    Some(Figure::Spline {
+        points: idx.iter().map(|&i| pts[i]).collect(),
+    })
+}
+
+/// Distance from `p` to the polyline `path`.
+fn dist_to_path(p: &Point, path: &[Point]) -> f64 {
+    path.windows(2)
+        .map(|w| nb_ink::dist_to_segment(*p, w[0], w[1]))
+        .fold(f64::MAX, f64::min)
+}
+
+/// A straight line drawn with its head in the same stroke: the shaft, then one wing (a hook)
+/// or both (back to the tip between them), each short and turned back 15° to 75° from the
+/// shaft. The arrow keeps the shaft, its direction snapped to 15° steps.
+fn arrow(pts: &[Point], l: f64) -> Option<Figure> {
+    let poly = corners(pts, l);
+    if !(3..=5).contains(&poly.len()) {
+        return None;
+    }
+    let (tail, tip) = (poly[0], poly[1]);
+    let shaft = dist(tail, tip);
+    if shaft < 0.55 * l || shaft < MIN_LENGTH {
+        return None;
+    }
+    // The shaft is straight up to the tip.
+    let k = pts.iter().position(|p| p.x == tip.x && p.y == tip.y)?;
+    let bent = pts[..=k]
+        .iter()
+        .map(|p| nb_ink::dist_to_segment(*p, tail, tip))
+        .fold(0.0, f64::max);
+    if bent > (0.04 * shaft).max(4.0) {
+        return None;
+    }
+    let back = (tail.x - tip.x, tail.y - tip.y);
+    let angle_from_back = |w: Point| {
+        let d = (w.x - tip.x, w.y - tip.y);
+        let c = (back.0 * d.0 + back.1 * d.1) / (back.0.hypot(back.1) * d.0.hypot(d.1)).max(1e-9);
+        c.clamp(-1.0, 1.0).acos().to_degrees()
+    };
+    let head = &poly[2..];
+    // Every point after the tip stays near it (the head), and the wings point back.
+    if pts[k..].iter().any(|p| dist(*p, tip) > 0.4 * shaft) {
+        return None;
+    }
+    let wings: Vec<Point> = head.iter().copied().filter(|w| dist(*w, tip) > 0.08 * shaft).collect();
+    let near_tip = head.iter().filter(|w| dist(**w, tip) <= 0.08 * shaft).count();
+    let ok = matches!((wings.len(), near_tip), (1, 0) | (2, 1))
+        && wings.iter().all(|w| (15.0..=75.0).contains(&angle_from_back(*w)));
+    if !ok {
+        return None;
+    }
+    Some(Figure::Segment {
+        a: tail,
+        b: snap_angle(tail, tip, STEP, TOLERANCE),
+        heads: Heads::End,
     })
 }
 
@@ -502,9 +615,149 @@ mod tests {
             80,
         );
         assert!(matches!(figure_for(&s, None, 2.0), Some(Figure::Bezier { .. })));
-        // A scribble fits neither and stays ink.
-        let scribble = sample(|t| (100.0 + 300.0 * t, 300.0 + 40.0 * (t * 40.0).sin()), 200);
+        // A scribble (going back and forth over itself) fits nothing and stays ink.
+        let scribble = sample(
+            |t| {
+                (
+                    100.0 + 150.0 * (t * 23.0).sin() + 40.0 * t,
+                    300.0 + 40.0 * (t * 31.0).sin(),
+                )
+            },
+            300,
+        );
         assert_eq!(figure_for(&scribble, None, 2.0), None);
+    }
+
+    /// A hand-drawn stroke: `f` sampled, with a small wobble like a hand's.
+    fn hand(f: impl Fn(f64) -> (f64, f64), n: usize) -> Vec<Point> {
+        sample(
+            |t| {
+                let (x, y) = f(t);
+                (x + 0.8 * (t * 37.0).sin(), y + 0.8 * (t * 53.0).cos())
+            },
+            n,
+        )
+    }
+
+    #[test]
+    fn curves_with_many_bends_become_one_smooth_spline() {
+        use std::f64::consts::TAU;
+        // Up-down-up-down and beyond (two and three periods of a wave), and the graph of a
+        // function with two extrema (x³ − x), each with recognition first as the app does.
+        let waves = [
+            hand(|t| (100.0 + 400.0 * t, 300.0 - 60.0 * (t * 2.0 * TAU).sin()), 160),
+            hand(|t| (100.0 + 450.0 * t, 300.0 - 50.0 * (t * 3.0 * TAU).sin()), 220),
+            hand(
+                |t| {
+                    let x = -1.5 + 3.0 * t;
+                    (300.0 + 120.0 * x, 300.0 - 60.0 * (x * x * x - x))
+                },
+                150,
+            ),
+        ];
+        for (i, w) in waves.iter().enumerate() {
+            let shape = recognize(w);
+            assert!(
+                matches!(shape, Some(Shape::Curve { closed: false, .. })),
+                "wave {i}: tidied as one smooth curve, got {shape:?}"
+            );
+            let f = figure_for(w, shape.as_ref(), 2.0);
+            let Some(fig) = f else { panic!("wave {i}: a figure") };
+            assert!(
+                matches!(
+                    fig,
+                    Figure::Spline { .. } | Figure::Bezier { .. } | Figure::Quadratic { .. }
+                ),
+                "wave {i}: a smooth curve, not joined segments: {fig:?}"
+            );
+            // It follows the stroke closely and keeps few handles.
+            let path = fig.paths().concat();
+            let l = path_length(w);
+            assert!(
+                max_dev_path(w, &path) <= 0.035 * l + 1e-6,
+                "wave {i} follows the stroke"
+            );
+            assert!(fig.handles().len() <= 12, "wave {i}: {} handles", fig.handles().len());
+        }
+    }
+
+    #[test]
+    fn asymptote_curves_brackets_and_s_curves_are_smooth() {
+        // A branch of 1/x, a bracket "(", and an S curve.
+        let hyper = hand(
+            |t| {
+                let x = 0.25 + 3.75 * t;
+                (100.0 + 80.0 * x, 100.0 + 300.0 - 80.0 / x)
+            },
+            120,
+        );
+        let bracket = hand(
+            |t| (200.0 - 40.0 * (t * std::f64::consts::PI).sin(), 100.0 + 160.0 * t),
+            60,
+        );
+        let s = hand(
+            |t| (100.0 + 300.0 * t, 300.0 + 80.0 * (t * std::f64::consts::TAU).sin()),
+            100,
+        );
+        for (name, w) in [("1/x", hyper), ("bracket", bracket), ("S", s)] {
+            let f = figure_for(&w, recognize(&w).as_ref(), 2.0);
+            assert!(
+                matches!(
+                    f,
+                    Some(Figure::Quadratic { .. } | Figure::Bezier { .. } | Figure::Spline { .. })
+                ),
+                "{name}: {f:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn arrows_axes_and_zigzags() {
+        // An arrow in one stroke: the shaft, then a hook back, or both wings.
+        let line =
+            |a: (f64, f64), b: (f64, f64), n: usize| sample(move |t| (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t), n);
+        let mut hook = line((100.0, 300.0), (400.0, 302.0), 60);
+        hook.extend(line((400.0, 302.0), (370.0, 285.0), 10));
+        assert!(
+            matches!(tidy(&hook), Some(Figure::Segment { heads: Heads::End, .. })),
+            "{:?}",
+            tidy(&hook)
+        );
+        let mut both = line((100.0, 300.0), (400.0, 300.0), 60);
+        both.extend(line((400.0, 300.0), (372.0, 282.0), 10));
+        both.extend(line((372.0, 282.0), (400.0, 300.0), 10));
+        both.extend(line((400.0, 300.0), (372.0, 318.0), 10));
+        let Some(Figure::Segment {
+            a,
+            b,
+            heads: Heads::End,
+        }) = tidy(&both)
+        else {
+            panic!("arrow with two wings: {:?}", tidy(&both))
+        };
+        assert!(dist(a, Point::xy(100.0, 300.0)) < 1.0 && (b.y - a.y).abs() < 1e-9);
+        // Axes drawn as an L: a polyline with a right angle.
+        let mut axes = line((100.0, 100.0), (101.0, 400.0), 60);
+        axes.extend(line((101.0, 400.0), (420.0, 398.0), 60));
+        let Some(Figure::Polygon { points, closed: false }) = tidy(&axes) else {
+            panic!("axes: {:?}", tidy(&axes))
+        };
+        let (p, q, r) = (points[0], points[1], points[2]);
+        let dotp = (p.x - q.x) * (r.x - q.x) + (p.y - q.y) * (r.y - q.y);
+        assert!(dotp.abs() < 1e-6, "a right angle");
+        // A sharp zigzag stays a polyline: its corners are real.
+        let mut zig = line((100.0, 300.0), (180.0, 150.0), 30);
+        zig.extend(line((180.0, 150.0), (260.0, 300.0), 30));
+        zig.extend(line((260.0, 300.0), (340.0, 150.0), 30));
+        zig.extend(line((340.0, 150.0), (420.0, 300.0), 30));
+        assert!(
+            matches!(tidy(&zig), Some(Figure::Polygon { closed: false, .. })),
+            "{:?}",
+            tidy(&zig)
+        );
+        // A tick mark (a few millimetres) stays ink.
+        let tick = line((200.0, 300.0), (200.0, 310.0), 6);
+        assert_eq!(tidy(&tick), None);
     }
 
     #[test]
