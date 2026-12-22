@@ -110,6 +110,8 @@ class EditingUi(
         private const val PREF_FINGER_ACTION = "fingerAction"
         /** A stylus has touched or hovered over the page on this tablet. */
         private const val PREF_STYLUS_SEEN = "stylusSeen"
+        /** A finger holding the page turns the pen into a lasso ([PalmRejection.holdEnabled]). */
+        private const val PREF_HOLD_LASSO = "holdLasso"
         /** Tools worth reopening on: the drawing ones (not select, text, maths or plot, which act on a tap). */
         private val RESTORED_TOOLS = setOf(InkView.Tool.PEN, InkView.Tool.PENCIL, InkView.Tool.BRUSH, InkView.Tool.HIGHLIGHTER, InkView.Tool.ERASER)
         /** Largest attachment stored in a page (they sync with it). */
@@ -193,6 +195,8 @@ class EditingUi(
         ink.onStylusSeen = { prefs.edit().putBoolean(PREF_STYLUS_SEEN, true).apply() }
         // Palm rejection looks for the writing hand on this side of the pen.
         ink.palm.leftHanded = prefs.getBoolean(Toolbar.PREF_LEFT_HANDED, false)
+        // A finger held still on the page turns the pen into a lasso while it stays (on by default).
+        ink.palm.holdEnabled = prefs.getBoolean(PREF_HOLD_LASSO, true)
         // Each tool's own size and colour. On the first run after the update, take them from the
         // old shared preset (or exact widths) and colours, so nothing changes until a tool is.
         ink.toolSettings = prefs.getString(PREF_TOOL_SETTINGS, null)?.let { ToolSettings.decode(it) } ?: run {
@@ -361,6 +365,11 @@ class EditingUi(
             prefs.edit().putInt(PREF_FINGER_ACTION, a.pref).apply()
         }
         box.addView(finger)
+        box.addView(CheckBox(activity).apply {
+            text = activity.getString(R.string.finger_hold_lasso)
+            isChecked = ink.palm.holdEnabled
+            setOnCheckedChangeListener { _, on -> ink.palm.holdEnabled = on; prefs.edit().putBoolean(PREF_HOLD_LASSO, on).apply() }
+        })
 
         AlertDialog.Builder(activity)
             .setTitle(R.string.tool_options)
