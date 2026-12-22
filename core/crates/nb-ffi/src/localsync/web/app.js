@@ -4,7 +4,9 @@
 'use strict';
 const base = location.pathname.replace(/[^/]*$/, '');
 const $ = (id) => document.getElementById(id);
-const SIZES = { a3: [1123, 1587], a4: [794, 1123], a5: [559, 794], letter: [816, 1056] };
+const SIZES = { a3: [1123, 1587], a4: [794, 1123], a5: [559, 794], letter: [816, 1056],
+  'ratio-16x9': [1280, 720], 'ratio-16x10': [1280, 800], 'ratio-4x3': [1280, 960], 'ratio-3x2': [1280, 853], 'ratio-21x9': [1280, 549] };
+const BOARDS = { chalk_black: '#1c1f1d', chalk_green: '#2b5a43', chalk_grey: '#3d4348' };
 const COLORS = [0x1e2a3a, 0xd23c3c, 0x2f6fde, 0x2e9a4e];
 let info = null, ws = null, nb = null, pageIx = 0;
 let items = new Map(), order = [], paper = { template: 'blank', size: 'a4', layers: [], layerOf: {} };
@@ -214,7 +216,7 @@ function draw() {
   ctx.clearRect(0, 0, cv.width, cv.height);
   ctx.setTransform(r * view.s, 0, 0, r * view.s, r * view.ox, r * view.oy);
   const sz = pageSize(paper.size);
-  if (sz) { ctx.fillStyle = '#ffffff'; ctx.shadowColor = 'rgba(0,0,0,.2)'; ctx.shadowBlur = 6; ctx.fillRect(0, 0, sz[0], sz[1]); ctx.shadowBlur = 0; }
+  if (sz) { ctx.fillStyle = BOARDS[paper.template] || '#ffffff'; ctx.shadowColor = 'rgba(0,0,0,.2)'; ctx.shadowBlur = 6; ctx.fillRect(0, 0, sz[0], sz[1]); ctx.shadowBlur = 0; }
   ctx.save(); if (sz) { ctx.beginPath(); ctx.rect(0, 0, sz[0], sz[1]); ctx.clip(); }
   drawPaper(sz);
   // Layers bottom to top, then the items' own order within a layer.

@@ -18,6 +18,12 @@ export const PAGE_SIZES = {
   'A5-landscape': { w: 794, h: 559 },
   letter: { w: 816, h: 1056 },
   'letter-landscape': { w: 1056, h: 816 },
+  // Whiteboard screen ratios (same sizes as the Android app).
+  'ratio-16x9': { w: 1280, h: 720 },
+  'ratio-16x10': { w: 1280, h: 800 },
+  'ratio-4x3': { w: 1280, h: 960 },
+  'ratio-3x2': { w: 1280, h: 853 },
+  'ratio-21x9': { w: 1280, h: 549 },
 };
 
 // Custom paper: size 'custom' with page.w and page.h in page units (1/96 inch). The picker takes millimetres,
@@ -34,7 +40,10 @@ export function sizeToMm(size) {
   return { w: r(size.w), h: r(size.h) };
 }
 
-export const TEMPLATES = ['blank', 'lined', 'grid', 'dots', 'axes', 'seyes', 'cornell'];
+export const TEMPLATES = ['blank', 'lined', 'grid', 'dots', 'axes', 'seyes', 'cornell', 'chalk_black', 'chalk_green', 'chalk_grey'];
+// Chalkboards: plain dark boards instead of white paper (same colours as the Android app).
+export const BOARD_COLORS = { chalk_black: '#1c1f1d', chalk_green: '#2b5a43', chalk_grey: '#3d4348' };
+export const paperColor = (template) => BOARD_COLORS[template] || '#ffffff';
 // Papers that come with the optional Kahie Extras download. A page keeps its paper name even where the
 // extras are not installed (it then shows as blank paper), so a backup restored on another device is not altered.
 export const EXTRA_TEMPLATES = ['wide', 'squares5', 'graph', 'graph_red', 'graph_grey', 'music', 'planner', 'checklist', 'meeting'];

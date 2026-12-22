@@ -638,6 +638,12 @@ pub const PAGE_SIZES: &[(&str, f64, f64)] = &[
     ("a5-landscape", 794.0, 559.0),
     ("letter", 816.0, 1056.0),
     ("letter-landscape", 1056.0, 816.0),
+    // Screen ratios for whiteboards: always wide, 1280 units across.
+    ("ratio-16x9", 1280.0, 720.0),
+    ("ratio-16x10", 1280.0, 800.0),
+    ("ratio-4x3", 1280.0, 960.0),
+    ("ratio-3x2", 1280.0, 853.0),
+    ("ratio-21x9", 1280.0, 549.0),
 ];
 
 /// Size name of an infinite canvas page (P1-06): no paper edges, pan and zoom anywhere.
@@ -935,6 +941,16 @@ impl History {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn whiteboard_ratio_sizes() {
+        for (n, r) in [("16x9", 16.0 / 9.0), ("16x10", 1.6), ("4x3", 4.0 / 3.0), ("3x2", 1.5), ("21x9", 21.0 / 9.0)] {
+            let name = format!("ratio-{n}");
+            assert!(valid_size(&name));
+            let (w, h) = page_dims(&name);
+            assert!((w / h - r).abs() < 0.005, "{name}: {w}x{h}");
+        }
+    }
+
     use super::*;
 
     fn stroke(id: &str, pts: &[(f64, f64)]) -> Item {

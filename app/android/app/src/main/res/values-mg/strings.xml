@@ -275,6 +275,7 @@
     <string name="lasso_tool">Lasso</string>
     <string name="lasso_hint">Lasso: hodidino izay tianao hofidiana</string>
     <string name="paste">Apetaho</string>
+    <string name="paper_whiteboard">Tabilao %1$s</string>
     <string name="paper_infinite">Takelaka tsy misy farany</string>
     <!-- P1-37…P1-46: toolbar, settings, tips, tutorials, PDF text, crash reports -->
     <string name="page_of">Pejy %1$d amin\'ny %2$d</string>
@@ -434,6 +435,9 @@
     <string name="paper_graph_blue">Milimetra (manga)</string>
     <string name="paper_graph_red">Milimetra (mena)</string>
     <string name="paper_graph_grey">Taratasy efa-joro (volondavenona)</string>
+    <string name="paper_chalk_black">Tabilao mainty</string>
+    <string name="paper_chalk_green">Tabilao maitso</string>
+    <string name="paper_chalk_grey">Tabilao volon-drano</string>
     <string name="paper_cornell">Cornell</string>
     <string name="paper_music">Tsipika mozika</string>
     <string name="more_add">Hanampy</string>

@@ -1945,12 +1945,15 @@ class MainActivity : Activity() {
     /** Paper size of the open page (P1-05): a named size or a custom one in millimetres. */
     private fun choosePageSize() {
         val d = doc ?: return
-        val sizes = listOf("a3", "a3-landscape", "a4", "a4-landscape", "a5", "a5-landscape", "letter", "letter-landscape")
+        val paper = listOf("a3", "a3-landscape", "a4", "a4-landscape", "a5", "a5-landscape", "letter", "letter-landscape")
+        val ratios = listOf("ratio-16x9", "ratio-16x10", "ratio-4x3", "ratio-3x2", "ratio-21x9")
+        val sizes = paper + ratios
         val portrait = getString(R.string.portrait)
         val landscape = getString(R.string.landscape)
         val current = d.pageSize()
         val customMm = customPageSizeMm(current)
         val names = sizes.map { sz ->
+            if (sz.startsWith("ratio-")) return@map MenuEntry(R.drawable.ic_m_landscape, getString(R.string.paper_whiteboard, sz.removePrefix("ratio-").replace('x', ':')))
             val base = sz.substringBefore('-').let { if (it == "letter") "Letter" else it.uppercase() }
             val wide = sz.endsWith("landscape")
             MenuEntry(if (wide) R.drawable.ic_m_landscape else R.drawable.ic_m_portrait, "$base — " + if (wide) landscape else portrait)
