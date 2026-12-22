@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 rootProject.name = "Kahie"
 include(":app")
 // Optional modules (docs/adr/0008-optional-modules.md): split APKs that Kahie installs itself.
-include(":cas", ":recognition")
+include(":cas", ":recognition", ":localsync")

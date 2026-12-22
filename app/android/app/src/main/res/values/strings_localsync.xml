@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sync on this Wi-Fi (optional module "localsync", docs/local-sync.md) -->
+<resources>
+    <string name="module_localsync_title">Sync on this Wi-Fi</string>
+    <string name="module_localsync_summary">Keeps every notebook the same on your own devices when they are on the same Wi-Fi, with no account and no server. Devices are paired once with a code; everything they send each other is encrypted.</string>
+    <string name="lan_title">Sync on this Wi-Fi</string>
+    <string name="lan_explain">Your paired devices exchange every notebook directly while Kahie is open on them and they are on the same Wi-Fi. Nothing goes to the internet.</string>
+    <string name="lan_not_set_up">Not set up on this device yet.</string>
+    <string name="lan_start_group">Start with this device</string>
+    <string name="lan_join">Join with a code from another device</string>
+    <string name="lan_on">Sync notebooks with my paired devices</string>
+    <string name="lan_connected">Connected now: %1$s</string>
+    <string name="lan_none_connected">No paired device found on this Wi-Fi right now.</string>
+    <string name="lan_add_device">Add a device</string>
+    <string name="lan_leave">Unpair this device</string>
+    <string name="lan_leave_message">This device stops syncing and forgets the pairing. Its notebooks stay here. To pair it again, use a code from one of your devices.</string>
+    <string name="lan_code_title">Code for your other device</string>
+    <string name="lan_code_message">On the other device, open Sync on this Wi-Fi, choose Join with a code, and type:\n\n%1$s\n\nThe code works once, for 5 minutes. If the other device does not find this one, also type its address: %2$s</string>
+    <string name="lan_code_message_no_address">On the other device, open Sync on this Wi-Fi, choose Join with a code, and type:\n\n%1$s\n\nThe code works once, for 5 minutes.</string>
+    <string name="lan_join_code_hint">6-digit code</string>
+    <string name="lan_join_address_hint">Address (only if asked, e.g. 192.168.1.20:41234)</string>
+    <string name="lan_joining">Pairing…</string>
+    <string name="lan_join_not_found">No device showing a code was found on this Wi-Fi. Type the address shown under the code.</string>
+    <string name="lan_join_failed">Pairing failed: %1$s</string>
+    <string name="lan_paired_with">Paired with %1$s. Notebooks sync while Kahie is open on both devices.</string>
+    <string name="lan_device_paired">%1$s is now paired with this device.</string>
+    <string name="lan_code_ended">The code was not used. Show a new one to pair a device.</string>
+    <string name="lan_code_wrong">The code was typed wrong 3 times, so it no longer works. Show a new one.</string>
+    <string name="lan_new_notebook">“%1$s” arrived from another device.</string>
+    <string name="lan_secret_lost">The pairing could not be read on this device. Pair it again with a code.</string>
+</resources>

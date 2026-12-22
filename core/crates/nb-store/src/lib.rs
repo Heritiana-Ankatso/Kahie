@@ -71,8 +71,21 @@ pub struct Store {
 impl Store {
     /// Open or create the database at `path`, applying migrations.
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
-        let conn = Connection::open(path)?;
-        Self::init(conn)
+        // SQLite can answer "busy" at once (no wait) while another connection is creating the
+        // same new file, so a few short retries.
+        let mut tries = 0;
+        loop {
+            let conn = Connection::open(path.as_ref())?;
+            match Self::init(conn) {
+                Err(StoreError::Sqlite(e))
+                    if tries < 100 && e.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy) =>
+                {
+                    tries += 1;
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                r => return r,
+            }
+        }
     }
 
     /// In-memory database (tests).
@@ -81,15 +94,18 @@ impl Store {
     }
 
     fn init(mut conn: Connection) -> Result<Self> {
+        // First, so that switching to WAL waits for another connection instead of failing.
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
         // WAL + synchronous=FULL: a committed transaction survives process kill and power loss.
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "FULL")?;
-        conn.busy_timeout(std::time::Duration::from_secs(5))?;
-        let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        // The version is read inside the write transaction: two connections opening a new file
+        // at once (the app and local sync) would otherwise both run the migrations.
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let version: i64 = tx.pragma_query_value(None, "user_version", |r| r.get(0))?;
         if version > SCHEMA_VERSION {
             return Err(StoreError::TooNew { found: version });
         }
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         for (i, sql) in MIGRATIONS.iter().enumerate().skip(version as usize) {
             tx.execute_batch(sql)?;
             tx.pragma_update(None, "user_version", (i + 1) as i64)?;
@@ -231,6 +247,24 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn two_connections_can_create_the_same_file_at_once() {
+        let dir = std::env::temp_dir().join(format!("nb-store-race-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for round in 0..20 {
+            let p = dir.join(format!("race-{round}.db"));
+            let threads: Vec<_> = (0..4)
+                .map(|_| {
+                    let p = p.clone();
+                    std::thread::spawn(move || super::Store::open(&p).map(|_| ()))
+                })
+                .collect();
+            for t in threads {
+                t.join().unwrap().unwrap();
+            }
+        }
+    }
+
     use super::*;
 
     #[test]

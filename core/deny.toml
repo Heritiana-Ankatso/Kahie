@@ -40,3 +40,10 @@ unknown-git = "deny"
 
 [advisories]
 yanked = "deny"
+ignore = [
+    # curve25519-dalek 4.1.3 (through spake2, local sync pairing): the bug is in the AVX-512
+    # backend only, which 4.x selects only when built with a nightly compiler. Kahie builds with
+    # the stable compiler pinned in rust-toolchain.toml (serial / AVX2
+    # backends, unaffected). The fix is in 5.1.0; drop this once spake2 depends on it (0.5).
+    { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend only, never built (stable compiler)" },
+]
