@@ -7,6 +7,7 @@ pub mod figure;
 pub mod glyph;
 pub mod hwr;
 pub mod instruments;
+pub mod layout;
 pub mod segment;
 pub mod snap;
 pub mod structure;
