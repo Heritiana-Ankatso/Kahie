@@ -943,7 +943,9 @@ class InkView(context: Context) : View(context) {
     /** The page and its ink, without the stroke in progress and what is drawn on top of it. */
     private fun drawUnder(canvas: Canvas) {
         canvas.save()
-        if (infinite) canvas.drawColor(Color.WHITE)
+        val boardColor = Paper.background(doc?.template() ?: "lined")
+        pagePaint.color = boardColor
+        if (infinite) canvas.drawColor(boardColor)
         canvas.translate(ox, oy)
         canvas.scale(s, s)
         // Visible area in page units, to skip what is off screen.

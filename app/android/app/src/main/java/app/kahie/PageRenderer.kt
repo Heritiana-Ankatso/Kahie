@@ -238,7 +238,7 @@ object PageRenderer {
         val hole = if (pdfUnder) PdfPages.pageRect(d) else null
         canvas.save()
         if (hole != null) canvas.clipOutRect(hole)
-        canvas.drawColor(Color.WHITE)
+        canvas.drawColor(Paper.background(d.template()))
         if (paper) {
             // Paper over the exported area (an infinite canvas has no fixed sheet).
             val a = exportArea(d)

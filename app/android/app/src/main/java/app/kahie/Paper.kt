@@ -47,6 +47,9 @@ object Paper {
         Type("graph_red", R.string.paper_graph_red, extra = true),
         Type("graph_grey", R.string.paper_graph_grey, extra = true),
         Type("cornell", R.string.paper_cornell),
+        Type("chalk_black", R.string.paper_chalk_black),
+        Type("chalk_green", R.string.paper_chalk_green),
+        Type("chalk_grey", R.string.paper_chalk_grey),
         Type("music", R.string.paper_music, extra = true),
         Type("planner", R.string.paper_planner, extra = true),
         Type("checklist", R.string.paper_checklist, extra = true),
@@ -75,6 +78,14 @@ object Paper {
         days = java.time.DayOfWeek.entries.map { d ->
             d.getDisplayName(java.time.format.TextStyle.FULL, loc).replaceFirstChar { it.titlecase(loc) }
         }
+    }
+
+    /** Colour of the sheet itself: white, except on the chalkboards. */
+    fun background(template: String): Int = when (template) {
+        "chalk_black" -> 0xFF1C1F1D.toInt()
+        "chalk_green" -> 0xFF2B5A43.toInt()
+        "chalk_grey" -> 0xFF3D4348.toInt()
+        else -> Color.WHITE
     }
 
     val ids: List<String> get() = types.map { it.id }
@@ -265,7 +276,7 @@ object Paper {
         val h = (widthPx * 297f / 210f).toInt()
         val bmp = Bitmap.createBitmap(widthPx, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        c.drawColor(Color.WHITE)
+        c.drawColor(background(template))
         val s = widthPx / 794f
         c.scale(s, s)
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 1f / s * 0.7f }
@@ -298,7 +309,7 @@ object Paper {
                 setImageBitmap(thumbnail(t.id, thumbW))
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 background = GradientDrawable().apply {
-                    setColor(Color.WHITE)
+                    setColor(background(t.id))
                     setStroke(((if (sel) 3 else 1) * dp).toInt(), a.getColor(if (sel) R.color.kahie_accent else R.color.kahie_divider))
                     cornerRadius = 4 * dp
                 }

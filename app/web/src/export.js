@@ -2,7 +2,7 @@
 
 import { drawPage, pageSize, templateLines, plotPrimitives, layoutText, PLOT_COLORS, TEXT_FONT } from './render.js';
 import { outline, polyToSvgPath } from './ink.js';
-import { interpPoints, unionBounds } from './model.js';
+import { interpPoints, unionBounds, paperColor } from './model.js';
 import { ensureMath, texToSvg } from './mathtex.js';
 import { ensureBackdrop, pdfPageToDataUrl } from './pdfbg.js';
 import * as store from './store.js';
@@ -46,12 +46,17 @@ export async function pageToPngBlob(page, scale = 2) {
   return new Promise((resolve) => c.toBlob(resolve, 'image/png'));
 }
 
+export async function pageToJpegBlob(page, scale = 2) {
+  const c = await pageToCanvas(page, scale);
+  return new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.92));
+}
+
 export async function pageToSvg(page) {
   const r = exportRect(page);
   const paper = pageSize(page);
   const out = [];
   out.push(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${r.w}" height="${r.h}" viewBox="${r.x} ${r.y} ${r.w} ${r.h}">`);
-  out.push(`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="#fff"/>`);
+  out.push(`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="${paperColor(page.template)}"/>`);
   if (page.background?.pdf) out.push(`<image x="0" y="0" width="${paper.w}" height="${paper.h}" href="${await pdfPageToDataUrl(page.background, 3)}"/>`);
   else if (page.background) out.push(`<image x="0" y="0" width="${paper.w}" height="${paper.h}" href="${esc(page.background.src)}"/>`);
   const { lines, dots, texts } = templateLines(page.template, r, paper);

@@ -109,6 +109,7 @@ class MainActivity : Activity() {
         const val REQ_EXPORT_TEX = 50
         const val REQ_NEW_FROM_PDF = 51
         const val REQ_EXPORT_MANY = 52
+        const val REQ_EXPORT_JPG = 53
         const val BACKUP_EVERY_MS = 24 * 3600 * 1000L
     }
 
@@ -536,6 +537,7 @@ class MainActivity : Activity() {
             MenuEntry(R.drawable.ic_m_export_pdf, getString(R.string.export_pdf)) { startPdfExport() },
             MenuEntry(R.drawable.ic_m_share, getString(R.string.share_png)) { sharePng() },
             MenuEntry(R.drawable.ic_m_png, getString(R.string.export_png)) { startPngExport() },
+            MenuEntry(R.drawable.ic_m_png, getString(R.string.export_jpeg)) { startPngExport(jpeg = true) },
             MenuEntry(R.drawable.ic_m_svg, getString(R.string.export_svg)) { startSvgExport() },
             MenuEntry(R.drawable.ic_m_markdown, getString(R.string.export_markdown)) { startDocExport(REQ_EXPORT_MD, "-markdown.zip") },
             MenuEntry(R.drawable.ic_m_latex, getString(R.string.export_latex)) { startDocExport(REQ_EXPORT_TEX, "-latex.zip") },
@@ -1267,20 +1269,20 @@ class MainActivity : Activity() {
         for ((latex, size, color) in requests) renderer.request(latex, size, color) { if (--remaining == 0) write() }
     }
 
-    private fun startPngExport() {
+    private fun startPngExport(jpeg: Boolean = false) {
         val name = notebook.title().ifBlank { getString(R.string.untitled) }.replace(Regex("[\\\\/:*?\"<>|]"), "_")
         val intent = android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            .setType("image/png")
-            .putExtra(android.content.Intent.EXTRA_TITLE, "$name-${pageIndex + 1}.png")
-        startActivityForResult(intent, REQ_EXPORT_PNG)
+            .setType(if (jpeg) "image/jpeg" else "image/png")
+            .putExtra(android.content.Intent.EXTRA_TITLE, "$name-${pageIndex + 1}." + if (jpeg) "jpg" else "png")
+        startActivityForResult(intent, if (jpeg) REQ_EXPORT_JPG else REQ_EXPORT_PNG)
     }
 
-    private fun exportPng(uri: android.net.Uri) =
-        exportPng({ contentResolver.openOutputStream(uri)!! }) { toast(getString(R.string.exported)) }
+    private fun exportPng(uri: android.net.Uri, jpeg: Boolean = false) =
+        exportPng({ contentResolver.openOutputStream(uri)!! }, jpeg) { toast(getString(R.string.exported)) }
 
     /** The current page as a PNG at 2× (1588 × 2246 px for A4), after its formulas are rendered. */
-    private fun exportPng(open: () -> java.io.OutputStream, done: () -> Unit) {
+    private fun exportPng(open: () -> java.io.OutputStream, jpeg: Boolean = false, done: () -> Unit) {
         val d = doc ?: return
         val renderer = mathRenderer
         val requests = PageRenderer.mathRequests(d).distinct()
@@ -1298,7 +1300,7 @@ class MainActivity : Activity() {
             PageRenderer.drawPage(c, d, renderer)
             io.execute {
                 val result = runCatching {
-                    open().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                    open().use { if (jpeg) bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) else bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
                 }
                 bmp.recycle()
                 main.post {
@@ -1406,6 +1408,7 @@ class MainActivity : Activity() {
         }
         if (requestCode == REQ_EXPORT_MANY) { exportMany(uri); return }
         if (requestCode == REQ_EXPORT_PNG) { exportPng(uri); return }
+        if (requestCode == REQ_EXPORT_JPG) { exportPng(uri, jpeg = true); return }
         if (requestCode == REQ_EXPORT_SVG) { exportSvg(uri); return }
         if (requestCode == REQ_IMAGE) { insertImage(uri); return }
         if (requestCode == REQ_IMPORT_PDF) { importPdf(uri); return }
@@ -2008,12 +2011,15 @@ class MainActivity : Activity() {
     /** Paper size of the open page (P1-05): a named size or a custom one in millimetres. */
     private fun choosePageSize() {
         val d = doc ?: return
-        val sizes = listOf("a3", "a3-landscape", "a4", "a4-landscape", "a5", "a5-landscape", "letter", "letter-landscape")
+        val paper = listOf("a3", "a3-landscape", "a4", "a4-landscape", "a5", "a5-landscape", "letter", "letter-landscape")
+        val ratios = listOf("ratio-16x9", "ratio-16x10", "ratio-4x3", "ratio-3x2", "ratio-21x9")
+        val sizes = paper + ratios
         val portrait = getString(R.string.portrait)
         val landscape = getString(R.string.landscape)
         val current = d.pageSize()
         val customMm = customPageSizeMm(current)
         val names = sizes.map { sz ->
+            if (sz.startsWith("ratio-")) return@map MenuEntry(R.drawable.ic_m_landscape, getString(R.string.paper_whiteboard, sz.removePrefix("ratio-").replace('x', ':')))
             val base = sz.substringBefore('-').let { if (it == "letter") "Letter" else it.uppercase() }
             val wide = sz.endsWith("landscape")
             MenuEntry(if (wide) R.drawable.ic_m_landscape else R.drawable.ic_m_portrait, "$base — " + if (wide) landscape else portrait)
