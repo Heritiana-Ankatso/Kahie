@@ -110,6 +110,10 @@ pub enum Figure {
     Polygon { points: Vec<Point>, closed: bool },
     /// A marked point, drawn as a small cross (the tidy maths mode reads a dot as one).
     Point { p: Point },
+    /// A smooth curve through its points (a centripetal Catmull–Rom spline), each point a
+    /// handle: the tidy maths mode makes one from a curve with several bends, such as the
+    /// graph of a function with a few maxima and minima.
+    Spline { points: Vec<Point> },
     #[cfg(feature = "advanced-shapes")]
     Parabola(conic::Parabola),
     #[cfg(feature = "advanced-shapes")]
@@ -224,6 +228,55 @@ impl Info {
             label: label.into(),
         });
     }
+}
+
+/// A centripetal Catmull–Rom spline through `points` (no overshoot or loops between close
+/// points), sampled finely; the ends get a mirrored neighbour.
+pub(crate) fn spline_path(points: &[Point]) -> Vec<Point> {
+    let n = points.len();
+    if n < 3 {
+        return points.to_vec();
+    }
+    let at = |i: isize| -> Point {
+        if i < 0 {
+            let (a, b) = (points[0], points[1]);
+            pt(2.0 * a.x - b.x, 2.0 * a.y - b.y)
+        } else if i as usize >= n {
+            let (a, b) = (points[n - 1], points[n - 2]);
+            pt(2.0 * a.x - b.x, 2.0 * a.y - b.y)
+        } else {
+            points[i as usize]
+        }
+    };
+    let mut out = vec![points[0]];
+    for k in 0..n - 1 {
+        let (p0, p1, p2, p3) = (
+            at(k as isize - 1),
+            at(k as isize),
+            at(k as isize + 1),
+            at(k as isize + 2),
+        );
+        let dt = |a: Point, b: Point| norm(sub(b, a)).sqrt().max(1e-6);
+        let t0 = 0.0;
+        let t1 = t0 + dt(p0, p1);
+        let t2 = t1 + dt(p1, p2);
+        let t3 = t2 + dt(p2, p3);
+        let lerp = |a: Point, b: Point, ta: f64, tb: f64, t: f64| {
+            let w = (t - ta) / (tb - ta);
+            pt(a.x + (b.x - a.x) * w, a.y + (b.y - a.y) * w)
+        };
+        let steps = ((norm(sub(p2, p1)) / 3.0).ceil() as usize).clamp(8, 64);
+        for j in 1..=steps {
+            let t = t1 + (t2 - t1) * j as f64 / steps as f64;
+            let a1 = lerp(p0, p1, t0, t1, t);
+            let a2 = lerp(p1, p2, t1, t2, t);
+            let a3 = lerp(p2, p3, t2, t3, t);
+            let b1 = lerp(a1, a2, t0, t2, t);
+            let b2 = lerp(a2, a3, t1, t3, t);
+            out.push(lerp(b1, b2, t1, t2, t));
+        }
+    }
+    out
 }
 
 /// A point's mark: a small × (about a millimetre across), two pieces.
@@ -491,6 +544,7 @@ impl Figure {
             Figure::Polygon { closed: true, .. } => "free_polygon",
             Figure::Polygon { .. } => "polyline",
             Figure::Point { .. } => "point",
+            Figure::Spline { .. } => "spline",
             #[cfg(feature = "advanced-shapes")]
             Figure::Parabola(_) => "parabola",
             #[cfg(feature = "advanced-shapes")]
@@ -593,6 +647,7 @@ impl Figure {
                 }
             }
             Figure::Point { p } => point_cross(*p),
+            Figure::Spline { points } => vec![spline_path(points)],
             #[cfg(feature = "advanced-shapes")]
             Figure::Parabola(p) => p.paths(),
             #[cfg(feature = "advanced-shapes")]
@@ -631,6 +686,7 @@ impl Figure {
             ],
             Figure::Polygon { points, .. } => points.iter().map(|p| h(*p, HandleKind::Vertex)).collect(),
             Figure::Point { p } => vec![h(*p, HandleKind::Centre)],
+            Figure::Spline { points } => points.iter().map(|p| h(*p, HandleKind::Vertex)).collect(),
             #[cfg(feature = "advanced-shapes")]
             Figure::Parabola(p) => p.handles(),
             #[cfg(feature = "advanced-shapes")]
@@ -766,6 +822,13 @@ impl Figure {
                 }
                 None => false,
             },
+            Figure::Spline { points } => match points.get_mut(i) {
+                Some(p) => {
+                    *p = q;
+                    true
+                }
+                None => false,
+            },
             Figure::Point { p } => {
                 if i == 0 {
                     *p = q;
@@ -794,7 +857,7 @@ impl Figure {
             Figure::RegularPolygon { c, v, .. } | Figure::Circle { c, rim: v } => tiny(sub(*v, *c)),
             Figure::Ellipse { rx, ry, .. } => *rx < 1.0 || *ry < 1.0,
             Figure::Bezier { p0, p1, .. } | Figure::Quadratic { p0, p1, .. } => tiny(sub(*p1, *p0)),
-            Figure::Polygon { points, .. } => {
+            Figure::Polygon { points, .. } | Figure::Spline { points } => {
                 let (x0, x1) = points
                     .iter()
                     .fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.x), b.max(p.x)));
@@ -853,6 +916,7 @@ impl Figure {
             }
             Figure::Polygon { points, .. } => points.iter_mut().for_each(m),
             Figure::Point { p } => m(p),
+            Figure::Spline { points } => points.iter_mut().for_each(m),
             #[cfg(feature = "advanced-shapes")]
             Figure::Parabola(p) => p.map(f, scale),
             #[cfg(feature = "advanced-shapes")]
@@ -1015,6 +1079,12 @@ impl Figure {
                 label_vertices(&mut i, points, &refs);
             }
             Figure::Point { p } => i.point(*p, "A"),
+            Figure::Spline { points } => {
+                i.cm("length", polyline_len(&spline_path(points)), false);
+                for p in points {
+                    i.point(*p, "");
+                }
+            }
             #[cfg(feature = "advanced-shapes")]
             Figure::Parabola(p) => p.info(&mut i, advanced),
             #[cfg(feature = "advanced-shapes")]

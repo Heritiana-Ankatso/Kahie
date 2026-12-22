@@ -33,8 +33,6 @@ class InkView(context: Context) : View(context) {
         val PEN_NIBS = setOf(Tool.PEN, Tool.PENCIL, Tool.BRUSH)
         /** How far a finger that erases moves before it erases (else it was a tap). */
         const val FINGER_ERASE_SLOP_DP = 4f
-        /** Frames a finished stroke stays on the low-latency layer after this view has drawn it. */
-        const val FRONT_HOLD_FRAMES = 4f
     }
 
     /** Optional low-latency renderer for the stroke in progress (see [JetpackWetInk]). */
@@ -60,11 +58,26 @@ class InkView(context: Context) : View(context) {
         val working: Boolean
     }
 
-    /** One stroke on the overlay: its path in page units, drawn with [matrix] (page to view). */
-    class FrontStroke(val path: Path, val paint: Paint, val matrix: Matrix)
+    /**
+     * One stroke on the overlay: its path in page units, drawn with [matrix] (page to view).
+     * Translucent ink (pencil, highlighter) multiplies with the page: [under] is a recording of
+     * the page as this view shows it, drawn first within [underClip] (view pixels) so the blend
+     * comes out the same. Where the overlay cannot draw recordings, [plainPaint] is used.
+     */
+    class FrontStroke(
+        val path: Path,
+        val paint: Paint,
+        val matrix: Matrix,
+        val under: android.graphics.RenderNode? = null,
+        val underClip: android.graphics.Rect? = null,
+        val plainPaint: Paint? = null,
+    )
 
-    /** Set by the activity when the low-latency layer is on (pref `fastInk`, on by default). */
+    /** Set by the activity when the low-latency layer is on for at least one tool. */
     var frontInk: FrontInk? = null
+
+    /** Ink tools drawn on [frontInk] while writing (Settings → Pen → Fast ink, each on by default). */
+    var fastInkTools: Set<Tool> = emptySet()
 
     var doc: PageDoc? = null
         set(value) {
@@ -253,6 +266,11 @@ class InkView(context: Context) : View(context) {
     var sideButton = 0
     /** Select tool draws a free-form lasso instead of a rectangle (P1-14). */
     var lasso = false
+    /**
+     * The stylus is lassoing (or moving the selection) because a finger holds the page
+     * ([PointerKind.HOLD]); the pointer id of that stylus, or -1.
+     */
+    private var holdStylus = -1
     /** Tap on an attached file with the Select tool (P1-19). */
     var onAttachmentTap: (id: String) -> Unit = {}
 
@@ -511,14 +529,8 @@ class InkView(context: Context) : View(context) {
     private var fastWet = false // the current stroke is drawn by [wetInk]
     /** The stroke in progress on [frontInk], or null when it is drawn only by this view. */
     private var frontCurrent: FrontStroke? = null
-    /**
-     * Finished strokes still on [frontInk]: kept until this view's own drawing of them has had
-     * time to reach the screen ([FRONT_HOLD_FRAMES]), so the hand-over never shows a gap.
-     * `drawnAt` is when this view first drew the committed stroke (0: not yet).
-     */
-    private class Fade(val stroke: FrontStroke, val coords: List<Float>, var exact: Boolean, var drawnAt: Long = 0L)
-    private val fading = ArrayList<Fade>()
-    private val expireFades = Runnable { expireFades() }
+    /** The page under a translucent stroke, recorded once per stroke for [frontInk]. */
+    private var frontUnder: android.graphics.RenderNode? = null
     private var erasing = false
     private var lastErase: FloatArray? = null
     private var activePointer = -1
@@ -761,7 +773,6 @@ class InkView(context: Context) : View(context) {
         drawAll(canvas)
         if (remotePens.isNotEmpty()) drawRemotePens(canvas)
         Diagnostics.time("page draw", (System.nanoTime() - t0) / 1e6)
-        if (fading.isNotEmpty()) frontDrawn()
         val v = floatArrayOf(s, ox, oy, width.toFloat(), height.toFloat())
         if (!v.contentEquals(lastView)) { lastView = v; onViewChanged() }
     }
@@ -869,6 +880,7 @@ class InkView(context: Context) : View(context) {
         if (drawing && !fastWet && canvas.isHardwareAccelerated && width > 0 && height > 0) {
             var node = underNode
             if (node == null || underStale || node.width != width || node.height != height) {
+                if (underStale) frontUnder = null // the overlay's copy is out of date too
                 underStale = false
                 node = node ?: android.graphics.RenderNode("kahie-under")
                 node.setPosition(0, 0, width, height)
@@ -1074,99 +1086,60 @@ class InkView(context: Context) : View(context) {
 
     private fun viewMatrix() = Matrix().apply { setScale(s, s); postTranslate(ox, oy) }
 
-    private fun pushFront() {
-        val f = frontInk ?: return
-        val list = ArrayList<FrontStroke>(fading.size + 1)
-        for (x in fading) list.add(x.stroke)
-        frontCurrent?.let { list.add(it) }
-        if (list.isEmpty()) f.hide() else f.show(list)
-    }
-
     /**
      * Put the stroke in progress on the low-latency layer, as the core will keep it, with a
      * shorter prediction than [drawWet] (that layer is about two frames closer to the pen).
-     * Translucent ink (pencil, highlighter) blends with the page, which the overlay cannot do,
-     * so it stays in this view only.
      */
     private fun updateFront() {
-        if (frontInk == null) return
-        val d = doc
+        val f = frontInk ?: return
         val t0 = System.nanoTime()
-        val g = if (d == null || !drawing || fastWet || snapPreview != null) null else {
+        val d = doc
+        val g = if (d == null || !drawing || fastWet || snapPreview != null || wetTool !in fastInkTools) null else {
             val ahead = if (predict && guidedStart == null) {
                 predictor.predict(android.os.SystemClock.uptimeMillis(), InkPredictor.frontHorizonFor(display?.refreshRate ?: 60f))
             } else DoubleArray(0)
             d.currentGeometry((s / density).toDouble(), ahead.toList())
         }
-        frontCurrent = if (g == null || g.alpha < 1f) null else toPath(g).let { FrontStroke(it.path, it.paint, viewMatrix()) }
-        pushFront()
+        val was = frontCurrent
+        frontCurrent = g?.let { frontStroke(it) }
+        val now = frontCurrent
+        if (now != null) f.show(listOf(now)) else if (was != null) f.hide()
         Diagnostics.time("fast ink", (System.nanoTime() - t0) / 1e6)
     }
 
-    /**
-     * The pen lifted (call before the stroke is committed): keep the finished stroke on the
-     * overlay until this view shows it. Returns the overlay's copy, for [checkFront].
-     */
-    private fun finishFront(): Fade? {
-        if (frontInk == null) return null
-        val done = frontCurrent
-        frontCurrent = null
-        var fade: Fade? = null
-        if (done != null) {
-            // The final shape, without the predicted tip.
-            val g = doc?.currentGeometry((s / density).toDouble(), emptyList())
-            if (g != null && g.alpha >= 1f) {
-                fade = Fade(toPath(g).let { FrontStroke(it.path, it.paint, done.matrix) }, g.coords, exact = true)
-                fading.add(fade)
-            }
-        }
-        pushFront()
-        return fade
-    }
-
-    /**
-     * After the commit: Auto or Maths tidying may have replaced the ink with a shape. Then the overlay's
-     * copy goes after one frame instead of [FRONT_HOLD_FRAMES] (it no longer matches the page).
-     */
-    private fun checkFront(fade: Fade?) {
-        // Free and Suggest keep the ink as drawn; Auto and Maths may turn it into a shape.
-        if (fade == null || tidyMode == uniffi.nb_ffi.TidyMode.FREE || tidyMode == uniffi.nb_ffi.TidyMode.SUGGEST) return
-        val d = doc ?: return
-        val kept = d.layout().lastOrNull()?.let { d.geometry(it) }
-        fade.exact = kept != null && kept.coords == fade.coords
-    }
-
-    /** This view just drew a frame: start the hold of the finished strokes it now shows. */
-    private fun frontDrawn() {
-        val now = android.os.SystemClock.uptimeMillis()
+    private fun frontStroke(g: RenderItem): FrontStroke? {
+        val cp = toPath(g)
         val m = viewMatrix()
-        // The page moved under them: they would be out of place.
-        if (fading.any { it.stroke.matrix != m }) { fading.clear(); pushFront(); return }
-        var started = false
-        for (f in fading) if (f.drawnAt == 0L) { f.drawnAt = now; started = true }
-        if (started) { handler.removeCallbacks(expireFades); expireFades() }
+        if (g.alpha >= 1f) return FrontStroke(cp.path, cp.paint, m)
+        // Translucent: multiplies with the page. Not along an instrument (drawn over the page).
+        if (guidedStart != null || width <= 0 || height <= 0) return null
+        val under = frontUnder ?: android.graphics.RenderNode("kahie-front-under").also { n ->
+            n.setPosition(0, 0, width, height)
+            val rc = n.beginRecording(width, height)
+            try { drawUnder(rc) } finally { n.endRecording() }
+            frontUnder = n
+        }
+        val b = RectF()
+        cp.path.computeBounds(b, true)
+        m.mapRect(b)
+        val pad = (g.width * s / 2f) + 2f * density
+        val clip = android.graphics.Rect(
+            kotlin.math.floor(b.left - pad).toInt(), kotlin.math.floor(b.top - pad).toInt(),
+            kotlin.math.ceil(b.right + pad).toInt(), kotlin.math.ceil(b.bottom + pad).toInt(),
+        )
+        val plain = Paint(cp.paint).apply { blendMode = null }
+        return FrontStroke(cp.path, cp.paint, m, under, clip, plain)
     }
 
-    private fun frontHoldMs(exact: Boolean): Long {
-        val frame = 1000f / (display?.refreshRate ?: 60f).coerceAtLeast(30f)
-        return (frame * (if (exact) FRONT_HOLD_FRAMES else 1f)).toLong().coerceAtLeast(8L)
-    }
-
-    private fun expireFades() {
-        val now = android.os.SystemClock.uptimeMillis()
-        val before = fading.size
-        fading.removeAll { it.drawnAt > 0L && now - it.drawnAt >= frontHoldMs(it.exact) }
-        if (fading.size != before) pushFront()
-        val next = fading.filter { it.drawnAt > 0L }.minOfOrNull { it.drawnAt + frontHoldMs(it.exact) - now }
-        if (next != null) handler.postDelayed(expireFades, next.coerceAtLeast(1L))
-    }
-
-    /** Everything off the overlay at once (cancelled stroke, new page, view detached). */
+    /**
+     * Take the stroke off the low-latency layer. Called in the same step as this view's own
+     * change (the committed stroke, the snapped shape, nothing for a cancel): the layer hides
+     * in step with this view's next frame, so the hand-over shows no gap and no double ink.
+     */
     private fun dropFront() {
-        handler.removeCallbacks(expireFades)
-        val had = frontCurrent != null || fading.isNotEmpty()
+        val had = frontCurrent != null
         frontCurrent = null
-        fading.clear()
+        frontUnder = null
         if (had) frontInk?.hide()
     }
 
@@ -1244,6 +1217,7 @@ class InkView(context: Context) : View(context) {
         val masked = e.actionMasked
         if (masked == MotionEvent.ACTION_DOWN) {
             palm.reset(); ignoreRest = false; fingerTap.cancel(); fingerMovesSelection = false
+            if (holdStylus >= 0) { holdStylus = -1; selectAction(MotionEvent.ACTION_CANCEL, 0f, 0f) }
             if (turnIds != null) { turnIds = null; instruments.endTurn() }
         }
         val id = e.getPointerId(e.actionIndex)
@@ -1274,10 +1248,15 @@ class InkView(context: Context) : View(context) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN ->
                 palm.down(id, isStylus, toolType == PalmRejection.TOOL_TYPE_PALM, e.getX(i), e.getY(i), e.getTouchMajor(i), e.eventTime)
             MotionEvent.ACTION_MOVE -> for (k in 0 until e.pointerCount) {
-                if (!isStylusTool(e.getToolType(k))) palm.move(e.getPointerId(k), e.getTouchMajor(k))
+                if (!isStylusTool(e.getToolType(k))) palm.move(e.getPointerId(k), e.getTouchMajor(k), e.getX(k), e.getY(k))
             }
             MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP ->
                 if (android.os.Build.VERSION.SDK_INT >= 33 && (e.flags and MotionEvent.FLAG_CANCELED) != 0) palm.markPalm(id)
+        }
+        // The pen lassoes while a finger holds the page: nothing else happens until it lifts.
+        if (holdStylus >= 0) {
+            holdSelect(e)
+            return true
         }
         // What a finger started turned out to be a palm's: undo it (stroke and erase are transactions).
         if ((drawing || erasing) && !inkByStylus && palm.kindOf(activePointer) == PointerKind.PALM) {
@@ -1300,6 +1279,14 @@ class InkView(context: Context) : View(context) {
             dropFinger()
             panning = false
             ignoreRest = true
+            // A finger of the other hand holds the page still: the pen lassoes ([startHoldSelect]).
+            if (palm.holdDown) {
+                if (!drawing && !erasing && canHoldSelect(e)) {
+                    startHoldSelect(e, i)
+                    return true
+                }
+                palm.dropHold()
+            }
             if (!drawing && !erasing && !readOnly && tool in INK_TOOLS) {
                 ignoreRest = false
                 beginInk(e, i, TouchUse.DRAW)
@@ -1323,14 +1310,71 @@ class InkView(context: Context) : View(context) {
             if (masked == MotionEvent.ACTION_CANCEL) cancelInk(e)
             return true
         }
-        // A palm going down or up changes nothing else.
+        // A palm (or the finger that held the page) going down or up changes nothing else.
         if ((masked == MotionEvent.ACTION_POINTER_DOWN || masked == MotionEvent.ACTION_POINTER_UP) &&
-            palm.kindOf(id) == PointerKind.PALM) return true
+            palm.resting(id)) return true
         if (masked == MotionEvent.ACTION_DOWN && palm.kindOf(id) == PointerKind.PALM) {
             ignoreRest = true
             return true
         }
         return false
+    }
+
+    /**
+     * The pen can lasso for the finger holding the page: an ink tool (the other tools already
+     * select or place things), an editable page, and the finger not on an instrument (holding a
+     * ruler and drawing along it stays as it is).
+     */
+    private fun canHoldSelect(e: MotionEvent): Boolean {
+        if (readOnly || doc == null || tool !in INK_TOOLS) return false
+        val hi = palm.holdId?.let { e.findPointerIndex(it) } ?: return false
+        if (hi < 0) return false
+        if (instruments.spec != null &&
+            (instruments.dragging || instruments.contains(toPageX(e.getX(hi)), toPageY(e.getY(hi)), s))) return false
+        return true
+    }
+
+    /**
+     * Finger-hold lasso: the stylus [i] landed while a finger holds the page. On the selection or
+     * its handles it moves, scales or turns it; elsewhere it draws a free-form lasso, whatever the
+     * select tool's own shape, and what it circles is selected when the pen lifts. The tool
+     * does not change: once the pen lifts the next stroke writes again, unless the finger still
+     * holds the page.
+     */
+    private fun startHoldSelect(e: MotionEvent, i: Int) {
+        requestUnbufferedDispatch(e)
+        holdStylus = e.getPointerId(i)
+        eraserCursor = null
+        performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+        selectAction(MotionEvent.ACTION_DOWN, toPageX(e.getX(i)), toPageY(e.getY(i)), freeform = true)
+    }
+
+    /** The rest of a finger-hold lasso, until its stylus lifts. */
+    private fun holdSelect(e: MotionEvent) {
+        val idx = e.findPointerIndex(holdStylus)
+        val masked = e.actionMasked
+        when {
+            masked == MotionEvent.ACTION_CANCEL -> {
+                holdStylus = -1
+                ignoreRest = true
+                selectAction(MotionEvent.ACTION_CANCEL, 0f, 0f)
+            }
+            idx < 0 -> {}
+            masked == MotionEvent.ACTION_MOVE -> {
+                // Every sample, so a quick circle keeps its shape.
+                for (h in 0 until e.historySize) {
+                    selectAction(MotionEvent.ACTION_MOVE, toPageX(e.getHistoricalX(idx, h)), toPageY(e.getHistoricalY(idx, h)))
+                }
+                selectAction(MotionEvent.ACTION_MOVE, toPageX(e.getX(idx)), toPageY(e.getY(idx)))
+            }
+            (masked == MotionEvent.ACTION_POINTER_UP || masked == MotionEvent.ACTION_UP) && e.actionIndex == idx -> {
+                holdStylus = -1
+                ignoreRest = true
+                selectAction(MotionEvent.ACTION_MOVE, toPageX(e.getX(idx)), toPageY(e.getY(idx)))
+                selectAction(MotionEvent.ACTION_UP, toPageX(e.getX(idx)), toPageY(e.getY(idx)))
+            }
+            // The finger lifting, or a palm landing, changes nothing: the lasso goes on with the pen.
+        }
     }
 
     private fun handleTouch(e: MotionEvent): Boolean {
@@ -1637,8 +1681,11 @@ class InkView(context: Context) : View(context) {
 
     private fun handleSelect(e: MotionEvent) = selectAction(e.actionMasked, toPageX(e.x), toPageY(e.y))
 
-    /** The select tool's gesture at page point (x, y) for `action` (DOWN, MOVE, UP, CANCEL). */
-    private fun selectAction(action: Int, x: Float, y: Float) {
+    /**
+     * The select tool's gesture at page point (x, y) for `action` (DOWN, MOVE, UP, CANCEL).
+     * [freeform]: a new selection is a lasso (else a rectangle unless [lasso]).
+     */
+    private fun selectAction(action: Int, x: Float, y: Float, freeform: Boolean = lasso) {
         val d = doc ?: return
         when (action) {
             MotionEvent.ACTION_DOWN -> {
@@ -1655,7 +1702,7 @@ class InkView(context: Context) : View(context) {
                     dragDx = 0f
                     dragDy = 0f
                 } else {
-                    if (lasso) lassoPts = arrayListOf(x, y) else band = RectF(x, y, x, y)
+                    if (freeform) lassoPts = arrayListOf(x, y) else band = RectF(x, y, x, y)
                     selection = emptyList()
                     selBounds = null
                 }
@@ -1965,18 +2012,17 @@ class InkView(context: Context) : View(context) {
         val idx = e.findPointerIndex(activePointer)
         if (idx >= 0) addInkPoints(e, idx, lifting = true)
         if (idx >= 0) onPen(toPageX(e.getX(idx)), toPageY(e.getY(idx)), false)
-        val front = finishFront()
         drawing = false
         dropUnder()
         if (android.os.Build.VERSION.SDK_INT >= 35) requestedFrameRate = View.REQUESTED_FRAME_RATE_CATEGORY_NO_PREFERENCE
         wetPath = null
         if (fastWet) { wetInk?.finish(e, activePointer); fastWet = false }
         val suggested = doc?.endStrokeTidy((s / density).toDouble(), tidyMode, snapping, (12f * density / s).toDouble())
-        checkFront(front)
         guidedStart = null
         wet.clear()
         snapPreview = null
         refresh()
+        dropFront() // in step with refresh(): the next frame shows the kept stroke instead
         onChanged()
         onStrokeEnded()
         suggested?.let { onShapeSuggested(it) }
@@ -1985,7 +2031,7 @@ class InkView(context: Context) : View(context) {
     private fun cancelInk(e: MotionEvent? = null) {
         handler.removeCallbacks(holdRunnable)
         if (fastWet) { wetInk?.cancel(e); fastWet = false }
-        if (frontCurrent != null) { frontCurrent = null; pushFront() }
+        dropFront()
         if (drawing) doc?.cancelStroke()
         if (erasing) doc?.cancelErase()
         dropEraseView()
