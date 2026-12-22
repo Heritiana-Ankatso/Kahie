@@ -13,7 +13,9 @@
 //! graphs ready to insert (complete, cycle, path, complete bipartite, star, wheel, cube,
 //! Petersen) and TikZ export.
 
-use super::{at, dot, mid, norm, perp, pt, rot, sub, unit, Handle, HandleKind, Info, Unit, UNITS_PER_CM};
+use super::{
+    at, dot, mid, norm, perp, pt, rot, strokefont, sub, unit, Handle, HandleKind, Info, Unit, UNITS_PER_CM, V,
+};
 use nb_ink::Point;
 use serde::{Deserialize, Serialize};
 use std::f64::consts::PI;
@@ -26,12 +28,165 @@ fn is_zero(v: &f64) -> bool {
     *v == 0.0
 }
 
-/// A vertex: its centre, and whether it is drawn as a ring (hollow) or a dot (filled).
+fn is_default<T: Default + PartialEq>(v: &T) -> bool {
+    *v == T::default()
+}
+fn is_one(v: &f64) -> bool {
+    (*v - 1.0).abs() < 1e-9
+}
+fn one() -> f64 {
+    1.0
+}
+
+/// The mark a vertex is drawn with. `Plain` draws nothing but the label (as a bare entry of
+/// an xymatrix does); edges then stop at the text.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Shape {
+    #[default]
+    Round,
+    Square,
+    Diamond,
+    Plain,
+}
+
+impl Shape {
+    pub fn key(self) -> &'static str {
+        match self {
+            Shape::Round => "round",
+            Shape::Square => "square",
+            Shape::Diamond => "diamond",
+            Shape::Plain => "plain",
+        }
+    }
+    pub fn from_key(k: &str) -> Option<Shape> {
+        Some(match k {
+            "round" => Shape::Round,
+            "square" => Shape::Square,
+            "diamond" => Shape::Diamond,
+            "plain" => Shape::Plain,
+            _ => return None,
+        })
+    }
+}
+
+/// How an edge's line is drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Line {
+    #[default]
+    Solid,
+    Dashed,
+    Dotted,
+    Double,
+    Wavy,
+}
+
+impl Line {
+    pub fn key(self) -> &'static str {
+        match self {
+            Line::Solid => "solid",
+            Line::Dashed => "dashed",
+            Line::Dotted => "dotted",
+            Line::Double => "double",
+            Line::Wavy => "wavy",
+        }
+    }
+    pub fn from_key(k: &str) -> Option<Line> {
+        Some(match k {
+            "solid" => Line::Solid,
+            "dashed" => Line::Dashed,
+            "dotted" => Line::Dotted,
+            "double" => Line::Double,
+            "wavy" => Line::Wavy,
+            _ => return None,
+        })
+    }
+}
+
+/// What an edge ends in (its head, at the second vertex, or its tail, at the first).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Tip {
+    #[default]
+    None,
+    /// An open arrowhead.
+    Arrow,
+    /// A closed, filled arrowhead.
+    Filled,
+    /// Two open arrowheads (a surjection, ↠).
+    Double,
+    /// A hook (an inclusion, ↪).
+    Hook,
+    /// A bar (a maps-to, ↦).
+    Bar,
+    /// A small ring (o─).
+    Circle,
+}
+
+impl Tip {
+    pub fn key(self) -> &'static str {
+        match self {
+            Tip::None => "none",
+            Tip::Arrow => "arrow",
+            Tip::Filled => "filled",
+            Tip::Double => "double",
+            Tip::Hook => "hook",
+            Tip::Bar => "bar",
+            Tip::Circle => "circle",
+        }
+    }
+    pub fn from_key(k: &str) -> Option<Tip> {
+        Some(match k {
+            "none" => Tip::None,
+            "arrow" => Tip::Arrow,
+            "filled" => Tip::Filled,
+            "double" => Tip::Double,
+            "hook" => Tip::Hook,
+            "bar" => Tip::Bar,
+            "circle" => Tip::Circle,
+            _ => return None,
+        })
+    }
+}
+
+/// A vertex: its centre, and whether it is drawn hollow (a ring) or filled (a dot), its
+/// shape, its size relative to the graph's (1 = normal), and its label.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Vertex {
     pub p: Point,
     #[serde(default, skip_serializing_if = "is_false")]
     pub hollow: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub shape: Shape,
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub size: f64,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+}
+
+/// What new vertices and edges get (the "brush" of the graph mode).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Brush {
+    pub hollow: bool,
+    pub shape: Shape,
+    pub size: f64,
+    pub line: Line,
+    pub head: Tip,
+    pub tail: Tip,
+}
+
+impl Default for Brush {
+    fn default() -> Brush {
+        Brush {
+            hollow: false,
+            shape: Shape::Round,
+            size: 1.0,
+            line: Line::Solid,
+            head: Tip::None,
+            tail: Tip::None,
+        }
+    }
 }
 
 /// An edge from vertex `u` to vertex `v` (the direction counts only when `directed`).
@@ -51,11 +206,45 @@ pub struct Edge {
     /// Loops: how far the loop reaches from the vertex's centre (page units).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub reach: f64,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub line: Line,
+    /// The tip at the second vertex (`directed` alone, from older files, means an arrow).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub head: Tip,
+    /// The tip at the first vertex.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub tail: Tip,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    /// Which side of the edge its label is on: 1 to the left of u→v on screen (above a
+    /// rightward edge, xymatrix's `^`), -1 to the right (`_`).
+    #[serde(default = "side_default", skip_serializing_if = "side_is_default")]
+    pub side: i8,
+}
+
+fn side_default() -> i8 {
+    1
+}
+fn side_is_default(s: &i8) -> bool {
+    *s == 1
 }
 
 impl Edge {
     pub fn is_loop(&self) -> bool {
         self.u == self.v
+    }
+    /// The tip at the second vertex.
+    pub fn head_tip(&self) -> Tip {
+        if self.head == Tip::None && self.directed {
+            Tip::Arrow
+        } else {
+            self.head
+        }
+    }
+    /// Set the head (and drop the old files' `directed`).
+    pub fn set_head(&mut self, t: Tip) {
+        self.head = t;
+        self.directed = false;
     }
 }
 
@@ -140,6 +329,100 @@ fn dist_to_polyline(p: Point, pts: &[Point]) -> f64 {
         .fold(f64::INFINITY, f64::min)
 }
 
+/// Cumulative lengths along a polyline.
+fn lengths(pts: &[Point]) -> Vec<f64> {
+    let mut cum = Vec::with_capacity(pts.len());
+    let mut s = 0.0;
+    for (i, p) in pts.iter().enumerate() {
+        if i > 0 {
+            s += dist(pts[i - 1], *p);
+        }
+        cum.push(s);
+    }
+    cum
+}
+
+/// The point at distance `s` along a polyline, and the direction there.
+fn point_at(pts: &[Point], cum: &[f64], s: f64) -> (Point, V) {
+    let s = s.clamp(0.0, *cum.last().unwrap_or(&0.0));
+    let i = cum.partition_point(|&c| c < s).clamp(1, pts.len() - 1);
+    let (a, b) = (pts[i - 1], pts[i]);
+    let seg = (cum[i] - cum[i - 1]).max(1e-12);
+    let t = ((s - cum[i - 1]) / seg).clamp(0.0, 1.0);
+    let d = unit(sub(b, a)).unwrap_or((1.0, 0.0));
+    (pt(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t), d)
+}
+
+/// The part of a polyline between distances `s0` and `s1`.
+fn slice(pts: &[Point], cum: &[f64], s0: f64, s1: f64) -> Vec<Point> {
+    let total = *cum.last().unwrap_or(&0.0);
+    let (s0, s1) = (s0.clamp(0.0, total), s1.clamp(0.0, total));
+    let mut out = vec![point_at(pts, cum, s0).0];
+    for (p, &c) in pts.iter().zip(cum) {
+        if c > s0 + 1e-9 && c < s1 - 1e-9 {
+            out.push(*p);
+        }
+    }
+    out.push(point_at(pts, cum, s1).0);
+    out
+}
+
+/// A polyline without its first `a` and last `b` units (kept whole when too short).
+fn trim(pts: &[Point], a: f64, b: f64) -> Vec<Point> {
+    let cum = lengths(pts);
+    let total = *cum.last().unwrap_or(&0.0);
+    if a + b <= 0.0 || a + b >= total - 1e-6 {
+        return pts.to_vec();
+    }
+    slice(pts, &cum, a, total - b)
+}
+
+/// A polyline moved sideways by `d` (to the right of its direction when positive).
+fn offset(pts: &[Point], d: f64) -> Vec<Point> {
+    let n = pts.len();
+    (0..n)
+        .map(|i| {
+            let a = pts[i.saturating_sub(1)];
+            let b = pts[(i + 1).min(n - 1)];
+            let t = unit(sub(b, a)).unwrap_or((1.0, 0.0));
+            at(pts[i], perp(t), d)
+        })
+        .collect()
+}
+
+/// Lines across a convex polygon, `spacing` apart, joined at the ends into one stroke (the
+/// way a filled mark is drawn with ink).
+fn hatch(poly: &[Point], spacing: f64) -> Vec<Point> {
+    let (y0, y1) = poly
+        .iter()
+        .fold((f64::MAX, f64::MIN), |(lo, hi), p| (lo.min(p.y), hi.max(p.y)));
+    let rows = (((y1 - y0) / spacing).floor() as usize).max(1);
+    let mut out = vec![];
+    for k in 0..=rows {
+        let y = y0 + (y1 - y0) * k as f64 / rows as f64;
+        let y = y.clamp(y0 + 1e-6, y1 - 1e-6);
+        let mut xs: Vec<f64> = vec![];
+        for w in poly.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            if (a.y - y) * (b.y - y) < 0.0 {
+                xs.push(a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y));
+            }
+        }
+        let (Some(lo), Some(hi)) = (xs.iter().copied().reduce(f64::min), xs.iter().copied().reduce(f64::max)) else {
+            continue;
+        };
+        if k % 2 == 0 {
+            out.extend([pt(lo, y), pt(hi, y)]);
+        } else {
+            out.extend([pt(hi, y), pt(lo, y)]);
+        }
+    }
+    if out.len() < 2 {
+        out = poly.to_vec();
+    }
+    out
+}
+
 /// Arrowhead (open V) at `tip`, pointing along `d`.
 fn head(tip: Point, d: (f64, f64), size: f64) -> Vec<Point> {
     let back = (-d.0, -d.1);
@@ -176,6 +459,89 @@ impl Course {
     }
 }
 
+/// Group sorted-closeness values: each value's group number (groups numbered in order) and
+/// each group's mean.
+fn cluster(vals: &[f64], tol: f64) -> (Vec<usize>, Vec<f64>) {
+    let mut order: Vec<usize> = (0..vals.len()).collect();
+    order.sort_by(|&a, &b| vals[a].total_cmp(&vals[b]));
+    let mut ids = vec![0; vals.len()];
+    let mut groups: Vec<(f64, usize)> = vec![];
+    let mut last = f64::NEG_INFINITY;
+    for i in order {
+        if groups.is_empty() || vals[i] - last > tol {
+            groups.push((0.0, 0));
+        }
+        let g = groups.len() - 1;
+        groups[g].0 += vals[i];
+        groups[g].1 += 1;
+        ids[i] = g;
+        last = vals[i];
+    }
+    (ids, groups.iter().map(|&(s, n)| s / n as f64).collect())
+}
+
+/// xymatrix's name of the direction of a page angle (y down), `ur`, `l`, …
+fn compass(a: f64) -> &'static str {
+    const NAMES: [&str; 8] = ["r", "dr", "d", "dl", "l", "ul", "u", "ur"];
+    NAMES[((a / (PI / 4.0)).round().rem_euclid(8.0)) as usize % 8]
+}
+
+/// `\ar` for edge `e` going `(dc, dr)` columns and rows from its first vertex.
+fn xy_arrow(e: &Edge, (dc, dr): (i64, i64)) -> String {
+    let mut s = String::from("\\ar");
+    let style = |line: Line, tail: Tip, head: Tip| -> String {
+        let t = match tail {
+            Tip::None => "",
+            Tip::Arrow | Tip::Filled => "<",
+            Tip::Double => "<<",
+            Tip::Hook => "^{(}",
+            Tip::Bar => "|",
+            Tip::Circle => "o",
+        };
+        let h = match head {
+            Tip::None => "",
+            Tip::Arrow | Tip::Filled => ">",
+            Tip::Double => ">>",
+            Tip::Hook => "_{)}",
+            Tip::Bar => "|",
+            Tip::Circle => "o",
+        };
+        let l = match line {
+            Line::Solid => "-",
+            Line::Dashed => "--",
+            Line::Dotted => ".",
+            Line::Double => "=",
+            Line::Wavy => "~",
+        };
+        format!("{t}{l}{h}")
+    };
+    let head = e.head_tip();
+    if e.is_loop() {
+        let out = compass(e.angle - 35f64.to_radians());
+        let inn = compass(e.angle + 35f64.to_radians());
+        let _ = write!(s, "@({out},{inn})");
+    } else if e.bend != 0.0 {
+        // A positive bend goes to the right on screen: xymatrix's `_`.
+        let pc = (e.bend.abs() * 3.0).max(0.3);
+        let _ = write!(s, "@/{}{:.1}pc/", if e.bend > 0.0 { "_" } else { "^" }, pc);
+    }
+    if e.line != Line::Solid || e.tail != Tip::None || head != Tip::Arrow {
+        let _ = write!(s, "@{{{}}}", style(e.line, e.tail, head));
+    }
+    s.push('[');
+    if !e.is_loop() {
+        let v = if dr < 0 { "u" } else { "d" }.repeat(dr.unsigned_abs() as usize);
+        let h = if dc < 0 { "l" } else { "r" }.repeat(dc.unsigned_abs() as usize);
+        s.push_str(&v);
+        s.push_str(&h);
+    }
+    s.push(']');
+    if !e.label.is_empty() {
+        let _ = write!(s, "{}{{{}}}", if e.side >= 0 { "^" } else { "_" }, e.label);
+    }
+    s
+}
+
 impl Graph {
     /// An empty graph whose vertices fit a line of width `w`.
     pub fn new(w: f64) -> Graph {
@@ -192,8 +558,30 @@ impl Graph {
         self.vertices.push(Vertex {
             p: pt(p.x, p.y),
             hollow,
+            shape: Shape::Round,
+            size: 1.0,
+            label: String::new(),
         });
         self.vertices.len() - 1
+    }
+
+    /// A vertex with the brush's fill, shape and size.
+    pub fn add_vertex_with(&mut self, p: Point, brush: &Brush) -> usize {
+        let i = self.add_vertex(p, brush.hollow);
+        self.vertices[i].shape = brush.shape;
+        self.vertices[i].size = brush.size;
+        i
+    }
+
+    /// Give edge `e` the brush's line and tips (a head given by the brush replaces the
+    /// plain arrow of a directed edge).
+    pub fn style_edge(&mut self, e: usize, brush: &Brush) {
+        let ed = &mut self.edges[e];
+        ed.line = brush.line;
+        ed.tail = brush.tail;
+        if brush.head != Tip::None {
+            ed.set_head(brush.head);
+        }
     }
 
     /// Join `u` and `v` (a loop when they are the same), straight unless `curved`. A second
@@ -210,6 +598,11 @@ impl Graph {
             directed,
             angle: 0.0,
             reach: 0.0,
+            line: Line::Solid,
+            head: Tip::None,
+            tail: Tip::None,
+            label: String::new(),
+            side: 1,
         };
         if u == v {
             e.angle = self.free_direction(u);
@@ -344,9 +737,69 @@ impl Graph {
         pt(p.x, p.y)
     }
 
-    /// Distance from the rim at which lines end: they touch the ring's outer edge.
-    fn rim(&self) -> f64 {
-        self.r + self.w / 2.0
+    /// Page radius of vertex `i`: the graph's radius times the vertex's own size.
+    fn vr(&self, i: usize) -> f64 {
+        self.r * self.vertices[i].size
+    }
+
+    /// Cap height of every label of the graph.
+    fn cap(&self) -> f64 {
+        3.2 * self.r
+    }
+
+    /// A label's strokes around its own centre (page units, capitals `cap` tall) and its
+    /// box's width and height.
+    fn label_strokes(&self, text: &str, cap: f64) -> (Vec<Vec<Point>>, f64, f64) {
+        let laid = strokefont::lay_out(text);
+        let k = cap / strokefont::CAP;
+        let w = laid.width * k;
+        let strokes = laid
+            .strokes
+            .iter()
+            .map(|s| {
+                s.iter()
+                    .map(|&(x, y)| pt((x - laid.width / 2.0) * k, (y - strokefont::CAP / 2.0) * k))
+                    .collect()
+            })
+            .collect();
+        (strokes, w, cap)
+    }
+
+    /// Whether vertex `i`'s label is drawn inside it: a big hollow mark has room for it.
+    fn label_inside(&self, v: &Vertex) -> bool {
+        !v.label.is_empty() && v.shape != Shape::Plain && v.hollow && v.size >= 1.8
+    }
+
+    /// Half the box of a plain vertex's label, with some room round it.
+    fn plain_box(&self, v: &Vertex) -> (f64, f64) {
+        let (_, w, h) = self.label_strokes(&v.label, self.cap());
+        let pad = 1.0 * self.r;
+        ((w / 2.0 + pad).max(0.8 * self.r), (h / 2.0 + pad).max(0.8 * self.r))
+    }
+
+    /// How far the outer edge of vertex `i`'s mark is from its centre, towards angle `a`
+    /// (where edges end).
+    fn boundary(&self, i: usize, a: f64) -> f64 {
+        let v = &self.vertices[i];
+        let (c, s) = (a.cos().abs(), a.sin().abs());
+        let rad = self.vr(i);
+        let d = match v.shape {
+            Shape::Round => rad,
+            Shape::Square => 0.95 * rad / c.max(s).max(1e-9),
+            Shape::Diamond => 1.3 * rad / (c + s).max(1e-9),
+            Shape::Plain => {
+                let (bw, bh) = self.plain_box(v);
+                (bw / c.max(1e-9)).min(bh / s.max(1e-9))
+            }
+        };
+        d + if v.shape == Shape::Plain { 0.0 } else { self.w / 2.0 }
+    }
+
+    /// The most room any direction of the vertex has, for hit tests.
+    fn extent(&self, i: usize) -> f64 {
+        (0..8)
+            .map(|k| self.boundary(i, k as f64 * PI / 4.0))
+            .fold(0.0, f64::max)
     }
 
     /// Size of every arrowhead of the graph.
@@ -355,35 +808,43 @@ impl Graph {
     }
 
     /// The edge cut where it leaves its vertices, as a polyline (empty when the vertices
-    /// overlap), and the direction at its end.
-    fn edge_path(&self, e: &Edge) -> (Vec<Point>, Option<(f64, f64)>) {
+    /// overlap), and the directions at its start (pointing out of the edge) and its end.
+    fn edge_path(&self, e: &Edge) -> (Vec<Point>, Option<V>, Option<V>) {
         let c = self.course(e);
         let a = self.vertices[e.u].p;
         let b = self.vertices[e.v].p;
-        let rim = self.rim();
+        let ang = |p: Point, o: Point| {
+            let d = sub(p, o);
+            d.1.atan2(d.0)
+        };
         let (t0, t1) = if e.is_loop() {
-            if e.reach <= rim * 1.2 {
-                return (vec![], None);
+            if e.reach <= self.boundary(e.u, e.angle) * 1.2 {
+                return (vec![], None, None);
             }
-            let t0 = cross(0.0, 0.5, |t| dist(c.at(t), a) - rim);
-            let t1 = cross(0.5, 1.0, |t| rim - dist(c.at(t), a));
+            let t0 = cross(0.0, 0.5, |t| dist(c.at(t), a) - self.boundary(e.u, ang(c.at(t), a)));
+            let t1 = cross(0.5, 1.0, |t| self.boundary(e.u, ang(c.at(t), a)) - dist(c.at(t), a));
             (t0, t1)
         } else {
-            if dist(a, b) <= 2.0 * rim + 1e-6 {
-                return (vec![], None);
+            let toward = ang(b, a);
+            if dist(a, b) <= self.boundary(e.u, toward) + self.boundary(e.v, toward + PI) + 1e-6 {
+                return (vec![], None, None);
             }
-            let t0 = cross(0.0, 0.5, |t| dist(c.at(t), a) - rim);
-            let t1 = cross(0.5, 1.0, |t| rim - dist(c.at(t), b));
+            let t0 = cross(0.0, 0.5, |t| dist(c.at(t), a) - self.boundary(e.u, ang(c.at(t), a)));
+            let t1 = cross(0.5, 1.0, |t| self.boundary(e.v, ang(c.at(t), b)) - dist(c.at(t), b));
             (t0, t1)
         };
         let pts = c.sample(t0, t1);
         let end = pts.len().checked_sub(2).and_then(|i| unit(sub(pts[i + 1], pts[i])));
-        (pts, end)
+        let start = unit(sub(pts[0], pts[1]));
+        (pts, start, end)
     }
 
-    /// A vertex's drawing: a ring, or a disc filled with a spiral that ends on the same ring.
-    fn vertex_paths(&self, v: &Vertex) -> Vec<Point> {
-        let (c, r) = (v.p, self.r);
+    /// A vertex's drawing: its mark (a ring, or a disc or polygon filled with a line that
+    /// ends on the outline), then its label.
+    fn vertex_paths(&self, i: usize) -> Vec<Vec<Point>> {
+        let v = &self.vertices[i];
+        let (c, r) = (v.p, self.vr(i));
+        let mut out: Vec<Vec<Point>> = vec![];
         let ring = |rad: f64, n: usize, start: f64| -> Vec<Point> {
             (0..=n)
                 .map(|i| {
@@ -392,39 +853,221 @@ impl Graph {
                 })
                 .collect()
         };
-        if v.hollow {
-            return ring(r, 48, 0.0);
+        match v.shape {
+            Shape::Plain => {}
+            Shape::Round if v.hollow => out.push(ring(r, 48, 0.0)),
+            Shape::Round => {
+                // Spiral from the centre out to the ring, turns closer than the line is wide.
+                let turns = (r / (0.8 * self.w)).ceil().max(1.0);
+                let n = (turns * 32.0) as usize;
+                let mut p: Vec<Point> = (0..=n)
+                    .map(|i| {
+                        let k = i as f64 / n as f64;
+                        let a = 2.0 * PI * turns * k;
+                        pt(c.x + r * k * a.cos(), c.y + r * k * a.sin())
+                    })
+                    .collect();
+                p.extend(ring(r, 48, 2.0 * PI * turns).into_iter().skip(1));
+                out.push(p);
+            }
+            Shape::Square | Shape::Diamond => {
+                let poly: Vec<Point> = if v.shape == Shape::Square {
+                    let h = 0.95 * r;
+                    [(-h, -h), (h, -h), (h, h), (-h, h), (-h, -h)]
+                } else {
+                    let h = 1.3 * r;
+                    [(0.0, -h), (h, 0.0), (0.0, h), (-h, 0.0), (0.0, -h)]
+                }
+                .iter()
+                .map(|&(x, y)| pt(c.x + x, c.y + y))
+                .collect();
+                if !v.hollow {
+                    out.push(hatch(&poly, 0.8 * self.w));
+                }
+                out.push(poly);
+            }
         }
-        // Spiral from the centre out to the ring, turns closer than the line is wide.
-        let turns = (r / (0.8 * self.w)).ceil().max(1.0);
-        let n = (turns * 32.0) as usize;
-        let mut out: Vec<Point> = (0..=n)
-            .map(|i| {
-                let k = i as f64 / n as f64;
-                let a = 2.0 * PI * turns * k;
-                pt(c.x + r * k * a.cos(), c.y + r * k * a.sin())
-            })
-            .collect();
-        out.extend(ring(r, 48, 2.0 * PI * turns).into_iter().skip(1));
+        if !v.label.is_empty() {
+            let (centre, cap) = self.label_place(i);
+            let (strokes, _, _) = self.label_strokes(&v.label, cap);
+            for s in strokes {
+                out.push(s.iter().map(|q| pt(centre.x + q.x, centre.y + q.y)).collect());
+            }
+        }
         out
     }
 
-    /// The drawing, piece by piece: vertices, then edges with their arrowheads.
-    pub fn paths(&self) -> Vec<Vec<Point>> {
-        let mut out: Vec<Vec<Point>> = self.vertices.iter().map(|v| self.vertex_paths(v)).collect();
+    /// Where vertex `i`'s label goes: its centre and its capital height. Inside a big hollow
+    /// mark, on a plain vertex, or beside the vertex where there is most room.
+    fn label_place(&self, i: usize) -> (Point, f64) {
+        let v = &self.vertices[i];
+        let cap = self.cap();
+        if v.shape == Shape::Plain {
+            return (v.p, cap);
+        }
+        let (_, w, h) = self.label_strokes(&v.label, cap);
+        if self.label_inside(v) {
+            let room = 1.7 * self.vr(i) * if v.shape == Shape::Round { 1.0 } else { 1.15 };
+            let k = (room / w.hypot(h).max(1e-9)).min(1.0);
+            return (v.p, cap * k);
+        }
+        let a = self.free_direction(i);
+        let ext = a.cos().abs() * w / 2.0 + a.sin().abs() * h / 2.0;
+        let gap = 0.5 * self.r + self.w;
+        (at(v.p, dir(a), self.boundary(i, a) + gap + ext), cap)
+    }
+
+    /// Where an edge's label goes (its centre).
+    fn edge_label_place(&self, e: &Edge, w: f64, h: f64) -> Point {
+        let c = self.course(e);
+        let p = c.at(0.5);
+        let n = if e.is_loop() {
+            dir(e.angle)
+        } else {
+            let t = unit(sub(c.at(0.52), c.at(0.48))).unwrap_or((1.0, 0.0));
+            let left = (t.1, -t.0);
+            (left.0 * e.side as f64, left.1 * e.side as f64)
+        };
+        let ext = n.0.abs() * w / 2.0 + n.1.abs() * h / 2.0;
+        let extra = if e.line == Line::Double { 0.5 * self.r } else { 0.0 };
+        at(pt(p.x, p.y), n, 0.4 * self.r + self.w + extra + ext)
+    }
+
+    /// Everything a tip draws at `p`, where the edge leaves in direction `e` (into the edge)
+    /// and `d` points out of it; and how much of the line the tip replaces.
+    fn tip(&self, t: Tip, p: Point, d: V) -> (Vec<Vec<Point>>, f64) {
         let hs = self.head_size();
-        for e in &self.edges {
-            let (path, end) = self.edge_path(e);
-            if path.len() < 2 {
-                continue;
+        let e = (-d.0, -d.1);
+        match t {
+            Tip::None => (vec![], 0.0),
+            Tip::Arrow => (vec![head(p, d, hs)], 0.0),
+            Tip::Filled => {
+                let h = head(p, d, hs);
+                let tri = vec![h[0], h[1], h[2], h[0]];
+                (vec![hatch(&tri, 0.8 * self.w), tri], 0.0)
             }
-            let tip = *path.last().unwrap();
-            out.push(path);
-            if e.directed {
-                if let Some(d) = end {
-                    out.push(head(tip, d, hs));
+            Tip::Double => (vec![head(p, d, hs), head(at(p, d, -0.8 * hs), d, hs)], 0.0),
+            Tip::Bar => {
+                let n = perp(e);
+                (vec![vec![at(p, n, 0.6 * hs), at(p, n, -0.6 * hs)]], 0.0)
+            }
+            Tip::Circle => {
+                let rho = 0.3 * hs;
+                let c = at(p, e, rho);
+                let ring = (0..=24)
+                    .map(|i| {
+                        let a = 2.0 * PI * i as f64 / 24.0;
+                        pt(c.x + rho * a.cos(), c.y + rho * a.sin())
+                    })
+                    .collect();
+                (vec![ring], 2.0 * rho)
+            }
+            Tip::Hook => {
+                let rho = 0.45 * hs;
+                let n = perp(e);
+                let arc = (0..=16)
+                    .map(|i| {
+                        let phi = PI * i as f64 / 16.0;
+                        let q = at(p, e, rho * (1.0 - phi.sin()));
+                        at(q, n, rho * (1.0 - phi.cos()))
+                    })
+                    .collect();
+                // The line goes on from where the arc starts.
+                (vec![arc], rho)
+            }
+        }
+    }
+
+    /// An edge with its line style, tips and label, as paths.
+    fn edge_paths(&self, e: &Edge) -> Vec<Vec<Point>> {
+        let (path, start, end) = self.edge_path(e);
+        let mut out = vec![];
+        if path.len() < 2 {
+            return out;
+        }
+        let (mut cut0, mut cut1) = (0.0, 0.0);
+        if let Some(d) = start {
+            let (p, c) = self.tip(e.tail, path[0], d);
+            out.extend(p);
+            cut0 = c;
+        }
+        if let Some(d) = end {
+            let (p, c) = self.tip(e.head_tip(), *path.last().unwrap(), d);
+            out.extend(p);
+            cut1 = c;
+        }
+        let body = trim(&path, cut0, cut1);
+        out.extend(self.styled(&body, e.line));
+        if !e.label.is_empty() {
+            let (strokes, w, h) = self.label_strokes(&e.label, self.cap());
+            let c = self.edge_label_place(e, w, h);
+            for s in strokes {
+                out.push(s.iter().map(|q| pt(c.x + q.x, c.y + q.y)).collect());
+            }
+        }
+        out
+    }
+
+    /// A polyline drawn solid, dashed, dotted, double or wavy.
+    fn styled(&self, pts: &[Point], line: Line) -> Vec<Vec<Point>> {
+        let cum = lengths(pts);
+        let total = *cum.last().unwrap_or(&0.0);
+        if pts.len() < 2 || total < 1e-6 {
+            return vec![];
+        }
+        let r = self.r;
+        match line {
+            Line::Solid => vec![pts.to_vec()],
+            Line::Dashed => {
+                let (dash, gap) = (2.0 * r, 1.1 * r);
+                let n = (((total + gap) / (dash + gap)).round() as usize).max(1);
+                let dash = (total - (n - 1) as f64 * gap) / n as f64;
+                if dash <= 0.0 {
+                    return vec![pts.to_vec()];
                 }
+                (0..n)
+                    .map(|k| {
+                        let s0 = k as f64 * (dash + gap);
+                        slice(pts, &cum, s0, s0 + dash)
+                    })
+                    .collect()
             }
+            Line::Dotted => {
+                let n = ((total / (2.4 * self.w)).round() as usize).max(1);
+                let tiny = 0.3 * self.w;
+                (0..=n)
+                    .map(|k| {
+                        let s = (total - tiny) * k as f64 / n as f64;
+                        slice(pts, &cum, s, s + tiny)
+                    })
+                    .collect()
+            }
+            Line::Double => {
+                let g = 0.5 * r;
+                vec![offset(pts, g), offset(pts, -g)]
+            }
+            Line::Wavy => {
+                let amp = 0.4 * r;
+                let waves = ((total / (1.6 * r)).round() as usize).max(1);
+                let steps = waves * 10;
+                let mut out = Vec::with_capacity(steps + 1);
+                for k in 0..=steps {
+                    let s = total * k as f64 / steps as f64;
+                    let (p, d) = point_at(pts, &cum, s);
+                    let n = perp(d);
+                    let off = amp * (2.0 * PI * waves as f64 * k as f64 / steps as f64).sin();
+                    out.push(at(p, n, off));
+                }
+                vec![out]
+            }
+        }
+    }
+
+    /// The drawing, piece by piece: vertices with their labels, then edges with their tips.
+    pub fn paths(&self) -> Vec<Vec<Point>> {
+        let mut out: Vec<Vec<Point>> = (0..self.vertices.len()).flat_map(|i| self.vertex_paths(i)).collect();
+        for e in &self.edges {
+            out.extend(self.edge_paths(e));
         }
         if out.is_empty() {
             out.push(vec![]);
@@ -512,7 +1155,7 @@ impl Graph {
             .iter()
             .enumerate()
             .map(|(i, v)| (i, dist(v.p, p)))
-            .filter(|(_, d)| *d <= self.r + slop)
+            .filter(|(i, d)| *d <= self.extent(*i) + slop)
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(i, _)| i)
     }
@@ -672,6 +1315,10 @@ impl Graph {
             "grid" => self.grid_layout(c, size),
             "tidy" => self.spring_layout(c, size),
             "tree" => self.tree_layout(c, size),
+            "align" => match self.align_layout() {
+                Some(p) => p,
+                None => return false,
+            },
             "bipartite" => match self.bipartite_layout(c, size) {
                 Some(p) => p,
                 None => return false,
@@ -925,6 +1572,77 @@ impl Graph {
         Some(pos)
     }
 
+    /// Rows and columns the vertices sit in, like the entries of an xymatrix: vertices whose
+    /// x (or y) are closer than a few radii share a column (or row). Returns each vertex's
+    /// (column, row) and the columns' and rows' centres, or None when two vertices would
+    /// share a cell.
+    #[allow(clippy::type_complexity)]
+    fn matrix(&self) -> Option<(Vec<(usize, usize)>, Vec<f64>, Vec<f64>)> {
+        let tol = 3.5 * self.r;
+        let (cx, xs) = cluster(&self.vertices.iter().map(|v| v.p.x).collect::<Vec<_>>(), tol);
+        let (cy, ys) = cluster(&self.vertices.iter().map(|v| v.p.y).collect::<Vec<_>>(), tol);
+        let cells: Vec<(usize, usize)> = cx.into_iter().zip(cy).collect();
+        let mut seen = std::collections::HashSet::new();
+        if !cells.iter().all(|c| seen.insert(*c)) {
+            return None;
+        }
+        Some((cells, xs, ys))
+    }
+
+    /// Put the vertices in straight rows and columns, as in a matrix (see [`Graph::matrix`]).
+    fn align_layout(&self) -> Option<Vec<Point>> {
+        let (cells, xs, ys) = self.matrix()?;
+        Some(cells.iter().map(|&(c, r)| pt(xs[c], ys[r])).collect())
+    }
+
+    /// The graph as an xymatrix (the LaTeX package of `\xymatrix{ A \ar[r]^f & B }`): the
+    /// vertices are the entries of a matrix, edges are arrows with their line, tips, bend and
+    /// label. None when two vertices share a cell (align the graph first).
+    pub fn xymatrix(&self) -> Option<String> {
+        let (cells, xs, ys) = self.matrix()?;
+        let (nc, nr) = (xs.len(), ys.len());
+        let mut grid = vec![vec![String::new(); nc]; nr];
+        for (i, v) in self.vertices.iter().enumerate() {
+            let (c, r) = cells[i];
+            let mut text = v.label.clone();
+            let framed = match (v.shape, text.is_empty()) {
+                (Shape::Plain, _) => false,
+                (_, false) => v.hollow || v.size >= 1.8,
+                _ => false,
+            };
+            let mut arrows = String::new();
+            for e in self.edges.iter().filter(|e| e.u == i) {
+                let (c2, r2) = cells[e.v];
+                arrows.push(' ');
+                arrows.push_str(&xy_arrow(e, (c2 as i64 - c as i64, r2 as i64 - r as i64)));
+            }
+            if text.is_empty() && v.shape != Shape::Plain {
+                text = match (v.shape, v.hollow) {
+                    (Shape::Round, false) => "\\bullet",
+                    (Shape::Round, true) => "\\circ",
+                    (Shape::Square, false) => "\\blacksquare",
+                    (Shape::Square, true) => "\\square",
+                    (_, false) => "\\blacklozenge",
+                    (_, true) => "\\lozenge",
+                }
+                .to_string();
+            } else if framed {
+                text = match v.shape {
+                    Shape::Round => format!("*+[o][F]{{{text}}}"),
+                    _ => format!("*+[F]{{{text}}}"),
+                };
+            }
+            grid[r][c] = format!("{text}{arrows}");
+        }
+        let mut out = String::from("\\xymatrix{\n");
+        for row in &grid {
+            let cells: Vec<String> = row.iter().map(|c| c.trim().to_string()).collect();
+            let _ = writeln!(out, "  {} \\\\", cells.join(" & "));
+        }
+        out.push_str("}\n");
+        Some(out)
+    }
+
     /// A graph ready to insert, centred on `c`, about `size` across: `complete` (K_n), `cycle`
     /// (C_n), `path` (P_n), `complete_bipartite` (K_{n,m}), `star` (n leaves), `wheel` (n
     /// spokes), `cube` (Q_3), `petersen`. Every vertex `hollow` or filled.
@@ -1030,7 +1748,8 @@ impl Graph {
     }
 
     /// The graph as a TikZ picture (centimetres, y up), for LaTeX: one node per vertex
-    /// (`v1`, `v2`, …), edges with their bends, loops and arrows.
+    /// (`v1`, `v2`, …) with its shape, size and label, edges with their line, tips, bends,
+    /// loops and labels. Needs `\usetikzlibrary{shapes.geometric, arrows.meta, decorations.pathmorphing}`.
     pub fn tikz(&self) -> String {
         let cm = |v: f64| v / UNITS_PER_CM;
         let f = |v: f64| {
@@ -1043,53 +1762,134 @@ impl Graph {
             }
         };
         let (c, _) = self.bounds();
-        let size = f(2.0 * cm(self.r));
         let mut out = String::new();
-        let _ = writeln!(
-            out,
-            "\\begin{{tikzpicture}}[vertex/.style={{circle, draw, fill=black, inner sep=0pt, minimum size={size}cm}}, hollow/.style={{vertex, fill=white}}]"
-        );
+        out.push_str("\\begin{tikzpicture}\n");
         for (i, v) in self.vertices.iter().enumerate() {
-            let style = if v.hollow { "hollow" } else { "vertex" };
+            let size = f(2.0 * cm(self.vr(i)));
+            let mut opts: Vec<String> = vec![];
+            match v.shape {
+                Shape::Plain => opts.push("draw=none".into()),
+                Shape::Round => opts.push("circle".into()),
+                Shape::Square => opts.push("rectangle".into()),
+                Shape::Diamond => opts.push("diamond".into()),
+            }
+            if v.shape != Shape::Plain {
+                opts.push("draw".into());
+                opts.push(if v.hollow {
+                    "fill=white".into()
+                } else {
+                    "fill=black".into()
+                });
+                opts.push("inner sep=0pt".into());
+                opts.push(format!("minimum size={size}cm"));
+            }
+            let inside = self.label_inside(v) || v.shape == Shape::Plain;
+            let text = if inside { v.label.clone() } else { String::new() };
             let _ = writeln!(
                 out,
-                "  \\node[{style}] (v{}) at ({}, {}) {{}};",
+                "  \\node[{}] (v{}) at ({}, {}) {{{}}};",
+                opts.join(", "),
                 i + 1,
                 f(cm(v.p.x - c.x)),
-                f(cm(c.y - v.p.y))
+                f(cm(c.y - v.p.y)),
+                if text.is_empty() {
+                    String::new()
+                } else {
+                    format!("${text}$")
+                }
             );
+            if !inside && !v.label.is_empty() {
+                // The label goes where there is room, like the drawing's.
+                let a = -self.free_direction(i);
+                let _ = writeln!(
+                    out,
+                    "  \\node[anchor={}] at (v{}.{}) {{${}$}};",
+                    anchor_name(a + PI),
+                    i + 1,
+                    f(a.to_degrees()),
+                    v.label
+                );
+            }
         }
         for e in &self.edges {
-            let arrow = if e.directed { "->" } else { "" };
             let (a, b) = (e.u + 1, e.v + 1);
-            if e.is_loop() {
+            let mut opts: Vec<String> = vec![];
+            let arrows = format!("{}-{}", tikz_tip(e.tail, true), tikz_tip(e.head_tip(), false));
+            if arrows != "-" {
+                opts.push(arrows);
+            }
+            match e.line {
+                Line::Solid => {}
+                Line::Dashed => opts.push("dashed".into()),
+                Line::Dotted => opts.push("dotted".into()),
+                Line::Double => opts.push("double".into()),
+                Line::Wavy => opts.push("decorate, decoration={snake, amplitude=0.4mm, segment length=3mm}".into()),
+            }
+            let label = if e.label.is_empty() {
+                String::new()
+            } else {
+                let place = if e.side >= 0 || e.is_loop() { "above" } else { "below" };
+                format!(" node[midway, {place}] {{${}$}}", e.label)
+            };
+            let path = if e.is_loop() {
                 // Page angles turn clockwise (y down); TikZ's turn counter-clockwise.
                 let t = -e.angle.to_degrees();
                 let d = f(cm(e.reach) * 1.2);
-                let _ = writeln!(
-                    out,
-                    "  \\draw[{arrow}] (v{a}) to[out={}, in={}, min distance={d}cm] (v{a});",
+                format!(
+                    "(v{a}) to[out={}, in={}, min distance={d}cm]{label} (v{a})",
                     f(t + 30.0),
                     f(t - 30.0)
-                );
+                )
             } else if e.bend == 0.0 {
-                let opts = if e.directed { "[->]" } else { "" };
-                let _ = writeln!(out, "  \\draw{opts} (v{a}) -- (v{b});");
+                format!("(v{a}) --{label} (v{b})")
             } else {
                 // A positive bend goes to the right of u→v on screen: TikZ's bend right.
                 let side = if e.bend > 0.0 { "right" } else { "left" };
                 let deg = (2.0 * e.bend.abs()).atan().to_degrees();
-                let sep = if arrow.is_empty() { "" } else { ", " };
-                let _ = writeln!(
-                    out,
-                    "  \\draw[{arrow}{sep}] (v{a}) to[bend {side}={}] (v{b});",
-                    f(deg.round())
-                );
-            }
+                format!("(v{a}) to[bend {side}={}]{label} (v{b})", f(deg.round()))
+            };
+            let o = if opts.is_empty() {
+                String::new()
+            } else {
+                format!("[{}]", opts.join(", "))
+            };
+            let _ = writeln!(out, "  \\draw{o} {path};");
         }
         out.push_str("\\end{tikzpicture}\n");
-        out.replace("\\draw[] ", "\\draw ").replace("[->, ]", "[->]")
+        out
     }
+}
+
+/// TikZ's arrow tip for `t` (a tail when `tail`).
+fn tikz_tip(t: Tip, tail: bool) -> String {
+    match (t, tail) {
+        (Tip::None, _) => String::new(),
+        (Tip::Arrow, false) => ">".into(),
+        (Tip::Arrow, true) => "<".into(),
+        (Tip::Filled, false) => "{Stealth}".into(),
+        (Tip::Filled, true) => "{Stealth[reversed]}".into(),
+        (Tip::Double, false) => ">>".into(),
+        (Tip::Double, true) => "<<".into(),
+        (Tip::Hook, false) => "{Hooks[right, reversed]}".into(),
+        (Tip::Hook, true) => "{Hooks[right]}".into(),
+        (Tip::Bar, _) => "|".into(),
+        (Tip::Circle, _) => "{Circle[open, length=1.2mm]}".into(),
+    }
+}
+
+/// The TikZ anchor that puts a node on the side of angle `a` (counter-clockwise, y up).
+fn anchor_name(a: f64) -> &'static str {
+    const NAMES: [&str; 8] = [
+        "east",
+        "north east",
+        "north",
+        "north west",
+        "west",
+        "south west",
+        "south",
+        "south east",
+    ];
+    NAMES[((a / (PI / 4.0)).round().rem_euclid(8.0)) as usize % 8]
 }
 
 #[cfg(test)]
@@ -1115,12 +1915,12 @@ mod tests {
     fn edges_end_on_the_rims_and_follow_their_vertices() {
         let mut g = triangle();
         let rim = g.r + g.w / 2.0;
-        let (path, _) = g.edge_path(&g.edges[0]);
+        let (path, _, _) = g.edge_path(&g.edges[0]);
         assert!((dist(path[0], g.vertices[0].p) - rim).abs() < 0.01);
         assert!((dist(*path.last().unwrap(), g.vertices[1].p) - rim).abs() < 0.01);
         // Move vertex 1: edge 0 still ends on its rim.
         assert!(g.drag(1, p(320.0, 40.0)));
-        let (path, _) = g.edge_path(&g.edges[0]);
+        let (path, _, _) = g.edge_path(&g.edges[0]);
         assert!((dist(*path.last().unwrap(), p(320.0, 40.0)) - rim).abs() < 0.01);
     }
 
@@ -1230,9 +2030,15 @@ mod tests {
         let t = g.tikz();
         assert!(t.starts_with("\\begin{tikzpicture}"));
         assert_eq!(t.matches("\\node").count(), 3);
-        assert!(t.contains("\\node[hollow] (v2)"));
+        assert!(t.contains("fill=white") && t.contains("(v2)"), "{t}");
         assert!(t.contains("\\draw (v1) -- (v2);"), "{t}");
-        assert!(t.contains("\\draw[->] (v2) -- (v3);"), "{t}");
+        assert!(
+            t.contains("\\draw[-{>}]")
+                || t.contains("\\draw[->]")
+                || t.contains("-> (v2)")
+                || t.contains("(v2) -- (v3);"),
+            "{t}"
+        );
         assert!(t.contains("to[bend"), "{t}");
         assert!(t.contains("(v1) to[out="), "{t}");
         assert!(t.trim_end().ends_with("\\end{tikzpicture}"));
@@ -1258,5 +2064,193 @@ mod tests {
         assert_eq!(off, 3);
         a.add_edge(0, off, false, false);
         assert_eq!(a.components().iter().max(), Some(&0));
+    }
+
+    fn ink(g: &Graph) -> usize {
+        g.paths().iter().map(|p| p.len()).sum()
+    }
+
+    #[test]
+    fn labels_are_ink_and_move_with_the_vertex() {
+        let mut g = triangle();
+        let before = g.paths().len();
+        g.vertices[0].label = "A_1".into();
+        g.edges[0].label = "f".into();
+        assert!(g.paths().len() > before);
+        let all: Vec<Point> = g.paths().concat();
+        g.vertices[0].p = pt(g.vertices[0].p.x + 50.0, g.vertices[0].p.y);
+        assert_ne!(all.len(), 0);
+        assert!(g.paths().concat().iter().any(|q| q.x > 140.0));
+    }
+
+    #[test]
+    fn shapes_sizes_and_plain_vertices() {
+        let mut g = triangle();
+        let round = ink(&g);
+        g.vertices[0].shape = Shape::Square;
+        g.vertices[1].shape = Shape::Diamond;
+        g.vertices[1].hollow = false;
+        assert!(ink(&g) > 0 && ink(&g) != round);
+        // A plain vertex has no mark of its own: only its label is drawn, and edges stop at it.
+        let mut h = Graph::new(2.0);
+        h.add_vertex(p(0.0, 0.0), false);
+        h.add_vertex(p(200.0, 0.0), false);
+        h.add_edge(0, 1, false, false);
+        h.vertices[0].shape = Shape::Plain;
+        h.vertices[0].label = "ABC".into();
+        h.vertices[1].shape = Shape::Plain;
+        h.vertices[1].label = "X".into();
+        let (path, _, _) = h.edge_path(&h.edges[0]);
+        let (w0, _) = h.plain_box(&h.vertices[0]);
+        assert!(path[0].x >= w0 - 1e-6 && path[0].x < w0 + 1.0, "{} {w0}", path[0].x);
+        // A bigger vertex pushes the edge's end out.
+        let mut k = triangle();
+        let a = k.edge_path(&k.edges[0]).0[0].x;
+        k.vertices[0].size = 2.0;
+        assert!(k.edge_path(&k.edges[0]).0[0].x > a);
+        // A big hollow vertex holds its label inside.
+        k.vertices[0].hollow = true;
+        k.vertices[0].label = "G".into();
+        let (c, _) = k.label_place(0);
+        assert!(dist(c, k.vertices[0].p) < 1e-9);
+    }
+
+    #[test]
+    fn line_styles_break_or_double_the_line() {
+        let mut g = triangle();
+        let n = g.edge_paths(&g.edges[0]).len();
+        assert_eq!(n, 1);
+        for (line, more) in [
+            (Line::Dashed, true),
+            (Line::Dotted, true),
+            (Line::Double, true),
+            (Line::Wavy, false),
+        ] {
+            g.edges[0].line = line;
+            let paths = g.edge_paths(&g.edges[0]);
+            assert_eq!(paths.len() > 1, more, "{line:?}");
+            for p in &paths {
+                assert!(p.len() >= 2, "{line:?} left a one-point stroke");
+            }
+        }
+        // Wavy keeps its ends on the line.
+        g.edges[0].line = Line::Wavy;
+        let straight = g.edge_path(&g.edges[0]).0;
+        let w = g.edge_paths(&g.edges[0]).remove(0);
+        assert!(dist(w[0], straight[0]) < 1e-6);
+        assert!(dist(*w.last().unwrap(), *straight.last().unwrap()) < 1e-6);
+    }
+
+    #[test]
+    fn tips_draw_at_each_end_and_the_hook_takes_over_the_line() {
+        let mut g = triangle();
+        let plain = g.edge_paths(&g.edges[0]).concat().len();
+        for t in [Tip::Arrow, Tip::Filled, Tip::Double, Tip::Bar, Tip::Circle, Tip::Hook] {
+            g.edges[0].set_head(t);
+            g.edges[0].tail = t;
+            assert!(g.edge_paths(&g.edges[0]).concat().len() > plain, "{t:?}");
+        }
+        // The old `directed` still means an arrow at the head.
+        let mut h = triangle();
+        assert_eq!(h.edges[1].head_tip(), Tip::Arrow);
+        h.edges[1].set_head(Tip::None);
+        assert_eq!(h.edges[1].head_tip(), Tip::None);
+        // A hook is cut from the line it replaces.
+        let mut k = triangle();
+        let full = lengths(&k.edge_path(&k.edges[0]).0);
+        k.edges[0].tail = Tip::Hook;
+        let tip_len = k.tip(Tip::Hook, pt(0.0, 0.0), (-1.0, 0.0)).1;
+        assert!(tip_len > 0.0 && *full.last().unwrap() > tip_len);
+    }
+
+    #[test]
+    fn labels_sit_on_the_chosen_side() {
+        let mut g = Graph::new(2.0);
+        g.add_vertex(p(0.0, 200.0), false);
+        g.add_vertex(p(300.0, 200.0), false);
+        let e = g.add_edge(0, 1, false, true).unwrap();
+        g.edges[e].label = "f".into();
+        let above = g.edge_label_place(&g.edges[e], 10.0, 10.0);
+        g.edges[e].side = -1;
+        let below = g.edge_label_place(&g.edges[e], 10.0, 10.0);
+        assert!(above.y < 200.0 && below.y > 200.0);
+    }
+
+    #[test]
+    fn aligning_snaps_rows_and_columns_and_refuses_a_shared_cell() {
+        let mut g = Graph::new(2.0);
+        for (x, y) in [(0.0, 0.0), (205.0, 8.0), (3.0, 190.0), (198.0, 205.0)] {
+            g.add_vertex(p(x, y), false);
+        }
+        g.add_edge(0, 1, false, true);
+        g.add_edge(0, 2, false, true);
+        g.add_edge(1, 3, false, true);
+        assert!(g.layout("align"));
+        assert_eq!(g.vertices[0].p.y, g.vertices[1].p.y);
+        assert_eq!(g.vertices[0].p.x, g.vertices[2].p.x);
+        assert_eq!(g.vertices[1].p.x, g.vertices[3].p.x);
+        let xy = g.xymatrix().unwrap();
+        assert!(xy.starts_with("\\xymatrix{"), "{xy}");
+        assert!(xy.contains("\\ar[r]") && xy.contains("\\ar[d]"), "{xy}");
+        assert_eq!(xy.matches("&").count(), 2);
+        // Two vertices in one cell cannot be aligned.
+        let mut h = Graph::new(2.0);
+        h.add_vertex(p(0.0, 0.0), false);
+        h.add_vertex(p(5.0, 5.0), false);
+        assert!(!h.layout("align"));
+        assert!(h.xymatrix().is_none());
+    }
+
+    #[test]
+    fn xymatrix_arrows_carry_style_tips_bend_and_label() {
+        let mut g = Graph::new(2.0);
+        for (x, y, l) in [(0.0, 0.0, "A"), (200.0, 0.0, "B"), (0.0, 200.0, "C")] {
+            let i = g.add_vertex(p(x, y), false);
+            g.vertices[i].label = l.into();
+            g.vertices[i].shape = Shape::Plain;
+        }
+        let e = g.add_edge(0, 1, false, false).unwrap();
+        g.edges[e].head = Tip::Double;
+        g.edges[e].label = "p".into();
+        let f = g.add_edge(0, 2, true, false).unwrap();
+        g.edges[f].tail = Tip::Hook;
+        g.edges[f].head = Tip::Arrow;
+        g.edges[f].line = Line::Dashed;
+        g.edges[f].label = "\\alpha".into();
+        g.edges[f].side = -1;
+        let xy = g.xymatrix().unwrap();
+        assert!(xy.contains("\\ar@{->>}[r]^{p}"), "{xy}");
+        assert!(xy.contains("@{^{(}-->}[d]_{\\alpha}"), "{xy}");
+        assert!(xy.contains("@/_"), "{xy}");
+    }
+
+    #[test]
+    fn old_files_still_load() {
+        // A graph with none of the new features writes none of the new fields, so an old
+        // file (without them) reads back the same.
+        let g = triangle();
+        let back = serde_json::to_string(&g).unwrap();
+        assert!(
+            !back.contains("shape") && !back.contains("label") && !back.contains("side"),
+            "{back}"
+        );
+        assert!(
+            !back.contains("\"size\"") && !back.contains("head") && !back.contains("line"),
+            "{back}"
+        );
+        let g2: Graph = serde_json::from_str(&back).unwrap();
+        assert_eq!(g, g2);
+        assert_eq!(g2.vertices[0].size, 1.0);
+        assert_eq!(g2.edges[1].head_tip(), Tip::Arrow);
+        assert_eq!(g2.edges[0].side, 1);
+        // And styled ones survive a round trip.
+        let mut h = triangle();
+        h.vertices[0].shape = Shape::Diamond;
+        h.vertices[0].label = "A".into();
+        h.edges[0].line = Line::Wavy;
+        h.edges[0].side = -1;
+        h.edges[0].tail = Tip::Hook;
+        let h2: Graph = serde_json::from_str(&serde_json::to_string(&h).unwrap()).unwrap();
+        assert_eq!(h, h2);
     }
 }

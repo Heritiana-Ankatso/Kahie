@@ -176,7 +176,10 @@ function notebookMenu(anchor, nb, pages = null) {
 }
 
 async function importFile() {
-  const file = await pickFile('.kahie,.json,application/json');
+  await importKahieFile(await pickFile('.kahie,.json,application/json'));
+}
+
+async function importKahieFile(file) {
   if (!file) return;
   try {
     const raw = JSON.parse(await file.text());
@@ -367,6 +370,12 @@ async function firstRun() {
 }
 
 // ---------- PWA ----------
+// An installed Kahie is offered for .kahie files (manifest "file_handlers"): import what was opened.
+if ('launchQueue' in window) {
+  window.launchQueue.setConsumer(async (params) => {
+    for (const h of params.files || []) await importKahieFile(await h.getFile());
+  });
+}
 let deferredInstall = null;
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; });
 if ('serviceWorker' in navigator && location.protocol !== 'file:' && !/[?&]nosw/.test(location.search)) {

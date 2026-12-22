@@ -108,7 +108,8 @@ class MainActivity : Activity() {
         const val REQ_EXPORT_MD = 49
         const val REQ_EXPORT_TEX = 50
         const val REQ_NEW_FROM_PDF = 51
-        const val REQ_EXPORT_JPG = 52
+        const val REQ_EXPORT_MANY = 52
+        const val REQ_EXPORT_JPG = 53
         const val BACKUP_EVERY_MS = 24 * 3600 * 1000L
     }
 
@@ -321,6 +322,12 @@ class MainActivity : Activity() {
         if (savedInstanceState == null) {
             if (intent?.action == Updates.ACTION_INSTALL_STATUS) Updates.onInstallStatus(this, intent)
             else handleIncoming(intent)
+            // A fresh start (not a turn or a restart) lands on Home, not on the notebook that was open last.
+            // Not on the first run (a blank page, pen in hand) nor when another app handed over a file.
+            val handedOver = intent?.action in setOf(android.content.Intent.ACTION_VIEW, android.content.Intent.ACTION_SEND, Updates.ACTION_INSTALL_STATUS)
+            // CI smoke test (a release APK): `--ez noHome true` keeps the old landing on the notebook.
+            val noHome = intent.getBooleanExtra("noHome", false)
+            if (!firstRun && !handedOver && !noHome) main.post { if (!isFinishing) showNotebooks() }
         }
     }
 
@@ -455,6 +462,7 @@ class MainActivity : Activity() {
             override fun importKahie() = startImport()
             override fun join() = joinNotebook()
             override fun search() = showSearch()
+            override fun export(items: List<LibraryScreen.ExportItem>, name: String) = startLibraryExport(items, name)
             override fun settings(close: () -> Unit) =
                 Settings.show(this@MainActivity, prefs, { close(); saveNow(); recreate() }, settingsHooks(close))
             override fun help(close: () -> Unit) =
@@ -808,6 +816,60 @@ class MainActivity : Activity() {
             .setType("application/octet-stream")
             .putExtra(android.content.Intent.EXTRA_TITLE, "$name.kahie")
         startActivityForResult(intent, REQ_EXPORT)
+    }
+
+    /** The notebooks the library asked to export, until the file is chosen ([REQ_EXPORT_MANY]). */
+    private var pendingExport: List<LibraryScreen.ExportItem> = emptyList()
+
+    /**
+     * Export notebooks picked in the library: a lone notebook as `<title>.kahie`, anything else as
+     * a ZIP of `.kahie` files in the folders they were filed in (system file picker).
+     */
+    private fun startLibraryExport(items: List<LibraryScreen.ExportItem>, name: String) {
+        saveNow()
+        pendingExport = items
+        val single = items.size == 1
+        val file = name.ifBlank { getString(R.string.untitled) }.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+        val intent = android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(android.content.Intent.CATEGORY_OPENABLE)
+            .setType(if (single) "application/octet-stream" else "application/zip")
+            .putExtra(android.content.Intent.EXTRA_TITLE, if (single) "$file.kahie" else "$file.zip")
+        startActivityForResult(intent, REQ_EXPORT_MANY)
+    }
+
+    private fun exportMany(uri: android.net.Uri) {
+        val items = pendingExport
+        pendingExport = emptyList()
+        io.execute {
+            val tmp = File(cacheDir, "transfer.kahie")
+            val result = runCatching {
+                if (items.size == 1) {
+                    exportKahie(File(notebooksRoot, items[0].dir).path, tmp.path)
+                    contentResolver.openOutputStream(uri)!!.use { out -> tmp.inputStream().use { it.copyTo(out) } }
+                } else {
+                    val clean = { t: String -> t.ifBlank { getString(R.string.untitled) }.replace(Regex("[\\\\/:*?\"<>|]"), "_") }
+                    val used = HashSet<String>()
+                    java.util.zip.ZipOutputStream(contentResolver.openOutputStream(uri)!!).use { zip ->
+                        zip.setLevel(java.util.zip.Deflater.NO_COMPRESSION) // .kahie files are compressed already
+                        for (item in items) {
+                            exportKahie(File(notebooksRoot, item.dir).path, tmp.path)
+                            val base = (item.folders.map(clean) + clean(item.title)).joinToString("/")
+                            var path = "$base.kahie"
+                            var n = 2
+                            while (!used.add(path.lowercase())) path = "$base (${n++}).kahie"
+                            zip.putNextEntry(java.util.zip.ZipEntry(path))
+                            tmp.inputStream().use { inp -> inp.copyTo(zip) }
+                            zip.closeEntry()
+                        }
+                    }
+                }
+            }
+            tmp.delete()
+            main.post {
+                result.onSuccess { toast(resources.getQuantityString(R.plurals.exported_many, items.size, items.size)) }
+                    .onFailure { toast(getString(R.string.transfer_failed, it.message ?: "")) }
+            }
+        }
     }
 
     /** Pages (0-based indices) chosen for the PDF being exported; null for all (P1-33). */
@@ -1344,6 +1406,7 @@ class MainActivity : Activity() {
             exportDocument(uri, if (requestCode == REQ_EXPORT_TEX) uniffi.nb_ffi.DocFormat.LATEX else uniffi.nb_ffi.DocFormat.MARKDOWN)
             return
         }
+        if (requestCode == REQ_EXPORT_MANY) { exportMany(uri); return }
         if (requestCode == REQ_EXPORT_PNG) { exportPng(uri); return }
         if (requestCode == REQ_EXPORT_JPG) { exportPng(uri, jpeg = true); return }
         if (requestCode == REQ_EXPORT_SVG) { exportSvg(uri); return }

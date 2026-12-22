@@ -9,6 +9,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.view.Gravity
 import android.view.MotionEvent
+import android.text.InputType
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.NumberPicker
 import android.widget.TextView
@@ -18,6 +20,7 @@ import app.kahie.GraphMode
 import app.kahie.IconMenu
 import app.kahie.MenuEntry
 import app.kahie.R
+import uniffi.nb_ffi.GraphBrush
 import uniffi.nb_ffi.GraphHit
 import uniffi.nb_ffi.GraphView
 import uniffi.nb_ffi.InkTool
@@ -48,8 +51,14 @@ class GraphTool(private val ctx: Context) : GraphMode {
     /** Options of new vertices and edges, and of the drag (saved in the app's preferences). */
     private var hollow = false
     private var curved = false
-    private var directed = false
     private var dragMoves = false
+    /** What new vertices and edges look like (keys of the core: see `GraphBrush`). */
+    private var shape = "round"
+    private var vsize = 1f
+    private var line = "solid"
+    private var head = "none"
+    private var tail = "none"
+    private val directed get() = head != "none"
 
     /** The graph in use: its bend handles show, and a vertex placed near it joins it. */
     private var activeId: String? = null
@@ -95,7 +104,11 @@ class GraphTool(private val ctx: Context) : GraphMode {
         val p = host.prefs
         hollow = p.getBoolean(PREF_HOLLOW, false)
         curved = p.getBoolean(PREF_CURVED, false)
-        directed = p.getBoolean(PREF_DIRECTED, false)
+        head = p.getString(PREF_HEAD, null) ?: if (p.getBoolean(PREF_DIRECTED, false)) "arrow" else "none"
+        tail = p.getString(PREF_TAIL, "none") ?: "none"
+        line = p.getString(PREF_LINE, "solid") ?: "solid"
+        shape = p.getString(PREF_SHAPE, "round") ?: "round"
+        vsize = p.getFloat(PREF_SIZE, 1f)
         dragMoves = p.getBoolean(PREF_DRAG_MOVES, false)
     }
 
@@ -103,7 +116,11 @@ class GraphTool(private val ctx: Context) : GraphMode {
         host.prefs.edit()
             .putBoolean(PREF_HOLLOW, hollow)
             .putBoolean(PREF_CURVED, curved)
-            .putBoolean(PREF_DIRECTED, directed)
+            .putString(PREF_HEAD, head)
+            .putString(PREF_TAIL, tail)
+            .putString(PREF_LINE, line)
+            .putString(PREF_SHAPE, shape)
+            .putFloat(PREF_SIZE, vsize)
             .putBoolean(PREF_DRAG_MOVES, dragMoves)
             .apply()
     }
@@ -240,19 +257,21 @@ class GraphTool(private val ctx: Context) : GraphMode {
         return false
     }
 
+    private fun brush() = GraphBrush(shape, vsize, line, head, tail)
+
     /** A vertex at (x, y): in the graph in use when it is near, else in a new graph. */
     private fun addVertex(d: PageDoc, x: Float, y: Float, snap: Boolean, snapR: Double): GraphHit? {
         val near = active?.let { a -> GraphGesture.joins(a.vertices.map { it.x to it.y }, x, y) } == true
         val into = if (startNew || !near) null else activeId
         startNew = false
         val (tool, color, width) = pen
-        val hit = d.graphAddVertex(into, x.toDouble(), y.toDouble(), hollow, snap, snapR, tool, color.toUInt(), width) ?: return null
+        val hit = d.graphAddVertex(into, x.toDouble(), y.toDouble(), hollow, brush(), snap, snapR, tool, color.toUInt(), width) ?: return null
         changed(d, hit.id)
         return hit
     }
 
     private fun connect(d: PageDoc, id: String, u: Int, t: GraphHit?, x: Float, y: Float, snap: Boolean, snapR: Double) {
-        val hit = d.graphConnect(id, u.toUInt(), t?.id, t?.vertex ?: -1, x.toDouble(), y.toDouble(), hollow, curved, directed, snap, snapR)
+        val hit = d.graphConnect(id, u.toUInt(), t?.id, t?.vertex ?: -1, x.toDouble(), y.toDouble(), hollow, curved, directed, brush(), snap, snapR)
         if (hit != null) changed(d, hit.id)
     }
 
@@ -334,10 +353,21 @@ class GraphTool(private val ctx: Context) : GraphMode {
         val g = d.graphView(id) ?: return
         val vx = g.vertices.getOrNull(v) ?: return
         val entries = listOf(
+            MenuEntry(R.drawable.ic_m_text, ctx.getString(R.string.graph_label) + (if (vx.label.isEmpty()) "" else "\n" + vx.label)) {
+                askLabel(vx.label) { if (d.graphSetVertexLabel(id, v, it)) changed(d, id) }
+            },
+            MenuEntry(shapeIcon(vx.shape), pair(R.string.graph_shape, shapeName(vx.shape))) {
+                choose(R.string.graph_shape, SHAPES, vx.shape) { if (d.graphSetVertexStyle(id, v, it, null)) changed(d, id) }
+            },
+            MenuEntry(R.drawable.ic_m_text_size, pair(R.string.graph_size, sizeName(vx.size))) {
+                choose(R.string.graph_size, SIZES.map { it.first.toString() to it.second }, vx.size.toString()) {
+                    if (d.graphSetVertexStyle(id, v, null, it.toFloat())) changed(d, id)
+                }
+            },
             if (vx.hollow) MenuEntry(R.drawable.ic_g_dot, ctx.getString(R.string.graph_vertex_filled)) { if (d.graphSetHollow(id, v, false)) changed(d, id) }
             else MenuEntry(R.drawable.ic_g_ring, ctx.getString(R.string.graph_vertex_hollow)) { if (d.graphSetHollow(id, v, true)) changed(d, id) },
             MenuEntry(R.drawable.ic_g_loop, ctx.getString(R.string.graph_vertex_loop)) {
-                if (d.graphConnect(id, v.toUInt(), id, v, 0.0, 0.0, hollow, false, directed, false, 0.0) != null) changed(d, id)
+                if (d.graphConnect(id, v.toUInt(), id, v, 0.0, 0.0, hollow, false, directed, brush(), false, 0.0) != null) changed(d, id)
             },
             MenuEntry(R.drawable.ic_trash, ctx.getString(R.string.graph_vertex_delete), danger = true) { if (d.graphRemoveVertex(id, v.toUInt())) changed(d, id) },
         )
@@ -348,17 +378,102 @@ class GraphTool(private val ctx: Context) : GraphMode {
         val g = d.graphView(id) ?: return
         val ed = g.edges.getOrNull(e) ?: return
         val entries = ArrayList<MenuEntry>()
+        entries += MenuEntry(R.drawable.ic_m_text, ctx.getString(R.string.graph_label) + (if (ed.label.isEmpty()) "" else "\n" + ed.label)) {
+            askLabel(ed.label) { if (d.graphSetEdgeLabel(id, e.toUInt(), it, ed.side)) changed(d, id) }
+        }
+        if (ed.label.isNotEmpty()) {
+            entries += MenuEntry(R.drawable.ic_s_double_arrow, ctx.getString(R.string.graph_label_flip)) {
+                if (d.graphSetEdgeLabel(id, e.toUInt(), ed.label, -ed.side)) changed(d, id)
+            }
+        }
+        entries += MenuEntry(R.drawable.ic_s_segment, pair(R.string.graph_line, lineName(ed.line))) {
+            choose(R.string.graph_line, LINES, ed.line) { if (d.graphSetEdgeStyle(id, e, it, null, null)) changed(d, id) }
+        }
+        entries += MenuEntry(R.drawable.ic_s_arrow, pair(R.string.graph_head, tipName(ed.head))) {
+            choose(R.string.graph_head, TIPS, ed.head) { if (d.graphSetEdgeStyle(id, e, null, null, it)) changed(d, id) }
+        }
+        entries += MenuEntry(R.drawable.ic_s_arrow, pair(R.string.graph_tail, tipName(ed.tail))) {
+            choose(R.string.graph_tail, TIPS, ed.tail) { if (d.graphSetEdgeStyle(id, e, null, it, null)) changed(d, id) }
+        }
         if (!ed.isLoop) {
             entries += if (ed.curved) MenuEntry(R.drawable.ic_s_segment, ctx.getString(R.string.graph_edge_straight)) { if (d.graphSetEdge(id, e.toUInt(), false, ed.directed)) changed(d, id) }
             else MenuEntry(R.drawable.ic_s_quadratic, ctx.getString(R.string.graph_edge_curved)) { if (d.graphSetEdge(id, e.toUInt(), true, ed.directed)) changed(d, id) }
-        }
-        entries += if (ed.directed) MenuEntry(R.drawable.ic_s_segment, ctx.getString(R.string.graph_edge_no_arrow)) { if (d.graphSetEdge(id, e.toUInt(), ed.curved, false)) changed(d, id) }
-        else MenuEntry(R.drawable.ic_s_arrow, ctx.getString(R.string.graph_edge_arrow)) { if (d.graphSetEdge(id, e.toUInt(), ed.curved, true)) changed(d, id) }
-        if (ed.directed && !ed.isLoop) {
             entries += MenuEntry(R.drawable.ic_s_double_arrow, ctx.getString(R.string.graph_edge_reverse)) { if (d.graphReverseEdge(id, e.toUInt())) changed(d, id) }
         }
         entries += MenuEntry(R.drawable.ic_trash, ctx.getString(R.string.graph_edge_delete), danger = true) { if (d.graphRemoveEdge(id, e.toUInt())) changed(d, id) }
         list(ctx.getString(R.string.graph_edge_title), entries)
+    }
+
+    // ---------- choices ----------
+
+    private fun pair(title: Int, value: String) = ctx.getString(R.string.graph_pair, ctx.getString(title), value)
+
+    private fun shapeName(k: String) = ctx.getString(SHAPES.first { it.first == k }.second)
+    private fun lineName(k: String) = ctx.getString(LINES.first { it.first == k }.second)
+    private fun tipName(k: String) = ctx.getString(TIPS.first { it.first == k }.second)
+    private fun sizeName(z: Float) = ctx.getString(SIZES.minBy { kotlin.math.abs(it.first - z) }.second)
+
+    private fun shapeIcon(k: String) = when (k) {
+        "square" -> R.drawable.ic_s_square
+        "diamond" -> R.drawable.ic_s_polygon
+        "plain" -> R.drawable.ic_m_text
+        else -> R.drawable.ic_g_dot
+    }
+
+    /** A list of choices (key, name) with the current one ticked; `pick` gets the key. */
+    private fun choose(title: Int, options: List<Pair<String, Int>>, current: String, pick: (String) -> Unit) {
+        val entries = options.map { (key, name) ->
+            MenuEntry(when (key) {
+                "double", "hook", "filled", "arrow", "bar", "circle" -> R.drawable.ic_s_arrow
+                "round", "square", "diamond", "plain" -> shapeIcon(key)
+                else -> R.drawable.ic_s_segment
+            }, ctx.getString(name)) { pick(key) }
+        }
+        list(ctx.getString(title), entries, options.indexOfFirst { it.first == current })
+    }
+
+    /** A text box for a label; an empty text removes it. */
+    private fun askLabel(current: String, set: (String) -> Unit) {
+        val box = EditText(host.activity).apply {
+            setText(current)
+            setSelection(current.length)
+            hint = ctx.getString(R.string.graph_label_hint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setSingleLine()
+        }
+        AlertDialog.Builder(host.activity)
+            .setTitle(R.string.graph_label_title)
+            .setView(box)
+            .setPositiveButton(android.R.string.ok) { _, _ -> set(box.text.toString().trim()) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** New vertices: shape and size. */
+    private fun vertexBrushMenu(done: () -> Unit) {
+        list(ctx.getString(R.string.graph_new_vertices), listOf(
+            MenuEntry(shapeIcon(shape), pair(R.string.graph_shape, shapeName(shape))) {
+                choose(R.string.graph_shape, SHAPES, shape) { shape = it; save(); done() }
+            },
+            MenuEntry(R.drawable.ic_m_text_size, pair(R.string.graph_size, sizeName(vsize))) {
+                choose(R.string.graph_size, SIZES.map { it.first.toString() to it.second }, vsize.toString()) { vsize = it.toFloat(); save(); done() }
+            },
+        ))
+    }
+
+    /** New edges: line, head and tail. */
+    private fun edgeBrushMenu(done: () -> Unit) {
+        list(ctx.getString(R.string.graph_new_edges), listOf(
+            MenuEntry(R.drawable.ic_s_segment, pair(R.string.graph_line, lineName(line))) {
+                choose(R.string.graph_line, LINES, line) { line = it; save(); done() }
+            },
+            MenuEntry(R.drawable.ic_s_arrow, pair(R.string.graph_head, tipName(head))) {
+                choose(R.string.graph_head, TIPS, head) { head = it; save(); done() }
+            },
+            MenuEntry(R.drawable.ic_s_arrow, pair(R.string.graph_tail, tipName(tail))) {
+                choose(R.string.graph_tail, TIPS, tail) { tail = it; save(); done() }
+            },
+        ))
     }
 
     override fun options(done: () -> Unit) {
@@ -371,9 +486,8 @@ class GraphTool(private val ctx: Context) : GraphMode {
         entries += MenuEntry(if (curved) R.drawable.ic_s_quadratic else R.drawable.ic_s_segment, ctx.getString(if (curved) R.string.graph_edges_curved else R.string.graph_edges_straight)) {
             curved = !curved; save(); done()
         }
-        entries += MenuEntry(if (directed) R.drawable.ic_s_arrow else R.drawable.ic_s_segment, ctx.getString(if (directed) R.string.graph_edges_directed else R.string.graph_edges_undirected)) {
-            directed = !directed; save(); done()
-        }
+        entries += MenuEntry(shapeIcon(shape), ctx.getString(R.string.graph_new_vertices)) { vertexBrushMenu(done) }
+        entries += MenuEntry(R.drawable.ic_s_arrow, ctx.getString(R.string.graph_new_edges)) { edgeBrushMenu(done) }
         entries += MenuEntry(R.drawable.ic_m_cursor, ctx.getString(if (dragMoves) R.string.graph_drag_moves else R.string.graph_drag_draws)) {
             dragMoves = !dragMoves; save(); toast(hint()); done()
         }
@@ -394,6 +508,15 @@ class GraphTool(private val ctx: Context) : GraphMode {
                 cb?.setPrimaryClip(ClipData.newPlainText("TikZ", tikz))
                 toast(ctx.getString(R.string.graph_tikz_copied))
             }
+            entries += MenuEntry(R.drawable.ic_m_latex, ctx.getString(R.string.graph_xymatrix)) {
+                val xy = d.graphXymatrix(a)
+                if (xy == null) toast(ctx.getString(R.string.graph_not_matrix))
+                else {
+                    val cb = ctx.getSystemService(ClipboardManager::class.java)
+                    cb?.setPrimaryClip(ClipData.newPlainText("xymatrix", xy))
+                    toast(ctx.getString(R.string.graph_xymatrix_copied))
+                }
+            }
         }
         entries += MenuEntry(R.drawable.ic_plus, ctx.getString(R.string.graph_new)) {
             startNew = true
@@ -411,11 +534,13 @@ class GraphTool(private val ctx: Context) : GraphMode {
             Triple("grid", R.drawable.ic_grid, R.string.graph_layout_grid),
             Triple("tree", R.drawable.ic_g_tree, R.string.graph_layout_tree),
             Triple("bipartite", R.drawable.ic_g_bipartite, R.string.graph_layout_bipartite),
+            Triple("align", R.drawable.ic_grid, R.string.graph_layout_align),
         )
         list(ctx.getString(R.string.graph_layout), kinds.map { (k, icon, label) ->
             MenuEntry(icon, ctx.getString(label)) {
                 if (d.graphLayout(id, k)) changed(d, id)
                 else if (k == "bipartite") toast(ctx.getString(R.string.graph_not_bipartite))
+                else if (k == "align") toast(ctx.getString(R.string.graph_not_matrix))
                 done()
             }
         })
@@ -476,9 +601,18 @@ class GraphTool(private val ctx: Context) : GraphMode {
     }
 
     companion object {
+        val SHAPES = listOf("round" to R.string.graph_shape_round, "square" to R.string.graph_shape_square, "diamond" to R.string.graph_shape_diamond, "plain" to R.string.graph_shape_plain)
+        val SIZES = listOf(0.6f to R.string.graph_size_small, 1f to R.string.graph_size_normal, 2f to R.string.graph_size_large, 3f to R.string.graph_size_huge)
+        val LINES = listOf("solid" to R.string.graph_line_solid, "dashed" to R.string.graph_line_dashed, "dotted" to R.string.graph_line_dotted, "double" to R.string.graph_line_double, "wavy" to R.string.graph_line_wavy)
+        val TIPS = listOf("none" to R.string.graph_tip_none, "arrow" to R.string.graph_tip_arrow, "filled" to R.string.graph_tip_filled, "double" to R.string.graph_tip_double, "hook" to R.string.graph_tip_hook, "bar" to R.string.graph_tip_bar, "circle" to R.string.graph_tip_circle)
         const val PREF_HOLLOW = "graphHollow"
         const val PREF_CURVED = "graphCurved"
         const val PREF_DIRECTED = "graphDirected"
+        const val PREF_HEAD = "graphHead"
+        const val PREF_TAIL = "graphTail"
+        const val PREF_LINE = "graphLine"
+        const val PREF_SHAPE = "graphShape"
+        const val PREF_SIZE = "graphSize"
         const val PREF_DRAG_MOVES = "graphDragMoves"
     }
 }

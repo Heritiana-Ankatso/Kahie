@@ -30,7 +30,10 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/pdf" />
             </intent-filter>
-            <!-- .kahie notebooks (often reported as a generic binary or ZIP type). -->
+            <!-- .kahie notebooks. Android has no type for them, so file managers report them in
+                 different ways and each way needs its own filter (a path pattern is only checked
+                 with a type that matches, and many content URIs have no ".kahie" in them). -->
+            <!-- 1. A name ending in .kahie, whatever the type (file managers, file:// links). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -38,10 +41,24 @@
                 <data android:scheme="content" />
                 <data android:scheme="file" />
                 <data android:host="*" />
-                <data android:mimeType="application/octet-stream" />
-                <data android:mimeType="application/zip" />
+                <data android:mimeType="*/*" />
                 <data android:pathPattern=".*\\.kahie" />
                 <data android:pathPattern=".*\\..*\\.kahie" />
+                <data android:pathPattern=".*\\..*\\..*\\.kahie" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.kahie" />
+            </intent-filter>
+            <!-- 2. Our own type, and the generic types used by mail, Drive and Downloads, where the
+                 URI has no file name. A file that is not a notebook gets an error message. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/x-kahie" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
             </intent-filter>
         </activity>
         <provider

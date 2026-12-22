@@ -48,6 +48,9 @@ class LibraryScreen(
     private val host: Host,
 ) : Screen(activity) {
 
+    /** A notebook to export: its directory, its title and the folders it is filed in (outermost first). */
+    class ExportItem(val dir: String, val title: String, val folders: List<String>)
+
     /** What the library asks of the activity that owns the open notebook. */
     interface Host {
         /** The directory name of the open notebook. */
@@ -67,6 +70,11 @@ class LibraryScreen(
         /** Join a notebook someone shared for sync. */
         fun join()
         fun search()
+        /**
+         * Export these notebooks: one `.kahie` file for a single notebook, else one ZIP of `.kahie`
+         * files laid out like the folders they come from. `name` is the file's name without extension.
+         */
+        fun export(items: List<ExportItem>, name: String)
         /** The settings; `close` closes this screen first when the app is laid out again or a screen of the notebook opens. */
         fun settings(close: () -> Unit)
         /** Help and feedback (tutorials, tips, report a problem); `close` as for [settings]. */
@@ -74,6 +82,9 @@ class LibraryScreen(
     }
 
     private val prefs = activity.getSharedPreferences("kahie", Activity.MODE_PRIVATE)
+    /** Selecting several items to export them together; the nodes picked so far. */
+    private var selecting = false
+    private val picked = LinkedHashSet<String>()
     private var folder: String? = null
     private var showingTrash = false
     private var asList = prefs.getBoolean("libraryList", false)
@@ -115,8 +126,8 @@ class LibraryScreen(
     init {
         root.setOnDragListener { _, ev -> onDrag(ev) }
         dialog.setOnKeyListener { _, code, ev ->
-            if (code == KeyEvent.KEYCODE_BACK && ev.action == KeyEvent.ACTION_UP && (drawer != null || showingTrash || folder != null)) {
-                if (drawer != null) closeDrawer() else stepBack()
+            if (code == KeyEvent.KEYCODE_BACK && ev.action == KeyEvent.ACTION_UP && (drawer != null || selecting || showingTrash || folder != null)) {
+                if (drawer != null) closeDrawer() else if (selecting) stopSelecting() else stepBack()
                 true
             } else {
                 false
@@ -132,6 +143,7 @@ class LibraryScreen(
 
     override fun onBack() = when {
         drawer != null -> closeDrawer()
+        selecting -> stopSelecting()
         showingTrash || folder != null -> stepBack()
         else -> dismiss()
     }
@@ -172,11 +184,20 @@ class LibraryScreen(
         }
         val path = folder?.let { f -> library.path(f) + library.folders().filter { it.node == f } } ?: emptyList()
         titleView.text = if (path.isEmpty()) str(R.string.home) else title(path.last())
-        // Two icons only (search, options); the main action floats at the bottom end.
-        iconAction(R.drawable.ic_search, str(R.string.search)) { host.search() }
-        var options: View? = null
-        options = iconAction(R.drawable.ic_more, str(R.string.home_options)) { options?.let { showOptions(it) } }
-        floatingAction(icon = R.drawable.ic_plus, label = str(R.string.new_notebook)) { showNew() }
+        if (selecting) {
+            // Picking items to export: the count, select all, export; the leading button leaves.
+            setNav(R.drawable.ic_m_close, str(R.string.lib_select_done)) { stopSelecting() }
+            titleView.text = str(R.string.lib_selected, picked.size)
+            iconAction(R.drawable.ic_m_selection, str(R.string.lib_select_all)) { selectAllHere() }
+            iconAction(R.drawable.ic_m_export, str(R.string.lib_export)) { exportPicked() }
+            floatingAction(null)
+        } else {
+            // Two icons only (search, options); the main action floats at the bottom end.
+            iconAction(R.drawable.ic_search, str(R.string.search)) { host.search() }
+            var options: View? = null
+            options = iconAction(R.drawable.ic_more, str(R.string.home_options)) { options?.let { showOptions(it) } }
+            floatingAction(icon = R.drawable.ic_plus, label = str(R.string.new_notebook)) { showNew() }
+        }
         // Room under the last row for the floating button.
         body.setPadding(body.paddingLeft, body.paddingTop, body.paddingRight, px(96))
         if (path.isNotEmpty()) header.addView(breadcrumb(path))
@@ -245,6 +266,7 @@ class LibraryScreen(
                 render()
             },
             MenuEntry(R.drawable.ic_m_sort, str(R.string.lib_order)) { chooseOrder() },
+            MenuEntry(R.drawable.ic_m_selection, str(R.string.lib_select)) { startSelecting(null) },
             MenuEntry(R.drawable.ic_m_folder_new, str(R.string.lib_new_folder)) { newFolder() },
         )
         ListPopupWindow(activity).apply {
@@ -432,8 +454,9 @@ class LibraryScreen(
             val t = tile(e, w)
             t.isClickable = true
             t.contentDescription = title(e)
-            t.setOnClickListener { dismiss(); host.open(File(notebooksRoot, e.dir!!)) }
+            t.setOnClickListener { if (selecting) toggle(e) else { dismiss(); host.open(File(notebooksRoot, e.dir!!)) } }
             t.setOnLongClickListener { actionsFor(e); true }
+            if (selecting) markPicked(t, e)
             A11yActions.add(t, A11yActions.ACTIONS, str(R.string.lib_actions)) { actionsFor(e) }
             line.addView(t, LinearLayout.LayoutParams(w + px(20), ViewGroup.LayoutParams.WRAP_CONTENT))
         }
@@ -608,12 +631,14 @@ class LibraryScreen(
         v.isClickable = true
         v.contentDescription = title(e)
         v.setOnClickListener {
-            if (e.kind == LibraryKind.FOLDER) { folder = e.node; render() } else {
+            if (selecting) toggle(e)
+            else if (e.kind == LibraryKind.FOLDER) { folder = e.node; render() } else {
                 dismiss()
                 host.open(File(notebooksRoot, e.dir!!))
             }
         }
-        v.setOnLongClickListener { startDrag(v, e) }
+        v.setOnLongClickListener { if (selecting) false else startDrag(v, e) }
+        if (selecting) markPicked(v, e)
         targets += Target(v, e, crumb = false, crumbFolder = null)
         // TalkBack: the actions (move to a folder, colour…) and, where the order is the
         // user's, one step earlier or later, without dragging.
@@ -863,6 +888,8 @@ class LibraryScreen(
                 }
             },
             MenuEntry(R.drawable.ic_m_move_to, str(R.string.lib_move_to_folder)) { chooseFolder(e) },
+            MenuEntry(R.drawable.ic_m_export, str(R.string.lib_export)) { exportEntries(listOf(e)) },
+            MenuEntry(R.drawable.ic_m_selection, str(R.string.lib_select)) { startSelecting(e) },
             if (e.kind == LibraryKind.FOLDER) MenuEntry(R.drawable.ic_m_palette, str(R.string.folder_style)) {
                 FolderStyleDialog.show(activity, title(e), e.color?.toInt(), e.icon) { color, icon ->
                     library.setFolderStyle(e.node, color?.toUInt(), icon)
@@ -882,6 +909,78 @@ class LibraryScreen(
             .setAdapter(IconMenu.adapter(activity, entries)) { _, which -> entries[which].action() }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    // ---- Select and export ----------------------------------------------------------------
+
+    private fun startSelecting(first: LibraryEntry?) {
+        selecting = true
+        picked.clear()
+        first?.let { picked += it.node }
+        render()
+    }
+
+    private fun stopSelecting() {
+        selecting = false
+        picked.clear()
+        render()
+    }
+
+    private fun toggle(e: LibraryEntry) {
+        if (!picked.remove(e.node)) picked += e.node
+        render()
+    }
+
+    /** Everything on the screen (the folders and notebooks of this folder), or none if all are picked. */
+    private fun selectAllHere() {
+        val here = library.listInOrder(folder).map { it.node }
+        if (picked.containsAll(here)) picked.removeAll(here.toSet()) else picked.addAll(here)
+        render()
+    }
+
+    /** Show that [v] is picked: a soft accent behind it. */
+    private fun markPicked(v: View, e: LibraryEntry) {
+        val on = e.node in picked
+        v.isSelected = on
+        v.background = Ui.ripple(activity, 16f, if (on) Ui.rounded(activity, 16f, ACCENT_SOFT) else null)
+        v.contentDescription = if (on) str(R.string.lib_picked, title(e)) else title(e)
+    }
+
+    private fun exportPicked() {
+        // Picked items may be in other folders (the menu and the path move around while selecting).
+        val everything = library.list(null) + library.folders() + library.folders().flatMap { library.list(it.node) }
+        val all = everything.filter { it.node in picked }.distinctBy { it.node }
+        if (all.isEmpty()) {
+            android.widget.Toast.makeText(activity, str(R.string.lib_select_none), android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        stopSelecting()
+        exportEntries(all)
+    }
+
+    /**
+     * Export notebooks and folders (with everything inside them): a single notebook is one `.kahie`
+     * file, anything else one ZIP of `.kahie` files kept in their folders.
+     */
+    private fun exportEntries(entries: List<LibraryEntry>) {
+        val items = ArrayList<ExportItem>()
+        val seen = HashSet<String>()
+        fun add(e: LibraryEntry, above: List<String>) {
+            if (e.kind == LibraryKind.NOTEBOOK) {
+                val dir = e.dir ?: return
+                if (seen.add(dir)) items += ExportItem(dir, title(e), above)
+            } else {
+                library.listInOrder(e.node).forEach { add(it, above + title(e)) }
+            }
+        }
+        // A notebook picked on its own goes at the top of the archive; one inside a picked folder keeps the folder.
+        entries.forEach { add(it, emptyList()) }
+        if (items.isEmpty()) {
+            android.widget.Toast.makeText(activity, str(R.string.lib_export_empty), android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        val name = if (entries.size == 1) title(entries[0]) else str(R.string.lib_export_name)
+        host.export(items, name)
     }
 
     /** Notebook directories inside folder `node` (any depth). */
