@@ -18,11 +18,8 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.widget.CheckBox
 import android.widget.GridLayout
 import android.widget.LinearLayout
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import uniffi.nb_ffi.AttachmentBlock
@@ -189,7 +186,7 @@ class EditingUi(
         ink.partialEraser = prefs.getBoolean("partialEraser", false)
         ink.eraserEndPartial = prefs.getBoolean("eraserEndPartial", false)
         ink.sideButton = prefs.getInt("sideButton", 0)
-        // Stylus draws, finger erases by default; the choice is in the tool options.
+        // Stylus draws, finger erases by default; the choice is in Settings → Pen and touch.
         ink.fingerAction = FingerAction.fromPref(prefs.getInt(PREF_FINGER_ACTION, FingerAction.ERASE.pref))
         ink.stylusSeen = prefs.getBoolean(PREF_STYLUS_SEEN, false)
         ink.onStylusSeen = { prefs.edit().putBoolean(PREF_STYLUS_SEEN, true).apply() }
@@ -239,144 +236,8 @@ class EditingUi(
         ink.toolSettings.setPreset(ink.keyOf(ink.tool), i)
     }
 
-    // ---------- tool options (P1-10, P1-11) ----------
-
-    /** Tool, colour, width, eraser mode and stylus button mapping. `onDone` refreshes the toolbar. */
-    fun showToolOptions(onDone: () -> Unit) {
-        val box = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            val pad = (16 * dp).toInt()
-            setPadding(pad, pad / 2, pad, 0)
-        }
-        fun heading(res: Int) = TextView(activity).apply {
-            text = activity.getString(res); textSize = 13f; setTextColor(activity.getColor(R.color.kahie_on_surface_muted)); setPadding(0, (10 * dp).toInt(), 0, (4 * dp).toInt())
-            isAccessibilityHeading = true
-        }.also { box.addView(it) }
-        heading(R.string.tool)
-        val tools = listOf(
-            InkView.Tool.PEN to R.string.pen, InkView.Tool.PENCIL to R.string.pencil,
-            InkView.Tool.BRUSH to R.string.brush, InkView.Tool.HIGHLIGHTER to R.string.highlighter,
-        )
-        val group = RadioGroup(activity).apply { orientation = RadioGroup.HORIZONTAL }
-        for ((i, t) in tools.withIndex()) {
-            group.addView(RadioButton(activity).apply {
-                id = 1000 + i
-                text = activity.getString(t.second)
-                isChecked = ink.tool == t.first
-            })
-        }
-        // Each tool has its own width: the dots below follow the tool picked here.
-        var showWidth: () -> Unit = {}
-        group.setOnCheckedChangeListener { _, id -> tools.getOrNull(id - 1000)?.let { ink.clearSelection(); ink.tool = it.first; showWidth(); onDone() } }
-        box.addView(group)
-
-        heading(R.string.color)
-        val swatches = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        fun refreshSwatch(v: View) {
-            val hl = ink.tool == InkView.Tool.HIGHLIGHTER
-            (v.background as GradientDrawable).setColor(if (hl) ink.highlighterColor else ink.penColor)
-        }
-        val current = View(activity).apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke((1 * dp).toInt(), activity.getColor(R.color.kahie_divider)) }
-            layoutParams = LinearLayout.LayoutParams((36 * dp).toInt(), (36 * dp).toInt())
-            contentDescription = activity.getString(R.string.color)
-        }
-        refreshSwatch(current)
-        swatches.addView(current)
-        swatches.addView(TextView(activity).apply {
-            text = activity.getString(R.string.choose_color)
-            setPadding((12 * dp).toInt(), 0, 0, 0)
-            gravity = Gravity.CENTER_VERTICAL
-            minHeight = (36 * dp).toInt()
-            setTextColor(activity.getColor(R.color.kahie_accent))
-            setOnClickListener {
-                val hl = ink.tool == InkView.Tool.HIGHLIGHTER
-                pickColor(activity, if (hl) highlighterPalette else penPalette, R.string.color, allowDefault = false) { c ->
-                    if (c == null) return@pickColor
-                    if (hl) ink.highlighterColor = c else ink.penColor = c
-                    refreshSwatch(current)
-                    onDone()
-                }
-            }
-        })
-        box.addView(swatches)
-
-        heading(R.string.width)
-        val widthRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        val selected = activeWidthPreset()
-        val dots = ArrayList<View>()
-        for ((i, f) in widths.withIndex()) {
-            val dot = (4 + f * 7) * dp
-            // Theme colours: a hard-coded near-black dot vanished on the dark dialog.
-            val v = object : View(activity) {
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = activity.getColor(R.color.kahie_on_surface) }
-                val selPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = (activity.getColor(R.color.kahie_accent) and 0xFFFFFF) or 0x40000000 }
-                override fun onDraw(c: Canvas) {
-                    if (isSelected) c.drawCircle(width / 2f, height / 2f, width / 2f - 2 * dp, selPaint)
-                    c.drawCircle(width / 2f, height / 2f, dot.toFloat() / 2, paint)
-                }
-            }
-            v.isSelected = i == selected
-            v.contentDescription = activity.getString(R.string.width) + " " + (i + 1)
-            v.layoutParams = LinearLayout.LayoutParams((44 * dp).toInt(), (44 * dp).toInt())
-            v.setOnClickListener { setWidth(i); dots.forEachIndexed { k, d -> d.isSelected = k == i; d.invalidate() }; onDone() }
-            dots.add(v)
-            widthRow.addView(v)
-        }
-        showWidth = {
-            refreshSwatch(current)
-            val now = activeWidthPreset()
-            dots.forEachIndexed { k, d -> d.isSelected = k == now; d.invalidate() }
-        }
-        box.addView(widthRow)
-
-        heading(R.string.eraser)
-        box.addView(CheckBox(activity).apply {
-            text = activity.getString(R.string.partial_eraser)
-            isChecked = ink.partialEraser
-            setOnCheckedChangeListener { _, on -> ink.partialEraser = on; prefs.edit().putBoolean("partialEraser", on).apply() }
-        })
-        box.addView(CheckBox(activity).apply {
-            text = activity.getString(R.string.eraser_end_partial)
-            isChecked = ink.eraserEndPartial
-            setOnCheckedChangeListener { _, on -> ink.eraserEndPartial = on; prefs.edit().putBoolean("eraserEndPartial", on).apply() }
-        })
-        heading(R.string.side_button)
-        val side = RadioGroup(activity).apply { orientation = RadioGroup.VERTICAL }
-        for ((i, res) in listOf(R.string.side_button_erase, R.string.side_button_partial, R.string.side_button_none).withIndex()) {
-            side.addView(RadioButton(activity).apply { id = 2000 + i; text = activity.getString(res); isChecked = ink.sideButton == i })
-        }
-        side.setOnCheckedChangeListener { _, id -> ink.sideButton = id - 2000; prefs.edit().putInt("sideButton", id - 2000).apply() }
-        box.addView(side)
-
-        heading(R.string.finger)
-        val finger = RadioGroup(activity).apply { orientation = RadioGroup.VERTICAL }
-        val fingerChoices = listOf(
-            FingerAction.ERASE to R.string.finger_erase,
-            FingerAction.DRAW to R.string.finger_draw,
-            FingerAction.NAVIGATE to R.string.finger_navigate,
-        )
-        for ((a, res) in fingerChoices) {
-            finger.addView(RadioButton(activity).apply { id = 3000 + a.pref; text = activity.getString(res); isChecked = ink.fingerAction == a })
-        }
-        finger.setOnCheckedChangeListener { _, id ->
-            val a = FingerAction.fromPref(id - 3000)
-            ink.fingerAction = a
-            prefs.edit().putInt(PREF_FINGER_ACTION, a.pref).apply()
-        }
-        box.addView(finger)
-        box.addView(CheckBox(activity).apply {
-            text = activity.getString(R.string.finger_hold_lasso)
-            isChecked = ink.palm.holdEnabled
-            setOnCheckedChangeListener { _, on -> ink.palm.holdEnabled = on; prefs.edit().putBoolean(PREF_HOLD_LASSO, on).apply() }
-        })
-
-        AlertDialog.Builder(activity)
-            .setTitle(R.string.tool_options)
-            .setView(android.widget.ScrollView(activity).apply { addView(box) })
-            .setPositiveButton(android.R.string.ok) { _, _ -> onDone() }
-            .show()
-    }
+    // Tool options (P1-10, P1-11): the nib, colour, width and eraser mode are in the tool's own
+    // popup on the bar; the stylus button, eraser end, finger and hold-to-lasso in Settings → Pen and touch.
 
     // ---------- insert (P1-18, P1-19) ----------
 

@@ -28,4 +28,15 @@
     <string name="lan_code_wrong">Diso in-3 ny kaody, ka tsy mandeha intsony. Asehoy kaody vaovao.</string>
     <string name="lan_new_notebook">Tonga avy amin’ny fitaovana hafa ny “%1$s”.</string>
     <string name="lan_secret_lost">Tsy voavaky teto ny fifandraisana. Ampifandraiso indray amin’ny kaody.</string>
+    <string name="lan_browser">Sokafy amin’ny navigateur amin’ity Wi-Fi ity</string>
+    <string name="lan_browser_title">Ny kahie amin’ny navigateur</string>
+    <string name="lan_browser_message">Amin’ny solosaina na finday amin’ity Wi-Fi ity, sokafy ny iray amin’ireto adiresy ireto. Ny voalohany mamela ny navigateur hanoratra; ny faharoa mamela azy hijery fotsiny.\n\nRaha mbola misokatra eto ny Kahie, asehon’ny navigateur mivantana ny pejy ary tonga eto ny tsipika soratany. Tsy mandeha intsony ireo rohy rehefa tsindrianao ny Ajanony, na rehefa mihidy ny Kahie. Tsy voaafina izy ireo: ampiasao amin’ny Wi-Fi itokisanao ihany.</string>
+    <string name="lan_browser_write">Afaka manoratra: %1$s</string>
+    <string name="lan_browser_view">Jerena fotsiny: %1$s</string>
+    <string name="lan_browser_copy_write">Adikao ny rohy hanoratana</string>
+    <string name="lan_browser_copy_view">Adikao ny rohy hijerena</string>
+    <string name="lan_browser_copied">Voadika ny rohy</string>
+    <string name="lan_browser_stop">Ajanony</string>
+    <string name="lan_browser_no_address">Tsy manana adiresy Wi-Fi ity fitaovana ity amin’izao.</string>
+    <string name="lan_browser_needs_setup">Safidio aloha ny Hanomboka amin’ity fitaovana ity.</string>
 </resources>

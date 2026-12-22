@@ -16,6 +16,7 @@ mod docs;
 mod pair;
 pub(crate) mod registry;
 mod session;
+mod web;
 mod wire;
 
 use crate::CoreError;
@@ -44,6 +45,26 @@ pub trait LocalSyncListener: Send + Sync {
     /// The code shown here can no longer be used (expired, or too many wrong tries).
     fn on_pairing_ended(&self, wrong_tries: u32);
     fn on_error(&self, detail: String);
+    /// Where another device's pen is on page `page_id` of notebook `dir` (page units), while
+    /// someone writes there; `active` false: the pen left the page or was lifted for a while.
+    #[allow(clippy::too_many_arguments)]
+    fn on_presence(&self, dir: String, page_id: String, device: String, name: String, x: f64, y: f64, active: bool);
+}
+
+/// This device's pen, for the other devices.
+#[derive(Clone, Default)]
+pub(crate) struct PenAt {
+    pub(crate) dir: String,
+    pub(crate) page: String,
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+    pub(crate) active: bool,
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct Presence {
+    pub(crate) seq: u64,
+    pub(crate) at: Option<PenAt>,
 }
 
 pub(crate) struct Shared {
@@ -57,6 +78,11 @@ pub(crate) struct Shared {
     /// Addresses being connected to right now.
     dialing: Mutex<HashSet<String>>,
     pairing: Mutex<Option<pair::Pairing>>,
+    pub(crate) presence: Mutex<Presence>,
+    /// Browser links in use: token → what they may do (step 3).
+    pub(crate) hosting: Mutex<std::collections::HashMap<String, web::Role>>,
+    /// Pens of the browsers: client id → (pen, sequence number).
+    pub(crate) web_pens: Mutex<std::collections::HashMap<String, (web::WebPen, u64)>>,
 }
 
 impl Shared {
@@ -171,6 +197,9 @@ impl LocalSync {
             peers: Mutex::default(),
             dialing: Mutex::default(),
             pairing: Mutex::new(None),
+            presence: Mutex::default(),
+            hosting: Mutex::default(),
+            web_pens: Mutex::default(),
         });
         let listener: Arc<dyn LocalSyncListener> = Arc::from(listener);
         let (sh, li) = (shared.clone(), listener.clone());
@@ -232,6 +261,38 @@ impl LocalSync {
         *self.shared.pairing.lock().unwrap() = None;
     }
 
+    /// Where this device's pen is (page units) on page `page_id` of notebook directory `dir`;
+    /// `active` false when it is lifted or leaves the page. Sent to connected devices, at most
+    /// 20 times a second.
+    pub fn set_presence(&self, dir: String, page_id: String, x: f64, y: f64, active: bool) {
+        let mut p = self.shared.presence.lock().unwrap();
+        p.seq += 1;
+        p.at = Some(PenAt {
+            dir,
+            page: page_id,
+            x,
+            y,
+            active,
+        });
+    }
+
+    /// Let browsers on this network open the notebooks (step 3): returns the token of a link
+    /// `http://<address>:<port>/k/<token>/`. With `read_only`, the browser only looks.
+    pub fn start_hosting(&self, read_only: bool) -> String {
+        let token = web::new_token();
+        let role = if read_only { web::Role::View } else { web::Role::Edit };
+        let mut h = self.shared.hosting.lock().unwrap();
+        // One link of each kind at a time: a new one replaces the old.
+        h.retain(|_, r| *r != role);
+        h.insert(token.clone(), role);
+        token
+    }
+
+    /// Close every browser link (open pages in browsers stop updating).
+    pub fn stop_hosting(&self) {
+        self.shared.hosting.lock().unwrap().clear();
+    }
+
     /// Stop listening and close every connection.
     pub fn stop(&self) {
         self.shared.stop.store(true, Ordering::Relaxed);
@@ -288,6 +349,11 @@ fn incoming(mut s: TcpStream, sh: Arc<Shared>, li: Arc<dyn LocalSyncListener>) {
         if let Ok(Some(ch)) = wire::accept(&mut s, &sh.secret) {
             let _ = s.set_read_timeout(None);
             session::run(s, ch, sh, li);
+        }
+    } else if &magic == b"GET " {
+        if !sh.hosting.lock().unwrap().is_empty() {
+            let _ = s.set_read_timeout(Some(Duration::from_secs(10)));
+            web::serve(s, magic, sh, li);
         }
     } else if &magic == wire::MAGIC_PAIR {
         let code = match sh.pairing.lock().unwrap().as_ref() {

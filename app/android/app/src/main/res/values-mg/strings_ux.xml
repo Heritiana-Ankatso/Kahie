@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Malagasy: draft, to be checked. -->
+<resources>
+    <string name="settings_cat_pen">Penina sy fikasihana</string>
+    <string name="settings_cat_toolbar">Fitaovana sy loko</string>
+    <string name="settings_cat_appearance">Endrika sy fiteny</string>
+    <string name="settings_cat_sync">Fampifandraisana sy tahiry</string>
+    <string name="settings_cat_updates">Môdiola sy fanavaozana</string>
+    <string name="settings_cat_help">Fanampiana sy fitarainana</string>
+    <string name="settings_sync_explain">Ny mpizara relay sy ny teny miafina azy dia ampiasain\'ny kahie rehetra zarainao. Ny tahiry dia mandika ny kahienao rehetra ao amin\'ny lahatahiry safidinao.</string>
+    <string name="settings_toolbar_explain">Mba hisafidianana sy handaminana ny fitaovana eo amin\'ny bara, sokafy kahie iray dia Hafa → Hanamboatra ny bara.</string>
+    <string name="settings_saved">Voatahiry ny fandrindrana</string>
+    <string name="more_notebook">Ity kahie ity</string>
+    <string name="more_view">Fijery</string>
+    <string name="notebook_options">Safidin\'ny kahie</string>
+    <string name="page_options">Safidin\'ny pejy</string>
+    <string name="help_feedback">Fanampiana sy fitarainana</string>
+    <string name="new_what">Vaovao</string>
+    <string name="new_blank">Kahie banga</string>
+    <string name="new_from_template">Avy amin\'ny modely</string>
+    <string name="new_from_pdf">Avy amin\'ny PDF</string>
+    <string name="focus_mode_hint">Fomba mifantoka: miafina ny bara. Tsindrio ny bokotra fivoahana na Miverina mba hamerenana azy.</string>
+    <string name="settings_close">Hidio</string>
+    <string name="settings_numbering">Fanisana ny lisitra</string>
+    <string name="share_export">Hizara sy hamoaka</string>
+</resources>

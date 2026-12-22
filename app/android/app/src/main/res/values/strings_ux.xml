@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Design pass (2026-12-21): one place for each feature. See docs/ux-audit.md. -->
+<resources>
+    <string name="settings_cat_pen">Pen and touch</string>
+    <string name="settings_cat_toolbar">Toolbar and colours</string>
+    <string name="settings_cat_appearance">Appearance and language</string>
+    <string name="settings_cat_sync">Sync and backup</string>
+    <string name="settings_cat_updates">Modules and updates</string>
+    <string name="settings_cat_help">Help and feedback</string>
+    <string name="settings_sync_explain">The relay server and its token are used by every notebook you share. The backup copies all your notebooks to a folder you choose.</string>
+    <string name="settings_toolbar_explain">To choose and order the tools on the bar, or set up the quick toolbox, open a notebook and use More → Customize toolbar.</string>
+    <string name="settings_saved">Settings saved</string>
+    <string name="more_notebook">This notebook</string>
+    <string name="more_view">View</string>
+    <string name="notebook_options">Notebook options</string>
+    <string name="page_options">Page options</string>
+    <string name="help_feedback">Help and feedback</string>
+    <string name="new_what">New</string>
+    <string name="new_blank">Blank notebook</string>
+    <string name="new_from_template">From a template</string>
+    <string name="new_from_pdf">From a PDF</string>
+    <string name="focus_mode_hint">Focus mode: the bars are hidden. Tap the pill’s exit button or press Back to bring them back.</string>
+    <string name="settings_close">Close</string>
+    <string name="settings_numbering">List numbering</string>
+    <string name="share_export">Share and export</string>
+</resources>

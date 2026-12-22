@@ -28,4 +28,15 @@
     <string name="lan_code_wrong">The code was typed wrong 3 times, so it no longer works. Show a new one.</string>
     <string name="lan_new_notebook">“%1$s” arrived from another device.</string>
     <string name="lan_secret_lost">The pairing could not be read on this device. Pair it again with a code.</string>
+    <string name="lan_browser">Open in a browser on this Wi-Fi</string>
+    <string name="lan_browser_title">Notebooks in a browser</string>
+    <string name="lan_browser_message">On a computer or phone on this Wi-Fi, open one of these addresses. The first lets the browser write; the second only lets it look.\n\nWhile Kahie is open here, the browser shows the pages live and its strokes arrive here. The links stop working when you press Stop, or when Kahie closes. They are not encrypted: only use them on a Wi-Fi you trust.</string>
+    <string name="lan_browser_write">Can write: %1$s</string>
+    <string name="lan_browser_view">Read only: %1$s</string>
+    <string name="lan_browser_copy_write">Copy the writing link</string>
+    <string name="lan_browser_copy_view">Copy the read-only link</string>
+    <string name="lan_browser_copied">Link copied</string>
+    <string name="lan_browser_stop">Stop</string>
+    <string name="lan_browser_no_address">This device has no Wi-Fi address right now.</string>
+    <string name="lan_browser_needs_setup">Choose Start with this device first.</string>
 </resources>

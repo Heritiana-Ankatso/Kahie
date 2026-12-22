@@ -28,4 +28,15 @@
     <string name="lan_code_wrong">Le code a été mal tapé 3 fois, il ne fonctionne plus. Affichez-en un nouveau.</string>
     <string name="lan_new_notebook">« %1$s » est arrivé d’un autre appareil.</string>
     <string name="lan_secret_lost">L’association n’a pas pu être lue sur cet appareil. Associez-le de nouveau avec un code.</string>
+    <string name="lan_browser">Ouvrir dans un navigateur sur ce Wi-Fi</string>
+    <string name="lan_browser_title">Les cahiers dans un navigateur</string>
+    <string name="lan_browser_message">Sur un ordinateur ou un téléphone de ce Wi-Fi, ouvrez l’une de ces adresses. La première permet au navigateur d’écrire ; la seconde seulement de regarder.\n\nTant que Kahie est ouvert ici, le navigateur montre les pages en direct et ses traits arrivent ici. Les liens cessent de fonctionner quand vous appuyez sur Arrêter, ou quand Kahie se ferme. Ils ne sont pas chiffrés : utilisez-les seulement sur un Wi-Fi de confiance.</string>
+    <string name="lan_browser_write">Peut écrire : %1$s</string>
+    <string name="lan_browser_view">Lecture seule : %1$s</string>
+    <string name="lan_browser_copy_write">Copier le lien pour écrire</string>
+    <string name="lan_browser_copy_view">Copier le lien en lecture seule</string>
+    <string name="lan_browser_copied">Lien copié</string>
+    <string name="lan_browser_stop">Arrêter</string>
+    <string name="lan_browser_no_address">Cet appareil n’a pas d’adresse Wi-Fi pour le moment.</string>
+    <string name="lan_browser_needs_setup">Choisissez d’abord Commencer avec cet appareil.</string>
 </resources>

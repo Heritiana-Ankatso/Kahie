@@ -60,12 +60,17 @@ class LibraryScreen(
         fun renameNotebook(dir: String, title: String)
         /** The notebook in `dir` went to the trash (the activity opens another if it was open). */
         fun deleted(dirs: List<String>)
-        fun more()
+        /** New notebook from a template (built in or saved). */
+        fun newFromTemplate()
+        /** Open a `.kahie` file as a new notebook. */
+        fun importKahie()
+        /** Join a notebook someone shared for sync. */
+        fun join()
         fun search()
-        /** The settings dialog; `close` closes this screen first when the app is laid out again. */
+        /** The settings; `close` closes this screen first when the app is laid out again or a screen of the notebook opens. */
         fun settings(close: () -> Unit)
-        fun tutorials()
-        fun report()
+        /** Help and feedback (tutorials, tips, report a problem); `close` as for [settings]. */
+        fun help(close: () -> Unit)
     }
 
     private val prefs = activity.getSharedPreferences("kahie", Activity.MODE_PRIVATE)
@@ -171,7 +176,7 @@ class LibraryScreen(
         iconAction(R.drawable.ic_search, str(R.string.search)) { host.search() }
         var options: View? = null
         options = iconAction(R.drawable.ic_more, str(R.string.home_options)) { options?.let { showOptions(it) } }
-        floatingAction(icon = R.drawable.ic_plus, label = str(R.string.new_notebook)) { dismiss(); host.newNotebook(folder) }
+        floatingAction(icon = R.drawable.ic_plus, label = str(R.string.new_notebook)) { showNew() }
         // Room under the last row for the floating button.
         body.setPadding(body.paddingLeft, body.paddingTop, body.paddingRight, px(96))
         if (path.isNotEmpty()) header.addView(breadcrumb(path))
@@ -209,7 +214,29 @@ class LibraryScreen(
     private fun newFolder() =
         ask(R.string.lib_new_folder, "") { t -> if (t.isNotEmpty()) { library.addFolder(folder, t); render() } }
 
-    /** The header's options: list or grid, order, new folder, the open notebook's own actions. */
+    /**
+     * The *New* button's choices, every way a notebook starts, in one place (design pass 2026-12-21):
+     * blank, from a template, from a PDF, from a `.kahie` file, or by joining a shared one. Before,
+     * the button made a blank notebook, the PDF was in the header's options and the rest in the
+     * open notebook's menu.
+     */
+    private fun showNew() {
+        val f = folder
+        val entries = listOf(
+            MenuEntry(R.drawable.ic_m_page, str(R.string.new_blank)) { dismiss(); host.newNotebook(f) },
+            MenuEntry(R.drawable.ic_m_template, str(R.string.new_from_template)) { dismiss(); host.newFromTemplate() },
+            MenuEntry(R.drawable.ic_m_import_pdf, str(R.string.new_from_pdf)) { dismiss(); host.importPdf(f) },
+            MenuEntry(R.drawable.ic_m_import, str(R.string.import_kahie)) { dismiss(); host.importKahie() },
+            MenuEntry(R.drawable.ic_m_sync_join, str(R.string.sync_join)) { dismiss(); host.join() },
+            MenuEntry(R.drawable.ic_m_folder_new, str(R.string.lib_new_folder)) { newFolder() },
+        )
+        android.app.AlertDialog.Builder(activity)
+            .setTitle(R.string.new_what)
+            .setAdapter(IconMenu.adapter(activity, entries)) { _, i -> entries[i].action() }
+            .show()
+    }
+
+    /** The header's options: how the library is shown (list or grid, order) and a new folder. */
     private fun showOptions(anchor: View) {
         val entries = listOf(
             MenuEntry(if (asList) R.drawable.ic_grid else R.drawable.ic_list, str(if (asList) R.string.home_view_grid else R.string.home_view_list)) {
@@ -219,8 +246,6 @@ class LibraryScreen(
             },
             MenuEntry(R.drawable.ic_m_sort, str(R.string.lib_order)) { chooseOrder() },
             MenuEntry(R.drawable.ic_m_folder_new, str(R.string.lib_new_folder)) { newFolder() },
-            MenuEntry(R.drawable.ic_m_import_pdf, str(R.string.lib_import_pdf)) { dismiss(); host.importPdf(folder) },
-            MenuEntry(R.drawable.ic_m_notebooks, str(R.string.home_notebook_actions)) { dismiss(); host.more() },
         )
         ListPopupWindow(activity).apply {
             anchorView = anchor
@@ -291,14 +316,9 @@ class LibraryScreen(
             closeDrawer(animate = false)
             host.settings { dismiss() }
         })
-        list.addView(menuRow(R.drawable.ic_m_tutorial, str(R.string.tutorials), false) {
+        list.addView(menuRow(R.drawable.ic_m_help, str(R.string.help_feedback), false) {
             closeDrawer(animate = false)
-            dismiss()
-            host.tutorials()
-        })
-        list.addView(menuRow(R.drawable.ic_m_report, str(R.string.report_problem), false) {
-            closeDrawer(animate = false)
-            host.report()
+            host.help { dismiss() }
         })
         return ScrollView(activity).apply {
             isVerticalScrollBarEnabled = false

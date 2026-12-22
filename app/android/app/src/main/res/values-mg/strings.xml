@@ -194,7 +194,7 @@
     <string name="plot_same_scale">Refy mitovy</string>
     <string name="plot_grid_axes">Takelaka sy famaky</string>
     <string name="plot_white_background">Ambadika fotsy (manafina ny tsipiky ny taratasy)</string>
-    <string name="plot_empty_hint">Soraty ny fiasa iray, ohatra y = x^2 - 2</string>
+    <string name="plot_empty_hint">Raha tsy misy fiasa, OK dia mampiditra takelaka sy famaky foana. Na soraty ny fiasa iray, ohatra y = x^2 - 2</string>
     <string name="plot_line_error">Andalana %1$d: %2$s</string>
     <string name="plot_preview">Topimason’ny sary</string>
     <string name="plot_analyse">Hamakafaka…</string>
@@ -339,7 +339,7 @@
     <string name="tip_pdf">Manorata eo amin\'ny PDF. Ny + dia manampy pejy fotsy aorian\'ity; Hafa → Soratra ao amin\'ny PDF no maka ny soratra.</string>
     <string name="tutorial_step">Dingana %1$d amin\'ny %2$d: %3$s</string>
     <string name="tutorial_skip">Ajanony</string>
-    <string name="tutorial_done">Arahabaina! Azonao averina ireo fianarana ao amin\'ny Hafa → Fianarana.</string>
+    <string name="tutorial_done">Arahabaina! Azonao averina ireo fianarana ao amin\'ny Hafa → Fanampiana sy fitarainana → Fianarana.</string>
     <string name="tut_write_title">Manoratra sy mamafa</string>
     <string name="tut_write_1">Manorata teny iray amin\'ny pejy amin\'ny penina.</string>
     <string name="tut_write_2">Safidio ny famafana ao amin\'ny fitaovana.</string>
@@ -348,9 +348,9 @@
     <string name="tut_org_title">Handamina pejy sy kahie</string>
     <string name="tut_org_1">Manampia pejy amin\'ny + eo akaikin\'ny laharan\'ny pejy.</string>
     <string name="tut_org_2">Sokafy ny lisitry ny pejy: Hafa → Pejy.</string>
-    <string name="tut_org_3">Mamorona kahie: Hafa → Kahie → Kahie vaovao.</string>
+    <string name="tut_org_3">Mamorona kahie: tsindrio ny zana-tsipika miverina eo ambony ankavia, avy eo Kahie vaovao → Kahie banga.</string>
     <string name="tut_pdf_title">Manamarika PDF</string>
-    <string name="tut_pdf_1">Sokafy PDF iray: Hafa → Kahie → Hampiditra PDF, na andramo ny ohatra.</string>
+    <string name="tut_pdf_1">Sokafy PDF iray: tsindrio ny zana-tsipika miverina eo ambony ankavia, avy eo Kahie vaovao → Avy amin\'ny PDF, na andramo ny ohatra.</string>
     <string name="tut_pdf_2">Safidio ny fanamarihana dia tariho eo ambonin\'ny andalana iray.</string>
     <string name="tut_pdf_3">Safidio ny penina dia manorata valiny eo amin\'ny PDF.</string>
     <string name="tut_pdf_4">Mila toerana? Manampia pejy fotsy aorian\'ity amin\'ny +.</string>

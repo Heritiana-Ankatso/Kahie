@@ -387,6 +387,72 @@ impl Docs {
         Ok(dir)
     }
 
+    /// Versions of the documents open right now (cheap: no file is read), for fast pushes.
+    pub(crate) fn live_inventory(&self) -> BTreeMap<String, VersionVector> {
+        let mut out = BTreeMap::new();
+        let by_dir: HashMap<PathBuf, &String> = self
+            .state
+            .known
+            .iter()
+            .map(|(sid, d)| (self.root.join(d), sid))
+            .collect();
+        for (dir, nb) in registry::live_notebooks() {
+            if let Some(sid) = by_dir.get(Path::new(&dir)) {
+                out.insert(format!("o/{sid}"), nb.state.lock().unwrap().nb.version());
+            }
+        }
+        for (path, page) in registry::live_pages() {
+            let p = Path::new(&path);
+            let (Some(parent), Some(stem)) = (p.parent(), p.file_stem().and_then(|s| s.to_str())) else {
+                continue;
+            };
+            if let Some(sid) = by_dir.get(parent) {
+                out.insert(format!("p/{sid}/{stem}"), page.state.lock().unwrap().doc.version());
+            }
+        }
+        out
+    }
+
+    /// Notebooks for a browser: sync id, title and page ids in reading order.
+    pub(crate) fn web_notebooks(&mut self) -> Vec<(String, String, Vec<String>)> {
+        let mut out = vec![];
+        for (sid, name) in self.notebooks() {
+            let dir = self.root.join(&name);
+            let title = crate::library::read_title(&dir).unwrap_or_default();
+            let pages = match registry::notebook(&dir.to_string_lossy()) {
+                Some(live) => live.state.lock().unwrap().nb.page_ids(),
+                None => load_chunks(&dir.join("notebook.db"))
+                    .and_then(|c| {
+                        let refs: Vec<&[u8]> = c.iter().map(Vec::as_slice).collect();
+                        CrdtNotebook::load(&refs, 1).ok().map(|nb| nb.page_ids())
+                    })
+                    .unwrap_or_default(),
+            };
+            out.push((sid, title, pages));
+        }
+        out.sort_by_key(|a| a.1.to_lowercase());
+        out
+    }
+
+    /// File of page `page` of notebook `sid`.
+    pub(crate) fn page_path(&self, sid: &str, page: &str) -> Option<PathBuf> {
+        Some(self.dir_of(sid)?.join(format!("{page}.kpage")))
+    }
+
+    /// Sync id of a notebook directory (by its name).
+    pub(crate) fn sid_of(&self, dir: &str) -> Option<String> {
+        self.state
+            .known
+            .iter()
+            .find(|(_, d)| d.as_str() == dir)
+            .map(|(s, _)| s.clone())
+    }
+
+    /// Directory name of a notebook (by its sync id).
+    pub(crate) fn dir_of_sid(&self, sid: &str) -> Option<String> {
+        self.state.known.get(sid).cloned()
+    }
+
     /// Sync ids of notebooks removed for good on this device.
     pub(crate) fn gone(&self) -> Vec<String> {
         self.state.gone.iter().cloned().collect()

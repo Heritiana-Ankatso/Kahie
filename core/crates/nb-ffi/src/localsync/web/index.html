@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="referrer" content="no-referrer">
+<title>Kahie</title>
+<style>
+  :root { --accent: #2f6fde; --bg: #e9ebef; --fg: #1d2230; --muted: #5b6273; --bar: #ffffff; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #15171c; --fg: #e8eaf0; --muted: #a3a9b7; --bar: #20232a; } }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 15px/1.4 system-ui, sans-serif; }
+  header { position: fixed; inset: 0 0 auto 0; height: 52px; display: flex; align-items: center; gap: 6px; padding: 0 10px; background: var(--bar); box-shadow: 0 1px 3px rgba(0,0,0,.15); z-index: 2; }
+  header h1 { font-size: 16px; margin: 0 8px 0 4px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  button { font: inherit; color: inherit; background: transparent; border: 1px solid transparent; border-radius: 8px; min-width: 40px; min-height: 40px; padding: 0 10px; cursor: pointer; }
+  button:hover { background: rgba(127,127,127,.12); }
+  button.on { border-color: var(--accent); color: var(--accent); }
+  .swatch { width: 28px; min-width: 28px; height: 28px; min-height: 28px; border-radius: 50%; padding: 0; border: 2px solid transparent; }
+  .swatch.on { border-color: var(--fg); }
+  #status { font-size: 12px; color: var(--muted); margin-left: 4px; white-space: nowrap; }
+  main { position: fixed; inset: 52px 0 0 0; overflow: auto; }
+  #list { max-width: 720px; margin: 16px auto; padding: 0 12px; }
+  .nb { background: var(--bar); border-radius: 12px; padding: 12px 14px; margin: 10px 0; }
+  .nb h2 { font-size: 16px; margin: 0 0 8px; }
+  .nb button { border: 1px solid rgba(127,127,127,.35); margin: 0 6px 6px 0; }
+  canvas { position: fixed; inset: 52px 0 0 0; touch-action: none; display: block; }
+  .hide { display: none !important; }
+  .note { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <button id="back" class="hide" aria-label="Notebooks">&#8592;</button>
+  <h1 id="title">Kahie</h1>
+  <span id="tools" class="hide">
+    <button id="t-pen" class="on" aria-label="Pen">Pen</button>
+    <button id="t-hl" aria-label="Highlighter">Highlighter</button>
+    <button id="t-eraser" aria-label="Eraser">Eraser</button>
+    <span id="colors"></span>
+  </span>
+  <button id="prev" class="hide" aria-label="Previous page">&#8249;</button>
+  <span id="pageno" class="hide"></span>
+  <button id="next" class="hide" aria-label="Next page">&#8250;</button>
+  <span id="status"></span>
+</header>
+<main id="home"><div id="list"><p class="note">Connecting to the tablet…</p></div></main>
+<canvas id="page" class="hide"></canvas>
+<script src="app.js"></script>
+</body>
+</html>

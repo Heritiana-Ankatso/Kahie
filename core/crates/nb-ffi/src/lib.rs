@@ -573,7 +573,7 @@ const COMPACT_AFTER: i64 = 500;
 
 impl State {
     /// Apply a command and write it to storage.
-    fn commit(&mut self, op: Op) -> bool {
+    pub(crate) fn commit(&mut self, op: Op) -> bool {
         let changed = self.doc.apply(&op);
         self.persist();
         changed
@@ -2099,6 +2099,35 @@ mod tests {
             doc.set_plot(id, vec![], 0.0, 1.0, 0.0, 1.0).unwrap(),
             "no expression deletes"
         );
+        assert!(doc.plot_blocks().is_empty());
+    }
+
+    #[test]
+    fn empty_frame_plot() {
+        // The plot dialog's empty frame: no function, only the `background none` settings
+        // line, so the plot is kept (no lines at all deletes it) and draws grid and axes.
+        let doc = PageDoc::new_in_memory();
+        let frame = vec!["background none".to_string()];
+        let id = doc
+            .add_plot(0.0, 0.0, 360.0, 270.0, frame.clone(), -5.0, 5.0, -3.75, 3.75)
+            .unwrap();
+        let b = doc.plot_blocks().into_iter().find(|b| b.id == id).unwrap();
+        assert!(b.axes && !b.opaque);
+        assert!(b.errors.iter().all(String::is_empty));
+        assert!(b.curves.iter().all(Vec::is_empty));
+        assert!(b.x_step > 0.0 && b.y_step > 0.0);
+        let p = doc
+            .plot_preview(360.0, 270.0, frame.clone(), -5.0, 5.0, -3.75, 3.75)
+            .unwrap();
+        assert!(p.axes && p.errors.iter().all(String::is_empty));
+        // Editing keeps it; a function can be added later; no lines still deletes.
+        assert!(doc.set_plot(id.clone(), frame, -10.0, 10.0, -7.5, 7.5).unwrap());
+        assert_eq!(doc.plot_blocks().len(), 1);
+        assert!(doc
+            .set_plot(id.clone(), vec!["y = x".into()], -10.0, 10.0, -7.5, 7.5)
+            .unwrap());
+        assert_eq!(doc.plot_blocks()[0].curves[0].len(), 1);
+        assert!(doc.set_plot(id, vec![], -10.0, 10.0, -7.5, 7.5).unwrap());
         assert!(doc.plot_blocks().is_empty());
     }
 
