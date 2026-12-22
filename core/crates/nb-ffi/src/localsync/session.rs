@@ -12,7 +12,7 @@
 //! [`PUSH_EVERY`] (sooner after an inventory), sends what the other lacks (`updates_since`).
 //! Merging is the CRDT's job, so a change received twice or out of order does no harm.
 
-use super::docs::{Changed, Docs, NotebookMeta};
+use super::docs::{Changed, NotebookMeta};
 use super::wire::{self, hex, unhex, Channel};
 use super::{LocalSyncListener, Shared};
 use loro::VersionVector;
@@ -30,6 +30,8 @@ const INVENTORY_EVERY: Duration = Duration::from_secs(if cfg!(test) { 1 } else {
 /// A document the other device still lacks after this many sends is left alone for the rest of
 /// the connection (it refused it, e.g. a notebook it removed for good).
 const MAX_TRIES: u32 = 3;
+/// No message (not even the periodic inventory) for this long: the other device is gone.
+const SILENT_LIMIT: Duration = Duration::from_secs(if cfg!(test) { 10 } else { 70 });
 
 #[derive(Serialize, Deserialize)]
 struct Hello {
@@ -97,19 +99,27 @@ fn decode_part(m: &[u8]) -> Option<Part> {
     })
 }
 
+/// An update being received: parts so far, the sender's version, the bytes.
+type Assembling = (u32, Option<Vec<u8>>, Vec<u8>);
+
 pub(crate) struct Session {
     pub(crate) peer_device: String,
     pub(crate) peer_name: String,
 }
 
 /// Run a connection until it fails or the node stops. Returns why it ended.
-pub(crate) fn run(stream: TcpStream, mut ch: Channel, shared: Arc<Shared>, listener: Arc<dyn LocalSyncListener>) -> String {
-    let Ok(mut reader) = stream.try_clone() else { return "socket error".into() };
+pub(crate) fn run(stream: TcpStream, ch: Channel, shared: Arc<Shared>, listener: Arc<dyn LocalSyncListener>) -> String {
+    let Ok(mut reader) = stream.try_clone() else {
+        return "socket error".into();
+    };
     let mut writer = stream;
     let _ = writer.set_nodelay(true);
     // Reading happens on its own thread so that a big incoming update never stops uploads.
     let (tx, rx) = mpsc::channel::<Result<Vec<u8>, String>>();
-    let mut rx_key = std::mem::replace(&mut ch.rx, wire::Sealer::placeholder());
+    let Channel {
+        tx: mut tx_key,
+        rx: mut rx_key,
+    } = ch;
     std::thread::Builder::new()
         .name("kahie-lan-read".into())
         .spawn(move || loop {
@@ -120,7 +130,6 @@ pub(crate) fn run(stream: TcpStream, mut ch: Channel, shared: Arc<Shared>, liste
             }
         })
         .ok();
-    let mut tx_key = ch.tx;
     let send = |w: &mut TcpStream, k: &mut wire::Sealer, m: &[u8]| wire::send(w, k, m);
 
     let hello = Hello {
@@ -137,11 +146,12 @@ pub(crate) fn run(stream: TcpStream, mut ch: Channel, shared: Arc<Shared>, liste
     let mut peer_gone: Vec<String> = vec![];
     let mut peer_meta: BTreeMap<String, NotebookMeta> = BTreeMap::new();
     let mut tries: HashMap<String, u32> = HashMap::new();
-    let mut assembling: HashMap<String, (u32, Option<Vec<u8>>, Vec<u8>)> = HashMap::new();
+    let mut assembling: HashMap<String, Assembling> = HashMap::new();
     let mut have_inventory = false;
     let mut last_inventory: Option<Instant> = None;
     let mut last_push = Instant::now();
     let mut push_now = false;
+    let mut last_rx = Instant::now();
 
     let result = loop {
         if shared.stop.load(Ordering::Relaxed) {
@@ -187,9 +197,15 @@ pub(crate) fn run(stream: TcpStream, mut ch: Channel, shared: Arc<Shared>, liste
                     continue;
                 }
                 *t += 1;
-                let Some(bytes) = shared.docs.lock().unwrap().updates_for(&key, &known) else { continue };
+                let Some(bytes) = shared.docs.lock().unwrap().updates_for(&key, &known) else {
+                    continue;
+                };
                 let vv = local.encode();
-                let chunks: Vec<&[u8]> = if bytes.is_empty() { vec![&[][..]] } else { bytes.chunks(PART).collect() };
+                let chunks: Vec<&[u8]> = if bytes.is_empty() {
+                    vec![&[][..]]
+                } else {
+                    bytes.chunks(PART).collect()
+                };
                 let count = chunks.len() as u32;
                 for (i, c) in chunks.into_iter().enumerate() {
                     let m = encode_part(&key, i as u32, count, (i == 0).then_some(&vv[..]), c);
@@ -209,15 +225,23 @@ pub(crate) fn run(stream: TcpStream, mut ch: Channel, shared: Arc<Shared>, liste
                 break e;
             }
         }
+        if last_rx.elapsed() > SILENT_LIMIT {
+            break "the other device stopped answering".into();
+        }
         let msg = match rx.recv_timeout(Duration::from_millis(100)) {
-            Ok(Ok(m)) => m,
+            Ok(Ok(m)) => {
+                last_rx = Instant::now();
+                m
+            }
             Ok(Err(e)) => break e,
             Err(mpsc::RecvTimeoutError::Timeout) => continue,
             Err(mpsc::RecvTimeoutError::Disconnected) => break "connection closed".into(),
         };
         match msg.first() {
             Some(1) => {
-                let Ok(h) = serde_json::from_slice::<Hello>(&msg[1..]) else { break "bad hello".into() };
+                let Ok(h) = serde_json::from_slice::<Hello>(&msg[1..]) else {
+                    break "bad hello".into();
+                };
                 if h.device == shared.device || !shared.claim(&h.device, &h.name) {
                     break "already connected".into();
                 }
@@ -228,9 +252,13 @@ pub(crate) fn run(stream: TcpStream, mut ch: Channel, shared: Arc<Shared>, liste
                 listener.on_peers(shared.peer_names());
             }
             Some(2) if session.is_some() => {
-                let Ok(inv) = serde_json::from_slice::<Inventory>(&msg[1..]) else { break "bad inventory".into() };
+                let Ok(inv) = serde_json::from_slice::<Inventory>(&msg[1..]) else {
+                    break "bad inventory".into();
+                };
                 for (k, v) in inv.docs {
-                    let Some(vv) = unhex(&v).and_then(|b| VersionVector::decode(&b).ok()) else { continue };
+                    let Some(vv) = unhex(&v).and_then(|b| VersionVector::decode(&b).ok()) else {
+                        continue;
+                    };
                     // The other side has (at least) this now: forget earlier attempts.
                     if let Some(old) = peer_vv.get(&k) {
                         if !vv.includes_vv(old) {
@@ -247,7 +275,9 @@ pub(crate) fn run(stream: TcpStream, mut ch: Channel, shared: Arc<Shared>, liste
                 push_now = true;
             }
             Some(3) if session.is_some() => {
-                let Some(p) = decode_part(&msg) else { break "bad update".into() };
+                let Some(p) = decode_part(&msg) else {
+                    break "bad update".into();
+                };
                 if super::docs::parse_key(&p.key).is_none() {
                     continue;
                 }

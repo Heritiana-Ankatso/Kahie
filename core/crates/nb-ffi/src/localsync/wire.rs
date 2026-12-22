@@ -40,7 +40,7 @@ pub(crate) fn hex(b: &[u8]) -> String {
 }
 
 pub(crate) fn unhex(s: &str) -> Option<Vec<u8>> {
-    if s.len() % 2 != 0 {
+    if !s.len().is_multiple_of(2) {
         return None;
     }
     (0..s.len())
@@ -107,6 +107,11 @@ pub(crate) struct Sealer {
 }
 
 impl Sealer {
+    /// One-off key of a pairing exchange (a fresh key, so counter 0 is safe).
+    pub(crate) fn new_for_pairing(k: &[u8; 32]) -> Self {
+        Self::new(k)
+    }
+
     fn new(k: &[u8]) -> Self {
         Self {
             key: LessSafeKey::new(UnboundKey::new(&CHACHA20_POLY1305, k).expect("32-byte key")),
@@ -159,7 +164,7 @@ pub(crate) fn recv(r: &mut impl Read, opener: &mut Sealer) -> Result<Vec<u8>, St
     let mut len = [0u8; 4];
     r.read_exact(&mut len).map_err(io)?;
     let n = u32::from_be_bytes(len) as usize;
-    if n < 16 || n > MAX_MESSAGE + 1024 + 16 {
+    if !(16..=MAX_MESSAGE + 1024 + 16).contains(&n) {
         return Err("bad message length".into());
     }
     let mut buf = vec![0u8; n];
@@ -189,7 +194,9 @@ pub(crate) fn connect(stream: &mut (impl Read + Write), secret: &[u8; 32]) -> Re
     if !verify(&keys[64..96], &transcript, &reply[32..]) {
         return Err("the other device is not paired with this one".into());
     }
-    stream.write_all(tag(&keys[96..128], &transcript).as_ref()).map_err(io)?;
+    stream
+        .write_all(tag(&keys[96..128], &transcript).as_ref())
+        .map_err(io)?;
     Ok(Channel {
         tx: Sealer::new(&keys[..32]),
         rx: Sealer::new(&keys[32..64]),

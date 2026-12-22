@@ -66,8 +66,3 @@ pub(crate) fn notebook(dir: &str) -> Option<Arc<NotebookDoc>> {
 pub(crate) fn keep_notebook(dir: &str, doc: Arc<NotebookDoc>) -> Arc<NotebookDoc> {
     keep(&NOTEBOOKS, dir, doc)
 }
-
-/// Whether a page is open somewhere (then its changes are already in memory).
-pub(crate) fn page_is_open(path: &str) -> bool {
-    page(path).is_some()
-}

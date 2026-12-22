@@ -16,9 +16,9 @@ use super::wire::{hex, random};
 use crate::notebook::NotebookDoc;
 use crate::PageDoc;
 use loro::VersionVector;
+use nb_model::crdt::CrdtPage;
 use nb_model::library::CrdtLibrary;
 use nb_model::notebook::CrdtNotebook;
-use nb_model::crdt::CrdtPage;
 use nb_store::Store;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -134,7 +134,9 @@ impl Docs {
                 if !e.file_type().is_ok_and(|t| t.is_dir()) {
                     continue;
                 }
-                let Some(name) = e.file_name().to_str().map(str::to_string) else { continue };
+                let Some(name) = e.file_name().to_str().map(str::to_string) else {
+                    continue;
+                };
                 if !e.path().join("notebook.db").exists() {
                     continue;
                 }
@@ -241,7 +243,9 @@ impl Docs {
         let folders = self.folders();
         for (sid, name) in self.notebooks() {
             let dir = self.root.join(&name);
-            let Some((vv, pages)) = self.notebook_info(&dir) else { continue };
+            let Some((vv, pages)) = self.notebook_info(&dir) else {
+                continue;
+            };
             docs.insert(format!("o/{sid}"), vv);
             for p in pages.iter().map(String::as_str).chain(std::iter::once("assets")) {
                 let path = dir.join(format!("{p}.kpage"));
@@ -265,12 +269,16 @@ impl Docs {
     /// Folder path of each notebook directory in the library (read only).
     fn folders(&self) -> HashMap<String, Vec<String>> {
         let mut out = HashMap::new();
-        let Some(chunks) = load_chunks(&self.root.join("library.db")) else { return out };
+        let Some(chunks) = load_chunks(&self.root.join("library.db")) else {
+            return out;
+        };
         let refs: Vec<&[u8]> = chunks.iter().map(Vec::as_slice).collect();
         if refs.is_empty() {
             return out;
         }
-        let Ok(lib) = CrdtLibrary::load(&refs, 1) else { return out };
+        let Ok(lib) = CrdtLibrary::load(&refs, 1) else {
+            return out;
+        };
         for n in lib.all() {
             if let Some(d) = &n.dir {
                 let path: Vec<String> = lib.ancestors(n.id).into_iter().map(|a| a.title).collect();
@@ -331,16 +339,20 @@ impl Docs {
                     st.persist();
                 }
                 let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
-                changed.push(if new { Changed::NewNotebook { dir: name } } else { Changed::Outline { dir: name } });
+                changed.push(if new {
+                    Changed::NewNotebook { dir: name }
+                } else {
+                    Changed::Outline { dir: name }
+                });
             }
             Key::Page(sid, page) => {
-                let Some(dir) = self.dir_of(&sid) else { return Ok(changed) };
+                let Some(dir) = self.dir_of(&sid) else {
+                    return Ok(changed);
+                };
                 // Only pages the outline knows (in it or in its trash): a page removed for good
                 // here is not brought back.
-                let known = page == "assets"
-                    || self
-                        .notebook_info(&dir)
-                        .is_some_and(|(_, pages)| pages.iter().any(|p| *p == page));
+                let known =
+                    page == "assets" || self.notebook_info(&dir).is_some_and(|(_, pages)| pages.contains(&page));
                 if !known {
                     return Ok(changed);
                 }
@@ -375,9 +387,9 @@ impl Docs {
         Ok(dir)
     }
 
-    /// Directory name of a notebook, by sync id.
-    pub(crate) fn dir_name(&self, sid: &str) -> Option<String> {
-        self.state.known.get(sid).cloned()
+    /// Sync ids of notebooks removed for good on this device.
+    pub(crate) fn gone(&self) -> Vec<String> {
+        self.state.gone.iter().cloned().collect()
     }
 }
 
