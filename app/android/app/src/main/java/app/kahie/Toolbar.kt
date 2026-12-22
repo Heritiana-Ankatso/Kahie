@@ -87,6 +87,11 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         val widthPreset: (Int) -> Unit = {},
         /** The current tool's width preset, to mark its button (-1: an exact width). */
         val currentWidthPreset: () -> Int = { -1 },
+        /** Small, medium and large of the current tool in mm across; set them (false: refused); back to usual. */
+        val barMm: () -> List<Double> = { emptyList() },
+        val setBarMm: (List<Double>) -> Boolean = { false },
+        val resetBar: () -> Unit = {},
+        val barRange: () -> ClosedFloatingPointRange<Double> = { 0.1..3.0 },
         /** Show or hide the page panel (wide screens), or open the page list. */
         val togglePanel: () -> Unit = {},
         /** Focus mode: hide the bars and keep only a small floating pill of tools. */
@@ -1960,7 +1965,48 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             update()
             after()
         }
+        // Press and hold: set small, medium and large of the current tool.
+        setOnLongClickListener { editBarSizes { update(); after() }; true }
         into.add(preset to this)
+    }
+
+    /** Dialog to set the three dots (small, medium, large) of the current tool, in millimetres across. */
+    private fun editBarSizes(done: () -> Unit) {
+        val range = act.barRange()
+        val now = act.barMm()
+        if (now.size != 3) return
+        val names = listOf(R.string.size_small, R.string.size_medium, R.string.size_large)
+        val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding((20 * dp).toInt(), (8 * dp).toInt(), (20 * dp).toInt(), 0) }
+        val fields = names.mapIndexed { i, n ->
+            val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            row.addView(TextView(a).apply { setText(n); setTextColor(color(R.color.kahie_on_surface)) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val f = android.widget.EditText(a).apply {
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                setText("%.2f".format(java.util.Locale.US, now[i]).trimEnd('0').trimEnd('.'))
+                contentDescription = a.getString(n)
+                minWidth = (80 * dp).toInt()
+                gravity = Gravity.END
+            }
+            row.addView(f)
+            row.addView(TextView(a).apply { text = " mm"; setTextColor(color(R.color.kahie_on_surface_muted)) })
+            box.addView(row)
+            f
+        }
+        val dialog = AlertDialog.Builder(a)
+            .setTitle(R.string.size_edit_title)
+            .setMessage(a.getString(R.string.size_edit_hint, "%.1f".format(java.util.Locale.US, range.start), "%.1f".format(java.util.Locale.US, range.endInclusive)))
+            .setView(box)
+            .setNeutralButton(R.string.size_reset) { _, _ -> act.resetBar(); done() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val mm = fields.map { it.text.toString().replace(',', '.').toDoubleOrNull() ?: Double.NaN }
+                if (act.setBarMm(mm)) { dialog.dismiss(); done() } else android.widget.Toast.makeText(a, R.string.size_edit_bad, android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+        dialog.show()
     }
 
     /**

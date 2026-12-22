@@ -288,6 +288,13 @@
     <string name="color_pink">Mavokely</string>
     <string name="width_thin">Manify</string>
     <string name="width_medium">Antonony</string>
+    <string name="size_small">Kely</string>
+    <string name="size_medium">Antonony</string>
+    <string name="size_large">Lehibe</string>
+    <string name="size_edit_title">Habeny ity fitaovana ity</string>
+    <string name="size_edit_hint">Kely, antonony ary lehibe ho an\'ity fitaovana ity ihany, eo anelanelan\'ny %1$s sy %2$s mm. Tazony ny teboka iray raha hanova azy.</string>
+    <string name="size_reset">Averina</string>
+    <string name="size_edit_bad">Tsy maintsy eo anatin\'ny elanelana ny habe tsirairay, ary kely &lt; antonony &lt; lehibe.</string>
     <string name="width_thick">Matevina</string>
     <string name="selected">Voafidy</string>
     <string name="style">Endrika…</string>

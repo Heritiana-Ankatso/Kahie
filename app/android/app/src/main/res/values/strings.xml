@@ -289,6 +289,13 @@
     <string name="color_pink">Pink</string>
     <string name="width_thin">Thin</string>
     <string name="width_medium">Medium</string>
+    <string name="size_small">Small</string>
+    <string name="size_medium">Medium</string>
+    <string name="size_large">Large</string>
+    <string name="size_edit_title">Sizes of this tool</string>
+    <string name="size_edit_hint">Small, medium and large for this tool only, between %1$s and %2$s mm across. Press and hold a dot to change them.</string>
+    <string name="size_reset">Reset</string>
+    <string name="size_edit_bad">Each size must be within range, and small &lt; medium &lt; large.</string>
     <string name="width_thick">Thick</string>
     <string name="selected">Selected</string>
     <string name="style">Style…</string>

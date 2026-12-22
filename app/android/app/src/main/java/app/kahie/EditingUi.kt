@@ -237,6 +237,17 @@ class EditingUi(
         ink.toolSettings.setPreset(ink.keyOf(ink.tool), i)
     }
 
+    /** Small, medium and large of the current tool, in millimetres across (the dots on the bar). */
+    fun barMm(): List<Double> = ink.toolSettings.barMm(ink.keyOf(ink.tool))
+
+    /** Set the current tool's three bar sizes; false (nothing changed) when a value is out of range. */
+    fun setBarMm(mm: List<Double>): Boolean = ink.toolSettings.setBarMm(ink.keyOf(ink.tool), mm)
+
+    fun resetBar() = ink.toolSettings.resetBar(ink.keyOf(ink.tool))
+
+    /** The current tool's allowed millimetres for a bar size. */
+    fun barRange() = ToolSettings.mmRange(ink.keyOf(ink.tool))
+
     // Tool options (P1-10, P1-11): the nib, colour, width and eraser mode are in the tool's own
     // popup on the bar; the stylus button, eraser end, finger and hold-to-lasso in Settings → Pen and touch.
 
