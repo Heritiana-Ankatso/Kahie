@@ -613,6 +613,15 @@ class EditingUi(
         box.addView(label(R.string.convert_language)); box.addView(lang)
         box.addView(label(R.string.convert_numbering)); box.addView(num)
         box.addView(TextView(activity).apply { text = activity.getString(R.string.convert_explain); textSize = 12f; setPadding(0, pad / 2, 0, 0) })
+        // The "downloads its model once" note only matters until that language's model is on the device.
+        val downloadNote = TextView(activity).apply { text = activity.getString(R.string.convert_download_note); textSize = 12f; setPadding(0, pad / 2, 0, 0) }
+        fun updateNote() {
+            val l = langs[(lang.checkedRadioButtonId - 2000).coerceIn(0, langs.lastIndex)]
+            downloadNote.visibility = if (prefs.getBoolean("hwrModel_$l", false)) android.view.View.GONE else android.view.View.VISIBLE
+        }
+        lang.setOnCheckedChangeListener { _, _ -> updateNote() }
+        updateNote()
+        box.addView(downloadNote)
         AlertDialog.Builder(activity)
             .setTitle(R.string.convert_to_text)
             .setView(box)
@@ -676,6 +685,7 @@ class EditingUi(
                 if (auto) autoErrorShown = true
                 return@ensureModel
             }
+            prefs.edit().putBoolean("hwrModel_$lang", true).apply()
             val perLine = lines.map { l -> l.strokes.map { strokes[it.toInt()] } }
             val sizes = lines.map { it.w.toFloat() to it.h.toFloat() }
             TextRecognition.recogniseLines(activity, lang, perLine, sizes) { texts, error ->

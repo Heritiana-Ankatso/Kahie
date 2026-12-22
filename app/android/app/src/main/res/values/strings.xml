@@ -401,7 +401,8 @@
     <string name="numbering_decimal">1. / 1.1 / 1.1.1</string>
     <string name="numbering_french">I. / A. / 1.</string>
     <string name="numbering_none">None</string>
-    <string name="convert_explain">Title, headings and lists are found from size, position, underlines and markers such as #, Chapter 1, 1.2 or a dash. The first use of a language downloads its model once (about 20 MB); after that it works offline. Undo brings the handwriting back.</string>
+    <string name="convert_explain">Title, headings and lists are found from size, position, underlines and markers such as #, Chapter 1, 1.2 or a dash. Undo brings the handwriting back.</string>
+    <string name="convert_download_note">The first use of a language downloads its model once (about 20 MB); after that it works offline.</string>
     <string name="convert_action">Convert</string>
     <string name="convert_downloading">Downloading the handwriting model (once)…</string>
     <string name="convert_failed">Could not read the handwriting: %1$s</string>
