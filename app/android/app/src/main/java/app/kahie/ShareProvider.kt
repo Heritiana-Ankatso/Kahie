@@ -39,6 +39,7 @@ class ShareProvider : ContentProvider() {
         "png" -> "image/png"
         "jpg", "jpeg" -> "image/jpeg"
         "svg" -> "image/svg+xml"
+        "kahie" -> "application/x-kahie"
         else -> ext?.let { android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) } ?: "application/octet-stream"
     }
 
