@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lib_select">Select</string>
+    <string name="lib_select_done">Done selecting</string>
+    <string name="lib_selected">%d selected</string>
+    <string name="lib_select_all">Select all</string>
+    <string name="lib_export">Export</string>
+    <string name="lib_select_none">Nothing selected</string>
+    <string name="lib_export_empty">No notebooks to export here</string>
+    <string name="lib_export_name">Kahie notebooks</string>
+    <string name="lib_picked">%s, selected</string>
+    <plurals name="exported_many">
+        <item quantity="one">%d notebook exported</item>
+        <item quantity="other">%d notebooks exported</item>
+    </plurals>
+</resources>
