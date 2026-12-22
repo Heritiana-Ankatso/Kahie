@@ -943,7 +943,13 @@ impl History {
 mod tests {
     #[test]
     fn whiteboard_ratio_sizes() {
-        for (n, r) in [("16x9", 16.0 / 9.0), ("16x10", 1.6), ("4x3", 4.0 / 3.0), ("3x2", 1.5), ("21x9", 21.0 / 9.0)] {
+        for (n, r) in [
+            ("16x9", 16.0 / 9.0),
+            ("16x10", 1.6),
+            ("4x3", 4.0 / 3.0),
+            ("3x2", 1.5),
+            ("21x9", 21.0 / 9.0),
+        ] {
             let name = format!("ratio-{n}");
             assert!(valid_size(&name));
             let (w, h) = page_dims(&name);
