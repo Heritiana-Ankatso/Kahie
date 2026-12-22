@@ -4,6 +4,7 @@ import { t } from './i18n.js';
 import { sizePicker, h, modal, menu, toast, pickFile, readAsDataURL, confirmBox, showHelp, choiceGroup } from './ui.js';
 import { icon } from './icons.js';
 import { History, opAdd, opRemove, opUpdate, opBatch, uid, itemBounds, interpPoints, translateItem, rectsIntersect, unionBounds, TEMPLATES } from './model.js';
+import { ScribbleGrow } from './scribble.js';
 import { finishPoints, hitPolyline, segmentHitsPolyline, erasePieces } from './ink.js';
 import { recognize } from './shapes.js';
 import { sizesOf, currentSize, toolKey, toMm, setSizesMm, resetSizes, SIZE_MM } from './sizes.js';
@@ -185,7 +186,12 @@ export class Editor {
     // undo/redo, fit, more and the mode switch stay pinned. layoutToolbar() picks one row, two rows, or the toolbar inside the top bar.
     const prev = [...this.toolbar.querySelectorAll('.tb-scroll')].map((s) => s.scrollLeft);
     const toolsStrip = h('div', { class: 'tb-scroll tb-tools' }, group1);
-    const styleStrip = h('div', { class: 'tb-scroll tb-style', role: 'group', 'aria-label': t('style') }, colors, widths, eraserModes);
+    const growBtn = this.tool === 'eraser' ? h('button', {
+      class: 'chip' + (this.eraserGrows() ? ' active' : ''), type: 'button', 'aria-pressed': String(this.eraserGrows()),
+      title: t('eraseGrowHint'),
+      onclick: () => { this.settings.eraserGrow = !this.eraserGrows(); this.saveSettings(); this.renderToolbar(); },
+    }, t('eraseGrow')) : null;
+    const styleStrip = h('div', { class: 'tb-scroll tb-style', role: 'group', 'aria-label': t('style') }, colors, widths, eraserModes, growBtn);
     const pin = h('div', { class: 'tb-pin' }, h('div', { class: 'tb-group' }, this.undoBtn, this.redoBtn, fit, more));
     this.toolbar.replaceChildren(toolsStrip, styleStrip, pin, modeBtn);
     this.stripFades?.disconnect();
@@ -332,6 +338,10 @@ export class Editor {
   currentWidth() {
     return currentSize(this.settings, this.tool);
   }
+
+  // Rubbing frantically makes the eraser bigger; on unless switched off in the eraser's options.
+  eraserGrows() { return this.settings.eraserGrow !== false; }
+  eraserScale() { return this.action?.kind === 'erase' && this.eraserGrows() && this.scribble ? this.scribble.scale : 1; }
 
   eraserMode() { return this.settings.eraserMode === 'part' ? 'part' : 'stroke'; }
 
@@ -728,6 +738,7 @@ export class Editor {
         break;
       }
       case 'eraser': {
+        this.scribble = new ScribbleGrow();
         this.action = { ...base, kind: 'erase', last: [wx, wy], removed: new Set() };
         this.eraseSegment([wx, wy], [wx, wy]);
         break;
@@ -825,6 +836,7 @@ export class Editor {
     }
     const [wx, wy] = this.toWorld(sx, sy);
     if (a.kind === 'erase') {
+      if (this.scribble && this.eraserGrows()) this.scribble.move(sx, sy, performance.now());
       this.eraseSegment(a.last, [wx, wy]);
       a.last = [wx, wy];
       this.drawEraserCursor(sx, sy);
@@ -1064,7 +1076,7 @@ export class Editor {
   }
 
   eraseSegment(a, b) {
-    const r = this.currentWidth() / 2 / this.view.s;
+    const r = this.currentWidth() * this.eraserScale() / 2 / this.view.s;
     const act = this.action;
     if (this.eraserMode() === 'part') return this.erasePart(a, b, r);
     // Ink only: wiping a word next to a plot, a photo or a text box must not delete them (Select + Delete does).
@@ -1128,7 +1140,7 @@ export class Editor {
     c.strokeStyle = 'rgba(30,30,30,0.5)';
     c.lineWidth = 1;
     c.beginPath();
-    c.arc(sx, sy, this.currentWidth() / 2, 0, Math.PI * 2);
+    c.arc(sx, sy, this.currentWidth() * this.eraserScale() / 2, 0, Math.PI * 2);
     c.stroke();
   }
 
