@@ -1,7 +1,9 @@
 name: web-release
 
-# Publishes a GitHub release when a tag named web-v* is pushed, e.g.
-#   git tag web-v0.2.0 && git push origin web-v0.2.0
+# Publishes a GitHub release of the web app. Two ways to start it:
+#   - Actions > web-release > Run workflow on main, with the version (e.g. 0.4.0): the workflow creates the
+#     tag web-v<version> itself. docs/releases/web-v<version>.md must exist on main.
+#   - push a tag named web-v*, e.g. git tag web-v0.2.0 && git push origin web-v0.2.0
 # Notes come from docs/releases/<tag>.md when it exists, otherwise they are generated.
 # The release attaches kahie-web-<tag>.zip: the static app/web folder, ready to host over HTTPS.
 # If a release for the tag already exists (e.g. made in the GitHub UI), the zip is uploaded to it.
@@ -9,35 +11,54 @@ name: web-release
 on:
   push:
     tags: ['web-v*']
+  workflow_dispatch:
+    inputs:
+      version: { description: "version to release, without web-v (e.g. 0.4.0)", required: true }
 
 permissions:
   contents: write
 
+concurrency:
+  group: web-release
+
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && format('web-v{0}', inputs.version) || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
     steps:
+      - name: Check the request
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          [ "$GITHUB_REF" = refs/heads/main ] || fail "run this from main"
+          [[ "$TAG" =~ ^web-v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "version must look like 0.4.0"
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then fail "$TAG is already released"; fi
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
       - name: Test
         run: cd app/web && node --test tests/*.test.mjs
+      - name: Notes must exist
+        if: github.event_name == 'workflow_dispatch'
+        run: test -f "docs/releases/$TAG.md" || { echo "::error::write docs/releases/$TAG.md first"; exit 1; }
       - name: Package
         run: |
           cd app/web
-          zip -r "../../kahie-web-${GITHUB_REF_NAME}.zip" . -x 'tests/*' 'tools/*' 'package.json' '*.md' 'vendor/*/README.md'
+          zip -r "../../kahie-web-${TAG}.zip" . -x 'tests/*' 'tools/*' 'package.json' '*.md' 'vendor/*/README.md'
       - name: Publish release
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          zip="kahie-web-${GITHUB_REF_NAME}.zip"
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+          zip="kahie-web-${TAG}.zip"
+          if gh release view "$TAG" >/dev/null 2>&1; then
             # A release for this tag already exists (e.g. created in the GitHub UI): just attach the zip.
-            gh release upload "$GITHUB_REF_NAME" "$zip" --clobber
+            gh release upload "$TAG" "$zip" --clobber
           else
-            notes="docs/releases/${GITHUB_REF_NAME}.md"
+            notes="docs/releases/${TAG}.md"
             if [ -f "$notes" ]; then src=(--notes-file "$notes"); else src=(--generate-notes); fi
-            gh release create "$GITHUB_REF_NAME" "$zip" \
-              --title "Kahie Web ${GITHUB_REF_NAME#web-v}" "${src[@]}" --verify-tag --latest=false
+            # A pushed tag must exist already; a manual run creates it on the commit it was started from.
+            if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then at=(--target "$GITHUB_SHA"); else at=(--verify-tag); fi
+            gh release create "$TAG" "$zip" \
+              --title "Kahie Web ${TAG#web-v}" "${src[@]}" "${at[@]}" --latest=false
           fi
