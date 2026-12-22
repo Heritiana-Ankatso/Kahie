@@ -216,16 +216,50 @@ fn smooth_curve(pts: &[Point], l: f64, closed: bool) -> Option<Shape> {
         return None;
     }
     let turning = curve::total_turning(pts);
-    if turning > if closed { 450.0 } else { 220.0 } {
+    // An open curve that keeps moving one way and turns smoothly (the graph of a function
+    // with several maxima and minima, a wave) may turn a lot; a tangle that doubles back or
+    // a jagged scribble may not.
+    let limit = match closed {
+        true => 450.0,
+        false if graph_like(pts) && curve::sharpest_turn(pts, 6.0) <= 50.0 => 1440.0,
+        false => 220.0,
+    };
+    if turning > limit {
         return None;
     }
     let points = curve::fit(pts, closed)?;
     Some(Shape::Curve { points, closed })
 }
 
+/// Whether an open stroke keeps moving one way (along its chord, across or down the page),
+/// never going back by more than 6 % of the way: a graph, not a scribble.
+pub(crate) fn graph_like(pts: &[Point]) -> bool {
+    let (a, b) = (pts[0], pts[pts.len() - 1]);
+    let l = path_length(pts);
+    let chord = dist(a, b);
+    let mut dirs = vec![(1.0, 0.0), (0.0, 1.0)];
+    if chord > 1e-9 {
+        dirs.push(((b.x - a.x) / chord, (b.y - a.y) / chord));
+    }
+    dirs.into_iter().any(|(ux, uy)| {
+        let s: Vec<f64> = pts.iter().map(|p| (p.x - a.x) * ux + (p.y - a.y) * uy).collect();
+        let sign = if s[s.len() - 1] >= 0.0 { 1.0 } else { -1.0 };
+        let range = (s[s.len() - 1] * sign).max(0.0);
+        if range < 0.2 * l {
+            return false;
+        }
+        let mut best = f64::MIN;
+        s.iter().all(|v| {
+            let v = v * sign;
+            best = best.max(v);
+            best - v <= 0.06 * range
+        })
+    })
+}
+
 /// Each side of a polyline fitted to [`pts`] is itself straight (a gentle arc cut in two by
 /// the simplifier is a curve, not a corner).
-fn straight_sides(pts: &[Point], poly: &[Point]) -> bool {
+pub(crate) fn straight_sides(pts: &[Point], poly: &[Point]) -> bool {
     let mut from = 0;
     for w in poly.windows(2) {
         let Some(to) = (from..pts.len()).find(|&i| pts[i].x == w[1].x && pts[i].y == w[1].y) else {
