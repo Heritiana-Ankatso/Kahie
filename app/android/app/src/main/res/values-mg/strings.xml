@@ -250,6 +250,7 @@
     <string name="finger_erase">Mamafa rehefa ahisaka, mifidy rehefa kitihina</string>
     <string name="finger_draw">Manoratra amin’ny fitaovana voafidy</string>
     <string name="finger_navigate">Mampikisaka ny pejy</string>
+    <string name="finger_hold_lasso">Tazony amin\'ny rantsantanana ny pejy, ary manodidino amin\'ny stylet mba hisafidianana</string>
     <string name="tool_options">Fitaovana</string>
     <string name="insert">Ampidiro</string>
     <string name="insert_photo_gallery">Sary avy amin\'ny galerie</string>
@@ -487,6 +488,6 @@
     <string name="settings_custom_colors_explain">Eo anilan’ny loko fototra efatra, ny bara dia mitazona ireo loko manokana farany nofidinao na naka (0 hatramin’ny 4). Tsindrio maharitra loko iray raha hanova azy.</string>
     <!-- Fast ink (2026-12-21): draft, needs a native speaker -->
     <string name="settings_pen">Penina</string>
-    <string name="settings_fast_ink">Ranomainty haingana (miseho avy hatrany rehefa mihetsika ny penina)</string>
-    <string name="settings_fast_ink_explain">Mampiasa ny sosona haingana an\'i Android mba hanaraka ny penina ny ranomainty. Vonoy raha mipi-pirapiratra na diso toerana ny ranomainty mandritra ny fanoratana.</string>
+    <string name="settings_fast_ink">Ranomainty haingana isaky ny fitaovana (miseho avy hatrany rehefa mihetsika ny penina)</string>
+    <string name="settings_fast_ink_explain">Mampiasa ny sosona haingana an\'i Android mba hanaraka ny penina ny ranomainty. Vonoy ny fitaovana iray raha mipi-pirapiratra na diso toerana ny ranomainty mandritra ny fanoratana.</string>
 </resources>
