@@ -572,7 +572,7 @@ const COMPACT_AFTER: i64 = 500;
 
 impl State {
     /// Apply a command and write it to storage.
-    fn commit(&mut self, op: Op) -> bool {
+    pub(crate) fn commit(&mut self, op: Op) -> bool {
         let changed = self.doc.apply(&op);
         self.persist();
         changed

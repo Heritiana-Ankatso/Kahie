@@ -265,3 +265,93 @@ fn writing_on_an_open_page_shows_up_live_with_the_pen() {
     a.stop();
     b.stop();
 }
+
+fn http_get(port: u16, path: &str) -> (String, String) {
+    use std::io::{Read, Write};
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    write!(s, "GET {path} HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
+    let mut out = String::new();
+    // A refused request is closed without an answer.
+    let _ = s.read_to_string(&mut out);
+    let (head, body) = out.split_once("\r\n\r\n").unwrap_or((&out, ""));
+    (head.lines().next().unwrap_or_default().to_string(), body.to_string())
+}
+
+#[test]
+fn a_browser_with_the_link_sees_and_writes_on_a_page() {
+    let root = tmp("web");
+    let (nb, page) = first_page(&root.join("nb-0001"));
+    nb.set_title("Tableau".into());
+    page.add_text(10.0, 10.0, 100.0, 20.0, "bonjour".into(), 16.0, 0);
+    let (a, ev) = node(&root, &local_sync_new_secret(), "a");
+    // Nothing is served before hosting starts, and nothing without the link.
+    assert!(http_get(a.port(), "/k/nope/").0.is_empty());
+    let edit = a.start_hosting(false);
+    assert!(http_get(a.port(), "/k/nope/").0.contains("404"));
+    let view = a.start_hosting(true);
+    let (status, body) = http_get(a.port(), &format!("/k/{edit}/"));
+    assert!(status.contains("200") && body.contains("app.js"));
+    let (_, list) = http_get(a.port(), &format!("/k/{edit}/api/notebooks"));
+    let list: serde_json::Value = serde_json::from_str(&list).unwrap();
+    assert_eq!(list["notebooks"][0]["title"], "Tableau");
+    assert_eq!(list["canWrite"], true);
+    let sid = list["notebooks"][0]["id"].as_str().unwrap().to_string();
+    let pid = list["notebooks"][0]["pages"][0].as_str().unwrap().to_string();
+
+    let ws_url = |t: &str| format!("ws://127.0.0.1:{}/k/{t}/ws", a.port());
+    let open = serde_json::json!({ "t": "open", "nb": sid, "page": pid }).to_string();
+    let read_items = |ws: &mut tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<std::net::TcpStream>>| loop {
+        if let tungstenite::Message::Text(t) = ws.read().unwrap() {
+            let v: serde_json::Value = serde_json::from_str(&t).unwrap();
+            if v["t"] == "items" {
+                return v;
+            }
+        }
+    };
+    let (mut ws, _) = tungstenite::connect(ws_url(&edit)).unwrap();
+    ws.send(tungstenite::Message::Text(open.clone().into())).unwrap();
+    let first = read_items(&mut ws);
+    assert_eq!(first["order"].as_array().unwrap().len(), 1);
+    assert_eq!(first["upsert"][0]["content"]["text"], "bonjour");
+    // A stroke from the browser lands in the tablet's open page, and comes back.
+    let stroke = serde_json::json!({ "t": "stroke", "tool": "pen", "color": 0x2f6fde, "width": 2.2, "points": [10.0, 50.0, 0.5, 60.0, 55.0, 0.6] });
+    ws.send(tungstenite::Message::Text(stroke.to_string().into())).unwrap();
+    let after = read_items(&mut ws);
+    assert_eq!(after["order"].as_array().unwrap().len(), 2);
+    assert_eq!(page.item_count(), 2);
+    wait_for("the change event", || {
+        ev.0.lock().unwrap().iter().any(|e| e.starts_with("changed nb-0001"))
+    });
+    // The tablet's own writing shows up in the browser.
+    page.add_text(10.0, 90.0, 100.0, 20.0, "salut".into(), 16.0, 0);
+    let more = read_items(&mut ws);
+    assert_eq!(more["order"].as_array().unwrap().len(), 3);
+    // The pen of the browser reaches the tablet.
+    ws.send(tungstenite::Message::Text(
+        serde_json::json!({ "t": "pen", "x": 5.0, "y": 6.0, "active": true })
+            .to_string()
+            .into(),
+    ))
+    .unwrap();
+    wait_for("the browser's pen", || {
+        ev.0.lock()
+            .unwrap()
+            .iter()
+            .any(|e| e.starts_with("pen nb-0001") && e.contains("Browser 5 6 true"))
+    });
+
+    // A read-only link sees the page but cannot write.
+    let (mut ro, _) = tungstenite::connect(ws_url(&view)).unwrap();
+    ro.send(tungstenite::Message::Text(open.into())).unwrap();
+    assert_eq!(read_items(&mut ro)["order"].as_array().unwrap().len(), 3);
+    ro.send(tungstenite::Message::Text(stroke.to_string().into())).unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(page.item_count(), 3);
+    // After hosting stops, the links stop working.
+    a.stop_hosting();
+    assert!(
+        http_get(a.port(), &format!("/k/{edit}/")).0.is_empty()
+            || http_get(a.port(), &format!("/k/{edit}/")).0.contains("404")
+    );
+    a.stop();
+}
