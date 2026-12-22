@@ -11,7 +11,7 @@ use crate::shapes::{figure_item, snapper, stroke_of};
 use crate::{item_key, new_id, render_stroke, GeometryKind, InkTool, PageDoc, RenderItem, State};
 use nb_ink::Point;
 use nb_model::{Content, Dash, DashScale, Interp, Item, Op, Stroke};
-use nb_recog::figure::graph::{Graph, DEFAULT_BEND};
+use nb_recog::figure::graph::{Brush, Graph, Line, Shape, Tip, DEFAULT_BEND};
 use nb_recog::figure::Figure;
 use nb_recog::snap::SnapKind;
 
@@ -22,6 +22,11 @@ pub struct GraphVertex {
     pub y: f32,
     pub hollow: bool,
     pub degree: u32,
+    /// `round`, `square`, `diamond` or `plain` (the label alone).
+    pub shape: String,
+    /// Size relative to the graph's vertices (1 = normal).
+    pub size: f32,
+    pub label: String,
 }
 
 /// An edge as the graph mode shows it; (hx, hy) is its handle (the middle, or a loop's tip).
@@ -32,8 +37,41 @@ pub struct GraphEdge {
     pub hx: f32,
     pub hy: f32,
     pub curved: bool,
+    /// There is a tip at the second vertex (`head` is not `none`).
     pub directed: bool,
     pub is_loop: bool,
+    /// `solid`, `dashed`, `dotted`, `double` or `wavy`.
+    pub line: String,
+    /// `none`, `arrow`, `filled`, `double`, `hook`, `bar` or `circle`.
+    pub head: String,
+    pub tail: String,
+    pub label: String,
+    /// The side of the edge its label is on: 1 left of the direction on screen, -1 right.
+    pub side: i32,
+}
+
+/// What new vertices and edges of the graph mode get: the keys are those of [`GraphVertex`]
+/// and [`GraphEdge`]. A `head` other than `none` makes new edges directed with that tip.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct GraphBrush {
+    pub shape: String,
+    pub size: f32,
+    pub line: String,
+    pub head: String,
+    pub tail: String,
+}
+
+impl GraphBrush {
+    fn core(&self, hollow: bool) -> Brush {
+        Brush {
+            hollow,
+            shape: Shape::from_key(&self.shape).unwrap_or_default(),
+            size: (self.size as f64).clamp(0.4, 4.0),
+            line: Line::from_key(&self.line).unwrap_or_default(),
+            head: Tip::from_key(&self.head).unwrap_or_default(),
+            tail: Tip::from_key(&self.tail).unwrap_or_default(),
+        }
+    }
 }
 
 /// A graph on the page (or as it would be during a drag).
@@ -77,6 +115,9 @@ fn view(key: &str, s: &Stroke) -> Option<GraphView> {
                 y: v.p.y as f32,
                 hollow: v.hollow,
                 degree: d as u32,
+                shape: v.shape.key().into(),
+                size: v.size as f32,
+                label: v.label.clone(),
             })
             .collect(),
         edges: g
@@ -91,8 +132,13 @@ fn view(key: &str, s: &Stroke) -> Option<GraphView> {
                     hx: h.x as f32,
                     hy: h.y as f32,
                     curved: e.bend != 0.0,
-                    directed: e.directed,
+                    directed: e.head_tip() != Tip::None,
                     is_loop: e.is_loop(),
+                    line: e.line.key().into(),
+                    head: e.head_tip().key().into(),
+                    tail: e.tail.key().into(),
+                    label: e.label.clone(),
+                    side: e.side as i32,
                 }
             })
             .collect(),
@@ -165,7 +211,9 @@ fn edit(st: &mut State, id: &str, f: impl FnOnce(&mut Graph) -> bool) -> bool {
         return false;
     };
     let (s, mut g) = (s.clone(), g.clone());
-    if !f(&mut g) {
+    let before = g.clone();
+    if !f(&mut g) || g == before {
+        // Nothing changed: no undo step.
         return false;
     }
     if g.vertices.is_empty() {
@@ -247,6 +295,7 @@ impl PageDoc {
         x: f64,
         y: f64,
         hollow: bool,
+        brush: GraphBrush,
         snap: bool,
         snap_radius: f64,
         tool: InkTool,
@@ -254,13 +303,14 @@ impl PageDoc {
         width: f64,
     ) -> Option<GraphHit> {
         let mut st = self.state.lock().unwrap();
+        let brush = brush.core(hollow);
         let id = id.filter(|i| graph_item(&st, i).is_some());
         let p = snapped(&st, None, Point::xy(x, y), snap, snap_radius);
         match id {
             Some(id) => {
                 let mut v = 0;
                 edit(&mut st, &id, |g| {
-                    v = g.add_vertex(p, hollow);
+                    v = g.add_vertex_with(p, &brush);
                     true
                 })
                 .then_some(GraphHit {
@@ -271,7 +321,7 @@ impl PageDoc {
             }
             None => {
                 let mut g = Graph::new(width);
-                g.add_vertex(p, hollow);
+                g.add_vertex_with(p, &brush);
                 let id = add_new(&mut st, g, tool, color, width)?;
                 Some(GraphHit {
                     id,
@@ -299,10 +349,12 @@ impl PageDoc {
         hollow: bool,
         curved: bool,
         directed: bool,
+        brush: GraphBrush,
         snap: bool,
         snap_radius: f64,
     ) -> Option<GraphHit> {
         let mut st = self.state.lock().unwrap();
+        let brush = brush.core(hollow);
         let (s, g) = graph_item(&st, &id)?;
         let (s, mut g) = (s.clone(), g.clone());
         let u = u as usize;
@@ -323,9 +375,10 @@ impl PageDoc {
             to_vertex as usize
         } else {
             let p = snapped(&st, Some(&id), Point::xy(x, y), snap, snap_radius);
-            g.add_vertex(p, hollow)
+            g.add_vertex_with(p, &brush)
         };
         let e = g.add_edge(u, v, curved, directed)?;
+        g.style_edge(e, &brush);
         let item = Item {
             id: id.clone(),
             content: Content::Stroke(graph_stroke(g, s.tool, s.color, s.width)),
@@ -423,9 +476,124 @@ impl PageDoc {
                     e.bend = DEFAULT_BEND;
                 }
             }
-            e.directed = directed;
+            if !directed {
+                e.set_head(Tip::None);
+                e.tail = Tip::None;
+            } else if e.head_tip() == Tip::None {
+                e.set_head(Tip::Arrow);
+            }
             true
         })
+    }
+
+    /// Change the shape (`round`, `square`, `diamond`, `plain`) and/or size (0.4 to 4, 1 is
+    /// normal) of vertex `vertex` of graph `id`; every vertex with `vertex` -1. One undo step.
+    pub fn graph_set_vertex_style(&self, id: String, vertex: i32, shape: Option<String>, size: Option<f32>) -> bool {
+        let shape = match shape.map(|k| Shape::from_key(&k)) {
+            Some(None) => return false,
+            Some(Some(s)) => Some(s),
+            None => None,
+        };
+        let mut st = self.state.lock().unwrap();
+        edit(&mut st, &id, |g| {
+            let mut changed = false;
+            for (i, v) in g.vertices.iter_mut().enumerate() {
+                if vertex >= 0 && i != vertex as usize {
+                    continue;
+                }
+                if let Some(s) = shape {
+                    changed |= v.shape != s;
+                    v.shape = s;
+                }
+                if let Some(z) = size {
+                    let z = (z as f64).clamp(0.4, 4.0);
+                    changed |= (v.size - z).abs() > 1e-9;
+                    v.size = z;
+                }
+            }
+            changed
+        })
+    }
+
+    /// Set the label of vertex `vertex` (empty: none). Labels are drawn as ink with a built-in
+    /// stroke font; `_` and `^` make subscripts and superscripts and `\alpha`, `\to`, … give
+    /// Greek letters and arrows.
+    pub fn graph_set_vertex_label(&self, id: String, vertex: i32, label: String) -> bool {
+        let label: String = label.chars().take(40).collect();
+        let mut st = self.state.lock().unwrap();
+        edit(&mut st, &id, |g| {
+            match g.vertices.get_mut(usize::try_from(vertex).unwrap_or(usize::MAX)) {
+                Some(v) if v.label != label => {
+                    v.label = label;
+                    true
+                }
+                _ => false,
+            }
+        })
+    }
+
+    /// Change the line (`solid`, `dashed`, `dotted`, `double`, `wavy`), tail and head tips
+    /// (`none`, `arrow`, `filled`, `double`, `hook`, `bar`, `circle`) of edge `edge` of graph
+    /// `id`; every edge with `edge` -1. A value left out stays. One undo step.
+    pub fn graph_set_edge_style(
+        &self,
+        id: String,
+        edge: i32,
+        line: Option<String>,
+        tail: Option<String>,
+        head: Option<String>,
+    ) -> bool {
+        let (Ok(line), Ok(tail), Ok(head)) = (
+            line.map(|k| Line::from_key(&k).ok_or(())).transpose(),
+            tail.map(|k| Tip::from_key(&k).ok_or(())).transpose(),
+            head.map(|k| Tip::from_key(&k).ok_or(())).transpose(),
+        ) else {
+            return false;
+        };
+        let mut st = self.state.lock().unwrap();
+        edit(&mut st, &id, |g| {
+            let mut changed = false;
+            for (i, e) in g.edges.iter_mut().enumerate() {
+                if edge >= 0 && i != edge as usize {
+                    continue;
+                }
+                let before = e.clone();
+                if let Some(l) = line {
+                    e.line = l;
+                }
+                if let Some(t) = tail {
+                    e.tail = t;
+                }
+                if let Some(h) = head {
+                    e.set_head(h);
+                }
+                changed |= *e != before;
+            }
+            changed
+        })
+    }
+
+    /// Set the label of edge `edge` and the side it is on (1: left of the edge's direction on
+    /// screen, above a rightward edge; -1: right). See `graph_set_vertex_label`.
+    pub fn graph_set_edge_label(&self, id: String, edge: u32, label: String, side: i32) -> bool {
+        let label: String = label.chars().take(40).collect();
+        let side: i8 = if side < 0 { -1 } else { 1 };
+        let mut st = self.state.lock().unwrap();
+        edit(&mut st, &id, |g| match g.edges.get_mut(edge as usize) {
+            Some(e) if e.label != label || e.side != side => {
+                e.label = label;
+                e.side = side;
+                true
+            }
+            _ => false,
+        })
+    }
+
+    /// Graph `id` as an xymatrix for LaTeX (its vertices as the entries of a matrix), or
+    /// nothing when two vertices share a row and a column: lay it out with `align` first.
+    pub fn graph_xymatrix(&self, id: String) -> Option<String> {
+        let st = self.state.lock().unwrap();
+        graph_item(&st, &id).and_then(|(_, g)| g.xymatrix())
     }
 
     /// Turn edge `edge` round (its arrow points the other way; a bend stays on the same side).
@@ -441,8 +609,9 @@ impl PageDoc {
         })
     }
 
-    /// Lay graph `id` out again: `circle`, `grid`, `tidy`, `tree` or `bipartite` (false when
-    /// the graph is not bipartite). One undo step.
+    /// Lay graph `id` out again: `circle`, `grid`, `tidy`, `tree`, `bipartite` (false when
+    /// the graph is not bipartite) or `align` (vertices into straight rows and columns, as in
+    /// a matrix; false when two would share a cell). One undo step.
     pub fn graph_layout(&self, id: String, kind: String) -> bool {
         let mut st = self.state.lock().unwrap();
         edit(&mut st, &id, |g| g.layout(&kind))
@@ -480,13 +649,36 @@ impl PageDoc {
 mod tests {
     use super::*;
 
+    fn plain() -> GraphBrush {
+        GraphBrush {
+            shape: "round".into(),
+            size: 1.0,
+            line: "solid".into(),
+            head: "none".into(),
+            tail: "none".into(),
+        }
+    }
+
     fn doc_with_edge() -> (std::sync::Arc<PageDoc>, String) {
         let doc = PageDoc::new_in_memory();
         let a = doc
-            .graph_add_vertex(None, 100.0, 100.0, false, false, 0.0, InkTool::Pen, 0, 2.0)
+            .graph_add_vertex(None, 100.0, 100.0, false, plain(), false, 0.0, InkTool::Pen, 0, 2.0)
             .unwrap();
         let hit = doc
-            .graph_connect(a.id.clone(), 0, None, -1, 300.0, 100.0, true, false, false, false, 0.0)
+            .graph_connect(
+                a.id.clone(),
+                0,
+                None,
+                -1,
+                300.0,
+                100.0,
+                true,
+                false,
+                false,
+                plain(),
+                false,
+                0.0,
+            )
             .unwrap();
         assert_eq!((hit.vertex, hit.edge), (1, 0));
         (doc, a.id)
@@ -524,7 +716,7 @@ mod tests {
     fn joining_two_graphs_makes_one() {
         let (doc, id) = doc_with_edge();
         let b = doc
-            .graph_add_vertex(None, 600.0, 400.0, false, false, 0.0, InkTool::Pen, 0, 2.0)
+            .graph_add_vertex(None, 600.0, 400.0, false, plain(), false, 0.0, InkTool::Pen, 0, 2.0)
             .unwrap();
         assert_ne!(b.id, id);
         let hit = doc
@@ -538,6 +730,7 @@ mod tests {
                 false,
                 true,
                 true,
+                plain(),
                 false,
                 0.0,
             )
@@ -619,5 +812,68 @@ mod tests {
         assert_eq!((v.vertices.len(), v.edges.len()), (10, 15));
         assert!(v.vertices.iter().all(|x| x.hollow));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn styles_labels_brush_and_xymatrix_through_the_document() {
+        let (doc, id) = doc_with_edge();
+        let brush = GraphBrush {
+            shape: "square".into(),
+            size: 2.0,
+            line: "dashed".into(),
+            head: "double".into(),
+            tail: "hook".into(),
+        };
+        let hit = doc
+            .graph_connect(
+                id.clone(),
+                1,
+                None,
+                -1,
+                300.0,
+                300.0,
+                false,
+                false,
+                false,
+                brush,
+                false,
+                0.0,
+            )
+            .unwrap();
+        let v = doc.graph_view(id.clone()).unwrap();
+        assert_eq!(v.vertices[hit.vertex as usize].shape, "square");
+        assert_eq!(v.vertices[hit.vertex as usize].size, 2.0);
+        let e = &v.edges[hit.edge as usize];
+        assert_eq!(
+            (e.line.as_str(), e.head.as_str(), e.tail.as_str()),
+            ("dashed", "double", "hook")
+        );
+        assert!(e.directed);
+        // Edit one thing at a time; a bad key changes nothing.
+        assert!(!doc.graph_set_edge_style(id.clone(), 0, Some("zigzag".into()), None, None));
+        assert!(doc.graph_set_edge_style(id.clone(), 0, Some("wavy".into()), None, Some("filled".into())));
+        assert!(doc.graph_set_vertex_style(id.clone(), -1, Some("diamond".into()), None));
+        assert!(doc.graph_set_vertex_label(id.clone(), 0, "A_1".into()));
+        assert!(doc.graph_set_edge_label(id.clone(), 0, "f".into(), -1));
+        let v = doc.graph_view(id.clone()).unwrap();
+        assert_eq!(
+            (
+                v.edges[0].line.as_str(),
+                v.edges[0].head.as_str(),
+                v.edges[0].label.as_str(),
+                v.edges[0].side
+            ),
+            ("wavy", "filled", "f", -1)
+        );
+        assert!(v.vertices.iter().all(|x| x.shape == "diamond") && v.vertices[0].label == "A_1");
+        assert!(doc.undo());
+        assert_eq!(doc.graph_view(id.clone()).unwrap().edges[0].label, "");
+        // Labels are ink: the drawing grew.
+        assert!(!doc.ink_tile(0.0, 0.0, 800.0, 800.0, 1.0, vec![]).is_empty());
+        // Vertices at (100,100), (300,100), (300,300) are in a matrix of two rows already: nothing to do.
+        assert!(!doc.graph_layout(id.clone(), "align".into()));
+        assert!(doc.graph_set_vertex_style(id.clone(), -1, Some("round".into()), None));
+        let xy = doc.graph_xymatrix(id).unwrap();
+        assert!(xy.starts_with("\\xymatrix{"), "{xy}");
     }
 }

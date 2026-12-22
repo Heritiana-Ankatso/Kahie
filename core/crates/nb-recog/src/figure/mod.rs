@@ -15,6 +15,7 @@
 #[cfg(feature = "advanced-shapes")]
 pub mod conic;
 pub mod graph;
+pub mod strokefont;
 
 use nb_ink::Point;
 use serde::{Deserialize, Serialize};
