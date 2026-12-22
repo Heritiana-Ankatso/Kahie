@@ -12,6 +12,10 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, Weak};
 
 static PAGES: Mutex<Option<HashMap<String, Weak<PageDoc>>>> = Mutex::new(None);
+/// Held while a page is opened, so two threads opening one page get one copy.
+pub(crate) static OPENING_PAGE: Mutex<()> = Mutex::new(());
+/// The same for notebooks.
+pub(crate) static OPENING_NOTEBOOK: Mutex<()> = Mutex::new(());
 static NOTEBOOKS: Mutex<Option<HashMap<String, Weak<NotebookDoc>>>> = Mutex::new(None);
 
 /// One key per file whatever way the path was written (`a/./b`, a trailing `/`).

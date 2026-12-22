@@ -141,6 +141,9 @@ impl NotebookDoc {
 
     /// While a notebook is open, opening it again returns the same object (see `PageDoc::open`).
     fn open_inner(dir: String, title: String, default_page: bool) -> Result<std::sync::Arc<Self>, CoreError> {
+        let _one_at_a_time = crate::localsync::registry::OPENING_NOTEBOOK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         if let Some(live) = crate::localsync::registry::notebook(&dir) {
             return Ok(live);
         }
