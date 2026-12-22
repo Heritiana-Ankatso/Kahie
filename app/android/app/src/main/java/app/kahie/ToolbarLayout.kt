@@ -10,6 +10,7 @@ enum class BarTool(val key: String, val inserts: Boolean) {
     MATH("maths", true),
     PLOT("plot", true),
     SHAPES("shapes", true),
+    GRAPH("graph", true),
     IMAGE("image", true),
     INSTRUMENTS("instruments", true),
 }
@@ -64,7 +65,7 @@ object ToolbarLayout {
     /** Ways of working that *Set up for* in *Customize toolbar* puts on the bar (the other tools stay in *More*). */
     enum class Preset(val key: String, val tools: List<BarTool>) {
         NOTES("notes", listOf(BarTool.PEN, BarTool.HIGHLIGHTER, BarTool.ERASER, BarTool.LASSO, BarTool.TEXT)),
-        MATHS("maths", listOf(BarTool.PEN, BarTool.ERASER, BarTool.LASSO, BarTool.MATH, BarTool.PLOT, BarTool.SHAPES, BarTool.INSTRUMENTS)),
+        MATHS("maths", listOf(BarTool.PEN, BarTool.ERASER, BarTool.LASSO, BarTool.MATH, BarTool.PLOT, BarTool.SHAPES, BarTool.GRAPH, BarTool.INSTRUMENTS)),
         TEACHING("teaching", listOf(BarTool.PEN, BarTool.HIGHLIGHTER, BarTool.ERASER, BarTool.LASSO, BarTool.TEXT, BarTool.SHAPES, BarTool.INSTRUMENTS)),
         SKETCHING("sketching", listOf(BarTool.PEN, BarTool.HIGHLIGHTER, BarTool.ERASER, BarTool.LASSO, BarTool.SHAPES, BarTool.IMAGE)),
     }

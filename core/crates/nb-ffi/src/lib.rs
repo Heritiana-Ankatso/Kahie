@@ -21,6 +21,7 @@ mod cas;
 mod consistency;
 mod docexport;
 mod editing;
+mod graphs;
 mod guides;
 mod hwr;
 mod inktiles;

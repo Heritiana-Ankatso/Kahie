@@ -54,7 +54,7 @@ class ToolbarLayoutTest {
             // Saved and read back, nothing changes.
             assertEquals(out, ToolbarLayout.parse(ToolbarLayout.encode(out)))
         }
-        assertEquals(listOf(BarTool.PEN, BarTool.ERASER, BarTool.LASSO, BarTool.MATH, BarTool.PLOT, BarTool.SHAPES, BarTool.INSTRUMENTS),
+        assertEquals(listOf(BarTool.PEN, BarTool.ERASER, BarTool.LASSO, BarTool.MATH, BarTool.PLOT, BarTool.SHAPES, BarTool.GRAPH, BarTool.INSTRUMENTS),
             ToolbarLayout.shown(ToolbarLayout.apply(ToolbarLayout.DEFAULT, ToolbarLayout.Preset.MATHS)))
     }
 }

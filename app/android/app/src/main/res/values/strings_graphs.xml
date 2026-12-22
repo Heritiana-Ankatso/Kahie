@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Graph mode, the optional module "Graphs" (2026-12-21). -->
+<resources>
+    <string name="graph_tool">Graph</string>
+    <string name="graph_tool_hint">Graph mode: tap to place a vertex. Drag from a vertex to another one to join them, or to an empty spot for a new vertex. Hold a vertex, then drag, to move it. Drag the middle of an edge to bend it. Tap a vertex or an edge for its options.</string>
+    <string name="graph_tool_hint_moves">Graph mode: tap to place a vertex. Drag a vertex to move it. Hold a vertex, then drag, to draw an edge to another one. Drag the middle of an edge to bend it. Tap a vertex or an edge for its options.</string>
+    <string name="graph_menu_title">Graph mode</string>
+    <string name="graph_vertices_filled">New vertices: filled</string>
+    <string name="graph_vertices_hollow">New vertices: hollow</string>
+    <string name="graph_edges_straight">New edges: straight</string>
+    <string name="graph_edges_curved">New edges: curved</string>
+    <string name="graph_edges_undirected">New edges: no arrow</string>
+    <string name="graph_edges_directed">New edges: with an arrow</string>
+    <string name="graph_drag_draws">A drag from a vertex draws an edge\nHold, then drag, to move the vertex</string>
+    <string name="graph_drag_moves">A drag moves the vertex\nHold, then drag, to draw an edge</string>
+    <string name="graph_all_hollow">Make every vertex hollow</string>
+    <string name="graph_all_filled">Make every vertex filled</string>
+    <string name="graph_insert">Insert a ready graph</string>
+    <string name="graph_layout">Lay out the graph</string>
+    <string name="graph_layout_circle">On a circle</string>
+    <string name="graph_layout_grid">On a grid</string>
+    <string name="graph_layout_tidy">Tidy\nSpread out, edges about the same length</string>
+    <string name="graph_layout_tree">As a tree\nLevels from the topmost vertex</string>
+    <string name="graph_layout_bipartite">In two rows\nThe two sides of a bipartite graph</string>
+    <string name="graph_not_bipartite">This graph is not bipartite (it has an odd cycle or a loop), so it cannot go in two rows.</string>
+    <string name="graph_none_active">Tap a graph first, then choose this again.</string>
+    <string name="graph_tikz">Copy as TikZ\nFor LaTeX, with the tikz package</string>
+    <string name="graph_tikz_copied">TikZ code copied. Paste it into your LaTeX file (with \\usepackage{tikz}).</string>
+    <string name="graph_new">Start a new graph\nThe next vertex begins another graph</string>
+    <string name="graph_preset_complete">Complete graph Kₙ</string>
+    <string name="graph_preset_cycle">Cycle Cₙ</string>
+    <string name="graph_preset_path">Path Pₙ</string>
+    <string name="graph_preset_complete_bipartite">Complete bipartite graph Kₘ,ₙ</string>
+    <string name="graph_preset_star">Star</string>
+    <string name="graph_preset_wheel">Wheel</string>
+    <string name="graph_preset_cube">Cube Q₃</string>
+    <string name="graph_preset_petersen">Petersen graph</string>
+    <string name="graph_count_vertices">Vertices</string>
+    <string name="graph_count_leaves">Leaves</string>
+    <string name="graph_count_spokes">Spokes</string>
+    <string name="graph_count_top">Top row</string>
+    <string name="graph_count_bottom">Bottom row</string>
+    <string name="graph_vertex_title">Vertex</string>
+    <string name="graph_vertex_hollow">Make it hollow</string>
+    <string name="graph_vertex_filled">Make it filled</string>
+    <string name="graph_vertex_loop">Add a loop</string>
+    <string name="graph_vertex_delete">Delete the vertex\nIts edges go with it</string>
+    <string name="graph_edge_title">Edge</string>
+    <string name="graph_edge_straight">Make it straight</string>
+    <string name="graph_edge_curved">Make it curved</string>
+    <string name="graph_edge_arrow">Add an arrow</string>
+    <string name="graph_edge_no_arrow">Remove the arrow</string>
+    <string name="graph_edge_reverse">Turn the arrow round</string>
+    <string name="graph_edge_delete">Delete the edge</string>
+    <string name="module_graphs_title">Graphs</string>
+    <string name="module_graphs_summary">Graph mode for graph theory: vertices, edges, loops and arrows, layouts, ready graphs (Kₙ, Cₙ, Petersen…) and TikZ export.</string>
+</resources>

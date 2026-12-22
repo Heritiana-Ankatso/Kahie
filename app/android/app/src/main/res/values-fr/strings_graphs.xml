@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Graph mode, the optional module "Graphs" (2026-12-21). -->
+<resources>
+    <string name="graph_tool">Graphe</string>
+    <string name="graph_tool_hint">Mode graphe : touchez pour placer un sommet. Glissez d’un sommet à un autre pour les relier, ou vers un endroit vide pour un nouveau sommet. Maintenez un sommet, puis glissez, pour le déplacer. Glissez le milieu d’une arête pour la courber. Touchez un sommet ou une arête pour ses options.</string>
+    <string name="graph_tool_hint_moves">Mode graphe : touchez pour placer un sommet. Glissez un sommet pour le déplacer. Maintenez un sommet, puis glissez, pour tracer une arête vers un autre. Glissez le milieu d’une arête pour la courber. Touchez un sommet ou une arête pour ses options.</string>
+    <string name="graph_menu_title">Mode graphe</string>
+    <string name="graph_vertices_filled">Nouveaux sommets : pleins</string>
+    <string name="graph_vertices_hollow">Nouveaux sommets : vides</string>
+    <string name="graph_edges_straight">Nouvelles arêtes : droites</string>
+    <string name="graph_edges_curved">Nouvelles arêtes : courbes</string>
+    <string name="graph_edges_undirected">Nouvelles arêtes : sans flèche</string>
+    <string name="graph_edges_directed">Nouvelles arêtes : avec flèche</string>
+    <string name="graph_drag_draws">Glisser depuis un sommet trace une arête\nMaintenez, puis glissez, pour déplacer le sommet</string>
+    <string name="graph_drag_moves">Glisser déplace le sommet\nMaintenez, puis glissez, pour tracer une arête</string>
+    <string name="graph_all_hollow">Rendre tous les sommets vides</string>
+    <string name="graph_all_filled">Rendre tous les sommets pleins</string>
+    <string name="graph_insert">Insérer un graphe tout prêt</string>
+    <string name="graph_layout">Disposer le graphe</string>
+    <string name="graph_layout_circle">Sur un cercle</string>
+    <string name="graph_layout_grid">Sur une grille</string>
+    <string name="graph_layout_tidy">Harmonieux\nÉtalé, arêtes de longueurs voisines</string>
+    <string name="graph_layout_tree">En arbre\nNiveaux à partir du sommet le plus haut</string>
+    <string name="graph_layout_bipartite">Sur deux rangées\nLes deux parties d’un graphe biparti</string>
+    <string name="graph_not_bipartite">Ce graphe n’est pas biparti (il a un cycle impair ou une boucle) : il ne peut pas aller sur deux rangées.</string>
+    <string name="graph_none_active">Touchez d’abord un graphe, puis choisissez à nouveau.</string>
+    <string name="graph_tikz">Copier en TikZ\nPour LaTeX, avec le paquet tikz</string>
+    <string name="graph_tikz_copied">Code TikZ copié. Collez-le dans votre fichier LaTeX (avec \\usepackage{tikz}).</string>
+    <string name="graph_new">Commencer un nouveau graphe\nLe prochain sommet commence un autre graphe</string>
+    <string name="graph_preset_complete">Graphe complet Kₙ</string>
+    <string name="graph_preset_cycle">Cycle Cₙ</string>
+    <string name="graph_preset_path">Chaîne Pₙ</string>
+    <string name="graph_preset_complete_bipartite">Graphe biparti complet Kₘ,ₙ</string>
+    <string name="graph_preset_star">Étoile</string>
+    <string name="graph_preset_wheel">Roue</string>
+    <string name="graph_preset_cube">Cube Q₃</string>
+    <string name="graph_preset_petersen">Graphe de Petersen</string>
+    <string name="graph_count_vertices">Sommets</string>
+    <string name="graph_count_leaves">Feuilles</string>
+    <string name="graph_count_spokes">Rayons</string>
+    <string name="graph_count_top">Rangée du haut</string>
+    <string name="graph_count_bottom">Rangée du bas</string>
+    <string name="graph_vertex_title">Sommet</string>
+    <string name="graph_vertex_hollow">Le rendre vide</string>
+    <string name="graph_vertex_filled">Le rendre plein</string>
+    <string name="graph_vertex_loop">Ajouter une boucle</string>
+    <string name="graph_vertex_delete">Supprimer le sommet\nSes arêtes partent avec lui</string>
+    <string name="graph_edge_title">Arête</string>
+    <string name="graph_edge_straight">La rendre droite</string>
+    <string name="graph_edge_curved">La rendre courbe</string>
+    <string name="graph_edge_arrow">Ajouter une flèche</string>
+    <string name="graph_edge_no_arrow">Enlever la flèche</string>
+    <string name="graph_edge_reverse">Inverser la flèche</string>
+    <string name="graph_edge_delete">Supprimer l’arête</string>
+    <string name="module_graphs_title">Graphes</string>
+    <string name="module_graphs_summary">Mode graphe pour la théorie des graphes : sommets, arêtes, boucles et flèches, dispositions, graphes tout prêts (Kₙ, Cₙ, Petersen…) et export TikZ.</string>
+</resources>

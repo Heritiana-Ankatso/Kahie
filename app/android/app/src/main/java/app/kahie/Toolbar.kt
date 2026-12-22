@@ -77,6 +77,8 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         val search: () -> Unit = {},
         /** The shape tool: pick a shape to draw (2026-12-17). */
         val shapeTool: () -> Unit = {},
+        /** Graph mode (the optional module "Graphs"): turn it on, or its menu when it is on. */
+        val graphTool: () -> Unit = {},
         /** Virtual instruments (E2.10). */
         val instruments: () -> Unit = {},
         /** Layers dialog (E2.11). */
@@ -314,6 +316,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         QuickTool.INSTRUMENTS -> R.drawable.ic_m_ruler to R.string.instruments
         QuickTool.SHAPES -> R.drawable.ic_m_shapes to R.string.shapes_title
         QuickTool.SHAPE -> R.drawable.ic_s_triangle to R.string.shape_tool
+        QuickTool.GRAPH -> R.drawable.ic_m_graph to R.string.graph_tool
         QuickTool.LAYERS -> R.drawable.ic_m_layers to R.string.layers
         QuickTool.PAPER -> R.drawable.ic_m_paper to R.string.paper
     }
@@ -328,6 +331,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         InkView.Tool.MATH -> QuickTool.MATH
         InkView.Tool.PLOT -> QuickTool.PLOT
         InkView.Tool.SHAPE -> QuickTool.SHAPE
+        InkView.Tool.GRAPH -> QuickTool.GRAPH
     }
 
     /** A tap in the quick toolbox: as on the bar (the selected pen, highlighter or eraser opens its settings). */
@@ -348,6 +352,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             QuickTool.INSTRUMENTS -> act.instruments()
             QuickTool.SHAPES -> act.toggleShapes()
             QuickTool.SHAPE -> act.shapeTool()
+            QuickTool.GRAPH -> act.graphTool()
             QuickTool.LAYERS -> act.layers()
             QuickTool.PAPER -> act.paper()
         }
@@ -707,6 +712,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         BarTool.MATH -> R.drawable.ic_m_math to R.string.math_tool
         BarTool.PLOT -> R.drawable.ic_m_plot to R.string.plot_tool
         BarTool.SHAPES -> R.drawable.ic_s_triangle to R.string.shape_tool
+        BarTool.GRAPH -> R.drawable.ic_m_graph to R.string.graph_tool
         BarTool.IMAGE -> R.drawable.ic_m_image to R.string.insert
         BarTool.INSTRUMENTS -> R.drawable.ic_m_ruler to R.string.instruments
     }
@@ -723,6 +729,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
             BarTool.MATH -> tool(InkView.Tool.MATH, icon, label) { act.mathTool() }
             BarTool.PLOT -> tool(InkView.Tool.PLOT, icon, label) { act.plotTool() }
             BarTool.SHAPES -> tool(InkView.Tool.SHAPE, icon, label) { act.shapeTool() }
+            BarTool.GRAPH -> tool(InkView.Tool.GRAPH, icon, label) { act.graphTool() }
             BarTool.IMAGE -> iconButton(icon, label) { act.image() }
             BarTool.INSTRUMENTS -> iconButton(icon, label) { act.instruments() }
         }
@@ -750,6 +757,7 @@ class Toolbar(private val a: Activity, private val ink: InkView, private val pre
         BarTool.MATH -> act.mathTool
         BarTool.PLOT -> act.plotTool
         BarTool.SHAPES -> act.shapeTool
+        BarTool.GRAPH -> act.graphTool
         BarTool.IMAGE -> act.image
         BarTool.INSTRUMENTS -> act.instruments
     }

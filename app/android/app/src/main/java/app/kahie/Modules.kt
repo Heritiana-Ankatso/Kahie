@@ -31,6 +31,9 @@ object Modules {
     /** Handwriting to text: ML Kit, behind [HandwritingReader]. */
     const val RECOGNITION = "recognition"
 
+    /** Graphs: graph mode (graph theory), behind [GraphMode]. */
+    const val GRAPHS = "graphs"
+
     /** Sync on this Wi-Fi: finds paired devices on the network, behind [LanSyncFeature]. */
     const val LOCAL_SYNC = "localsync"
 
@@ -41,6 +44,7 @@ object Modules {
     val ALL = listOf(
         Info(CAS, R.drawable.ic_m_math, R.string.module_cas_title, R.string.module_cas_summary),
         Info(RECOGNITION, R.drawable.ic_m_handwriting, R.string.module_recognition_title, R.string.module_recognition_summary),
+        Info(GRAPHS, R.drawable.ic_m_graph, R.string.module_graphs_title, R.string.module_graphs_summary),
         Info(LOCAL_SYNC, R.drawable.ic_m_wifi_sync, R.string.module_localsync_title, R.string.module_localsync_summary),
     )
 

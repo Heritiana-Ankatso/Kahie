@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Graph mode icon (2026-12-21). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"
+    android:tint="?android:attr/colorControlNormal">
+    <path android:pathData="M12 12m-5 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0" android:fillColor="#FFFFFFFF"/>
+</vector>
