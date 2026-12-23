@@ -181,6 +181,7 @@ class MainActivity : Activity() {
             main.removeCallbacks(saveRunnable)
             main.postDelayed(saveRunnable, 400)
             coach.event(Coach.Event.CHANGED)
+            pagePanel?.contentChanged()
         }
         coach = Coach(this, prefs, ::coachState)
         coach.importSample = { importSamplePdf() }
@@ -255,10 +256,11 @@ class MainActivity : Activity() {
                 override fun pageActions(index: Int) = showPageActions()
                 override fun setShown(show: Boolean) = setPagePanelShown(show)
                 override fun movePage(from: Int, gap: Int) = movePageTo(from, gap)
-                override fun viewport() = ink.viewportOnPage()
-                override fun centerOn(fx: Float, fy: Float) = ink.centerOnPage(fx, fy)
+                override fun viewRect() = ink.viewRect()
+                override fun contentArea() = ink.contentArea()
+                override fun isEndless() = ink.isEndless()
+                override fun centerOn(x: Float, y: Float) = ink.centerOnPoint(x, y)
             })
-            ink.onViewChanged = { pagePanel?.viewChanged() }
             pagePanel = panel
             val content = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             content.addView(panel.view, LinearLayout.LayoutParams(panelWidth, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -286,6 +288,31 @@ class MainActivity : Activity() {
         // The quick toolbox: pinned and most used tools in a column on the edge of the page.
         toolbar.quickToolbox(quickStore).attach(page)
         toolbar.onPageChanged = { pagePanel?.refresh() }
+        // The zoom, as a percentage of 100% (page units at 1 dp), small at the page's bottom corner away from the hand.
+        val scaleLabel = TextView(this).apply {
+            textSize = 12f
+            typeface = Ui.MEDIUM
+            setTextColor(getColor(R.color.kahie_on_surface))
+            setPadding((10 * dp).toInt(), (4 * dp).toInt(), (10 * dp).toInt(), (4 * dp).toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 12 * dp
+                setColor(getColor(R.color.kahie_surface_raised))
+                setStroke((1 * dp).toInt(), getColor(R.color.kahie_divider))
+            }
+            elevation = 2 * dp
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        page.addView(scaleLabel, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or (if (toolbar.leftHanded) Gravity.END else Gravity.START)).apply {
+            val m = (12 * dp).toInt()
+            setMargins(m, m, m, m)
+        })
+        ink.onViewChanged = {
+            val z = ink.zoomPercent()
+            scaleLabel.text = "$z %"
+            scaleLabel.contentDescription = getString(R.string.zoom_level, z)
+            pagePanel?.viewChanged()
+        }
         if (toolbar.side && toolbar.leftHanded) root.addView(bar, barParams)
         root.setOnApplyWindowInsetsListener { v, insets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
