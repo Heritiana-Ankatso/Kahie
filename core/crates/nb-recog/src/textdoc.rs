@@ -187,6 +187,9 @@ pub enum Kind {
     Paragraph,
     Bullet,
     Numbered,
+    /// A paragraph that opens with a label such as `Exemple 2:`, `Lemma 3:`, `Exercice 1:` or
+    /// `Affirmation 4:` (see [`block_label_len`]). The text keeps its label.
+    Block,
 }
 
 /// One paragraph of the result.
@@ -214,6 +217,90 @@ fn is_roman(s: &str) -> bool {
 /// Words that open a chapter, then a section (French, English, Malagasy).
 const CHAPTER: [&str; 4] = ["chapitre", "chapter", "toko", "chap"];
 const SECTION: [&str; 4] = ["section", "partie", "part", "fizarana"];
+
+/// Words that open a labelled block in school and university notes (French and English).
+const BLOCK_WORDS: [&str; 30] = [
+    "exercice",
+    "exercise",
+    "probleme",
+    "problem",
+    "definition",
+    "theoreme",
+    "theorem",
+    "lemme",
+    "lemma",
+    "proposition",
+    "propriete",
+    "property",
+    "corollaire",
+    "corollary",
+    "exemple",
+    "example",
+    "remarque",
+    "remark",
+    "preuve",
+    "proof",
+    "demonstration",
+    "affirmation",
+    "claim",
+    "methode",
+    "method",
+    "rappel",
+    "notation",
+    "attention",
+    "conjecture",
+    "axiome",
+];
+
+/// Lowercase without the French accents that handwriting readers may or may not produce.
+fn plain_lower(s: &str) -> String {
+    s.chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| match c {
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'à' | 'â' | 'ä' => 'a',
+            'î' | 'ï' => 'i',
+            'ô' | 'ö' => 'o',
+            'ù' | 'û' | 'ü' => 'u',
+            'ç' => 'c',
+            c => c,
+        })
+        .collect()
+}
+
+/// Length in bytes of the label that opens `text` when it starts a labelled block
+/// (`Exemple 2:`, `Lemma 3:`, `Preuve :`, `Exercice 1`), else `None`. The label is the word, its
+/// number if any, and the colon or full stop that follows. A bare word with neither a number
+/// nor a colon (`Exemple de suite`) is ordinary text.
+pub fn block_label_len(text: &str) -> Option<usize> {
+    let t = text.trim_start();
+    let lead = text.len() - t.len();
+    let word: String = t.chars().take_while(|c| c.is_alphabetic()).collect();
+    if !BLOCK_WORDS.contains(&plain_lower(&word).as_str()) {
+        return None;
+    }
+    let mut end = word.len();
+    let after = &t[end..];
+    let spaces = after.len() - after.trim_start().len();
+    let digits: String = after.trim_start().chars().take_while(char::is_ascii_digit).collect();
+    let has_number = !digits.is_empty() && digits.len() <= 3;
+    if has_number {
+        end += spaces + digits.len();
+    }
+    let after = &t[end..];
+    let rest = after.trim_start();
+    let gap = after.len() - rest.len();
+    if let Some(c) = rest.chars().next().filter(|c| matches!(c, ':' | '.')) {
+        // `Exercice 1.` and `Preuve.` are labels, but a number followed by a full stop and
+        // a sentence is too; a colon is always the end of the label.
+        end += gap + c.len_utf8();
+        return Some(lead + end);
+    }
+    if has_number || rest.is_empty() {
+        return Some(lead + end);
+    }
+    None
+}
 
 fn strip_sep(s: &str) -> &str {
     s.trim_start_matches(|c: char| c.is_whitespace() || ":.-–—)".contains(c))
@@ -410,6 +497,7 @@ pub fn structure(lines: &[RecLine], numbering: Numbering) -> Vec<Para> {
             Marker::Heading(d, t) => (Kind::Heading(d), t, false),
             Marker::Bullet(t) => (Kind::Bullet, t, false),
             Marker::Item(t) => (Kind::Numbered, t, false),
+            Marker::None if block_label_len(&l.text).is_some() => (Kind::Block, l.text.trim().to_string(), false),
             Marker::None => {
                 let t = l.text.trim().to_string();
                 if n == 0 && short && (large || centred || l.underlined) && lines.len() > 1 {
@@ -455,7 +543,7 @@ pub fn structure(lines: &[RecLine], numbering: Numbering) -> Vec<Para> {
             // A short line ending a sentence closes the paragraph.
             open = !(r.rel_w < 0.6 && r.text.ends_with(['.', '!', '?']));
         } else {
-            open = matches!(r.kind, Kind::Paragraph | Kind::Bullet | Kind::Numbered)
+            open = matches!(r.kind, Kind::Paragraph | Kind::Bullet | Kind::Numbered | Kind::Block)
                 && !(r.rel_w < 0.6 && r.text.ends_with(['.', '!', '?']));
             merged.push(Para {
                 kind: r.kind,
@@ -633,6 +721,58 @@ mod tests {
         assert_eq!(p.len(), 2);
         assert!(p.iter().all(|x| x.kind == Kind::Paragraph));
         assert_eq!(p[0].text, "Bonjour tout le monde, voici un cours de maths.");
+    }
+
+    #[test]
+    fn block_labels() {
+        assert_eq!(
+            block_label_len("Example 1: Let 1 denote a set"),
+            Some("Example 1:".len())
+        );
+        assert_eq!(block_label_len("Lemma 3: Let A be a ring"), Some("Lemma 3:".len()));
+        assert_eq!(block_label_len("Affirmation 2 : Vraie"), Some("Affirmation 2 :".len()));
+        assert_eq!(
+            block_label_len("Définition : un groupe est"),
+            Some("Définition :".len())
+        );
+        assert_eq!(block_label_len("Preuve."), Some("Preuve.".len()));
+        assert_eq!(block_label_len("Exercice 1"), Some("Exercice 1".len()));
+        assert_eq!(block_label_len("Exemple de suite"), None, "an ordinary sentence");
+        assert_eq!(block_label_len("Un exemple: oui"), None);
+        assert_eq!(block_label_len("Theoremes: oui"), None, "whole word only");
+    }
+
+    #[test]
+    fn labelled_blocks_keep_their_label_and_take_continuation_lines() {
+        let lines = vec![
+            rl("Universal property", 50.0, 0.0, 250.0, 40.0, true),
+            rl(
+                "Example 1: Let 1 denote a set with one element. Then 1 has the",
+                50.0,
+                60.0,
+                600.0,
+                20.0,
+                false,
+            ),
+            rl("following property.", 50.0, 85.0, 160.0, 20.0, false),
+            rl("Lemma 3: Let A be a ring.", 50.0, 140.0, 300.0, 20.0, false),
+            rl("Exercice 1 :", 50.0, 200.0, 120.0, 22.0, true),
+        ];
+        let p = structure(&lines, Numbering::None);
+        assert_eq!(p[0].kind, Kind::Title);
+        assert_eq!(p[1].kind, Kind::Block);
+        assert_eq!(
+            p[1].text,
+            "Example 1: Let 1 denote a set with one element. Then 1 has the following property."
+        );
+        assert_eq!(p[2].kind, Kind::Block);
+        assert_eq!(
+            p[3],
+            Para {
+                kind: Kind::Block,
+                text: "Exercice 1 :".into()
+            }
+        );
     }
 
     #[test]

@@ -276,7 +276,7 @@ pub fn typeset_lines(lines: Vec<RecognisedLine>, numbering: String) -> TypesetTe
             Kind::Heading(d) => ((d + u8::from(has_title)).min(3), 0),
             Kind::Bullet => (0, 1),
             Kind::Numbered => (0, 2),
-            Kind::Paragraph => (0, 0),
+            Kind::Paragraph | Kind::Block => (0, 0),
         };
         if heading > 0 || list > 0 {
             spans.push(crate::editing::RichSpan {
@@ -289,6 +289,22 @@ pub fn typeset_lines(lines: Vec<RecognisedLine>, numbering: String) -> TypesetTe
                 heading,
                 list,
             });
+        }
+        // The label of a block (`Example 1:`) in bold.
+        if p.kind == Kind::Block {
+            if let Some(n) = nb_recog::textdoc::block_label_len(&p.text) {
+                let label = p.text[..n].trim_end().encode_utf16().count() as u32;
+                spans.push(crate::editing::RichSpan {
+                    start: at,
+                    end: at + label,
+                    bold: true,
+                    italic: false,
+                    underline: false,
+                    color: None,
+                    heading: 0,
+                    list: 0,
+                });
+            }
         }
         at += len;
     }
@@ -321,5 +337,24 @@ mod text_tests {
         assert_eq!(t.spans.len(), 2);
         assert_eq!((t.spans[0].start, t.spans[0].end, t.spans[0].heading), (0, 8, 1));
         assert_eq!((t.spans[1].start, t.spans[1].list), (18, 1));
+    }
+
+    #[test]
+    fn block_label_is_bold() {
+        let l = |t: &str, y: f64| RecognisedLine {
+            text: t.into(),
+            x: 0.0,
+            y,
+            w: 300.0,
+            h: 20.0,
+            underlined: false,
+        };
+        let t = typeset_lines(
+            vec![l("Définition : un truc", 0.0), l("Exemple 2: ça", 60.0)],
+            "none".into(),
+        );
+        assert_eq!(t.text, "Définition : un truc\nExemple 2: ça");
+        let b: Vec<(u32, u32)> = t.spans.iter().filter(|s| s.bold).map(|s| (s.start, s.end)).collect();
+        assert_eq!(b, vec![(0, 12), (21, 31)]);
     }
 }
