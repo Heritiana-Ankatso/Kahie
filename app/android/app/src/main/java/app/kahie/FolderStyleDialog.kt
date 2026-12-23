@@ -16,6 +16,13 @@ import android.widget.TextView
  * [onSave] gets the colour (null = the theme's folder colour) and the icon (null = none).
  */
 object FolderStyleDialog {
+    /** Icons for study folders, shown in the dialog itself; the full library is one tap further. */
+    private val QUICK_ICONS = listOf(
+        "folder", "menu_book", "calculate", "function", "science", "biotech", "public",
+        "translate", "history_edu", "school", "architecture", "psychology", "code", "language",
+        "palette", "music_note", "draw", "edit_note", "lightbulb", "bookmark", "star",
+        "favorite", "home", "work", "fitness_center", "flight", "rocket_launch",
+    )
 
     fun show(a: Activity, name: String, color: Int?, icon: String?, onSave: (Int?, String?) -> Unit) {
         val dp = a.resources.displayMetrics.density
@@ -38,6 +45,7 @@ object FolderStyleDialog {
             setPadding(0, px(6), 0, 0)
         }
         val swatches = mutableListOf<Pair<View, Int?>>()
+        val quickViews = mutableListOf<Pair<TextView, String>>()
         val iconLabel = TextView(a).apply { textSize = 14f; setTextColor(muted) }
         lateinit var removeIcon: TextView
 
@@ -47,6 +55,12 @@ object FolderStyleDialog {
                 val on = c == chosenColor
                 v.isSelected = on
                 v.foreground = if (on) Ui.rounded(a, 20f, 0, accent).apply { setStroke(px(3), accent) } else null
+            }
+            for ((v, _) in quickViews) {
+                val on = IconLibrary.glyph(a, chosenIcon) == v.text.toString()
+                v.setTextColor(if (on) a.getColor(R.color.kahie_on_accent) else ink)
+                v.fontVariationSettings = if (on) "'FILL' 1" else "'FILL' 0"
+                v.background = Ui.ripple(a, 20f, Ui.rounded(a, 20f, if (on) accent else a.getColor(R.color.kahie_accent_soft)))
             }
             iconLabel.text = chosenIcon?.let { IconLibrary.spoken(it) } ?: a.getString(R.string.folder_no_icon)
             removeIcon.visibility = if (chosenIcon == null) View.GONE else View.VISIBLE
@@ -92,8 +106,34 @@ object FolderStyleDialog {
                 onDone = { c -> chosenColor = c or 0xFF000000.toInt(); refresh() },
             )
         }
-        val chooseIcon = Ui.pill(a, a.getString(R.string.folder_choose_icon), icon = R.drawable.ic_m_icons) { // decorative: the pill's own text labels it
-            IconPicker.show(a, chosenIcon) { picked -> chosenIcon = picked; refresh() }
+        val chooseIcon = Ui.pill(a, a.getString(R.string.folder_more_icons), icon = R.drawable.ic_m_icons) { // decorative: the pill's own text labels it
+            if (IconLibrary.typeface(a) == null) {
+                android.widget.Toast.makeText(a, R.string.folder_icons_unavailable, android.widget.Toast.LENGTH_LONG).show()
+            } else {
+                IconPicker.show(a, chosenIcon) { picked -> chosenIcon = picked; refresh() }
+            }
+        }
+        // The common icons are right in the dialog: one tap, no second window.
+        val quick = GridLayout(a).apply { columnCount = 7; useDefaultMargins = false }
+        val iconFont = IconLibrary.typeface(a)
+        if (iconFont != null) for (name in QUICK_ICONS) {
+            val glyph = IconLibrary.glyph(a, name) ?: continue
+            val v = TextView(a).apply {
+                text = glyph
+                typeface = iconFont
+                textSize = 24f
+                gravity = Gravity.CENTER
+                contentDescription = IconLibrary.spoken(name)
+                tooltipText = IconLibrary.spoken(name)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { chosenIcon = name; refresh() }
+            }
+            quickViews += v to name
+            quick.addView(v, GridLayout.LayoutParams().apply {
+                width = px(40); height = px(40)
+                setMargins(px(4), px(4), px(4), px(4))
+            })
         }
         removeIcon = Ui.pill(a, a.getString(R.string.folder_remove_icon)) { chosenIcon = null; refresh() }
         if (!IconLibrary.available(a)) chooseIcon.visibility = View.GONE
@@ -130,6 +170,7 @@ object FolderStyleDialog {
             addView(row(custom), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(6) })
             addView(heading(R.string.folder_icon))
             addView(iconLabel)
+            if (quickViews.isNotEmpty()) addView(quick)
             addView(row(chooseIcon, removeIcon), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(6) })
         }
         refresh()

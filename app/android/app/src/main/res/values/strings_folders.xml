@@ -48,4 +48,6 @@
     <string name="icons_cat_travel">Travel</string>
     <string name="icons_cat_ui">Interface</string>
     <string name="icons_cat_other">Other</string>
+    <string name="folder_more_icons">More icons…</string>
+    <string name="folder_icons_unavailable">Icons could not be loaded on this device.</string>
 </resources>
