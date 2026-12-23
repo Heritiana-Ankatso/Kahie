@@ -59,6 +59,28 @@ object Thumbnails {
         }
     }
 
+    /**
+     * Draw the `area` (page units) of the open page `doc` now, not from the cache, into `view`: the
+     * live thumbnail of the page being written. A newer call replaces an older one still drawing.
+     */
+    fun loadLive(view: ImageView, doc: PageDoc, area: android.graphics.RectF, widthPx: Int) {
+        if (area.width() <= 0f || area.height() <= 0f) return
+        val tag = "live|${System.nanoTime()}"
+        view.tag = tag
+        worker.execute {
+            val bmp = runCatching {
+                val scale = widthPx / area.width()
+                val b = Bitmap.createBitmap(widthPx, (area.height() * scale).toInt().coerceIn(1, widthPx * 4), Bitmap.Config.ARGB_8888)
+                val c = Canvas(b)
+                c.scale(b.width / area.width(), b.height / area.height())
+                c.translate(-area.left, -area.top)
+                PageRenderer.drawPage(c, doc, null)
+                b
+            }.getOrNull() ?: return@execute
+            main.post { if (view.tag == tag) view.setImageBitmap(bmp) }
+        }
+    }
+
     /** Show the cover of the notebook in `notebookDir` (its first page) in `view`. */
     fun loadCover(context: Context, view: ImageView, notebookDir: File, widthPx: Int) {
         val tag = "cover|${notebookDir.path}|$widthPx"
@@ -88,12 +110,14 @@ object Thumbnails {
         }
         // A page never opened has no file yet: show blank lined paper rather than create it.
         val doc = open ?: if (File(pagePath).isFile) PageDoc.open(pagePath) else null
-        val dims = doc?.pageDims() ?: listOf(PageRenderer.PAGE_W, PageRenderer.PAGE_H)
+        val area = doc?.let { PageRenderer.exportArea(it) } ?: android.graphics.RectF(0f, 0f, PageRenderer.PAGE_W, PageRenderer.PAGE_H)
+        val dims = listOf(area.width(), area.height())
         val scale = widthPx / dims[0]
-        val h = (dims[1] * scale).toInt().coerceAtLeast(1)
+        val h = (dims[1] * scale).toInt().coerceIn(1, widthPx * 4)
         val bmp = Bitmap.createBitmap(widthPx, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.scale(scale, scale)
+        c.translate(-area.left, -area.top)
         if (doc != null) {
             PageRenderer.drawPage(c, doc, null)
         } else {

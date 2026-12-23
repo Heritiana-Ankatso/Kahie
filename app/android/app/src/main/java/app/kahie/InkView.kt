@@ -882,25 +882,21 @@ class InkView(context: Context) : View(context) {
     var onViewChanged: () -> Unit = {}
     private var lastView = FloatArray(0)
 
-    /**
-     * The part of the page in view as fractions of the page (left, top, right, bottom, 0..1) and
-     * the page's width over its height, or null on an endless page (no fixed sheet to show it on).
-     */
-    fun viewportOnPage(): FloatArray? {
-        if (infinite || width == 0 || pageW <= 0f || pageH <= 0f) return null
-        val l = (toPageX(0f) / pageW).coerceIn(0f, 1f)
-        val t = (toPageY(0f) / pageH).coerceIn(0f, 1f)
-        val r = (toPageX(width.toFloat()) / pageW).coerceIn(0f, 1f)
-        val b = (toPageY(height.toFloat()) / pageH).coerceIn(0f, 1f)
-        return floatArrayOf(l, t, r, b, pageW / pageH)
-    }
+    /** The part of the page in view, in page units; null before the view has a size. */
+    fun viewRect(): RectF? = if (width == 0) null else RectF(toPageX(0f), toPageY(0f), toPageX(width.toFloat()), toPageY(height.toFloat()))
 
-    /** Move the view so the point ([fx], [fy]) (fractions of the page) is at its centre, keeping the zoom. */
-    fun centerOnPage(fx: Float, fy: Float) {
-        if (infinite || width == 0) return
+    /** The sheet, or on an endless page its content: what the page panel's thumbnail shows (see [PageRenderer.exportArea]). */
+    fun contentArea(): RectF? = doc?.let { PageRenderer.exportArea(it) }
+
+    /** Whether the open page is endless (no fixed sheet). */
+    fun isEndless() = infinite
+
+    /** Move the view so the point ([x], [y]) of the page (page units) is at its centre, keeping the zoom. */
+    fun centerOnPoint(x: Float, y: Float) {
+        if (width == 0) return
         slide?.cancel()
-        ox = width / 2f - fx * pageW * s
-        oy = height / 2f - fy * pageH * s
+        ox = width / 2f - x * s
+        oy = height / 2f - y * s
         invalidate()
     }
 

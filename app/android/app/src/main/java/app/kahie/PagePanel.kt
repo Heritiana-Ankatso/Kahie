@@ -46,10 +46,13 @@ class PagePanel(private val a: Activity, private val host: Host) {
         fun movePage(from: Int, gap: Int)
         /** Hide (false) or show (true) the panel. */
         fun setShown(show: Boolean)
-        /** The part of the open page in view: left, top, right, bottom (fractions of the page) and width/height; null on an endless page. */
-        fun viewport(): FloatArray?
-        /** Centre the view on a point of the open page (fractions of the page). */
-        fun centerOn(fx: Float, fy: Float)
+        /** The part of the open page in view, in page units. */
+        fun viewRect(): RectF?
+        /** The open page's sheet, or on an endless page its content, in page units. */
+        fun contentArea(): RectF?
+        fun isEndless(): Boolean
+        /** Centre the view on a point of the open page (page units). */
+        fun centerOn(x: Float, y: Float)
     }
 
     /**
@@ -64,55 +67,107 @@ class PagePanel(private val a: Activity, private val host: Host) {
         }
         private var grab: FloatArray? = null
 
-        /** The thumbnail's image area inside this view (the image is centred and keeps the page's shape). */
-        private fun area(aspect: Float): RectF {
+        /** The thumbnail's image area inside this view (the image is centred and keeps the shape of [shownArea]). */
+        private fun image(area: RectF): RectF {
+            val aspect = area.width() / area.height()
             val w = width.toFloat(); val h = height.toFloat()
             val iw = if (w / h > aspect) h * aspect else w
             val ih = iw / aspect
             return RectF((w - iw) / 2, (h - ih) / 2, (w + iw) / 2, (h + ih) / 2)
         }
 
+        /** The view's box in this view's pixels, clipped to the thumbnail; null when nothing to show. */
         private fun box(): RectF? {
-            val v = host.viewport() ?: return null
-            val ar = area(v[4])
-            return RectF(ar.left + v[0] * ar.width(), ar.top + v[1] * ar.height(), ar.left + v[2] * ar.width(), ar.top + v[3] * ar.height())
+            val area = shownArea ?: return null
+            val v = host.viewRect() ?: return null
+            if (area.width() <= 0f || area.height() <= 0f) return null
+            val im = image(area)
+            val k = im.width() / area.width()
+            val r = RectF(im.left + (v.left - area.left) * k, im.top + (v.top - area.top) * k, im.left + (v.right - area.left) * k, im.top + (v.bottom - area.top) * k)
+            return if (r.intersect(im)) r else null
         }
 
-        private fun whole(b: RectF, v: FloatArray) = v[2] - v[0] > 0.98f && v[3] - v[1] > 0.98f
+        /** Nothing to move when the box covers the whole thumbnail. */
+        private fun whole(b: RectF): Boolean {
+            val area = shownArea ?: return true
+            val im = image(area)
+            return b.width() > im.width() * 0.98f && b.height() > im.height() * 0.98f
+        }
 
         override fun onDraw(c: Canvas) {
             val b = box() ?: return
-            val v = host.viewport() ?: return
-            if (whole(b, v)) return
+            if (whole(b)) return
             c.drawRect(b, fill)
             c.drawRect(b, stroke)
         }
 
         override fun onTouchEvent(e: MotionEvent): Boolean {
-            val v = host.viewport() ?: return false
-            val b = box() ?: return false
+            val area = shownArea ?: return false
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    if (whole(b, v) || !RectF(b).apply { inset(-6 * dp, -6 * dp) }.contains(e.x, e.y)) return false
+                    val b = box() ?: return false
+                    if (whole(b) || !RectF(b).apply { inset(-6 * dp, -6 * dp) }.contains(e.x, e.y)) return false
                     parent?.requestDisallowInterceptTouchEvent(true)
                     grab = floatArrayOf(e.x - b.centerX(), e.y - b.centerY())
+                    dragging = true
                     return true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val g = grab ?: return false
-                    val ar = area(v[4])
-                    host.centerOn(((e.x - g[0] - ar.left) / ar.width()).coerceIn(0f, 1f), ((e.y - g[1] - ar.top) / ar.height()).coerceIn(0f, 1f))
+                    val im = image(area)
+                    val k = area.width() / im.width()
+                    val x = (e.x - g[0] - im.left).coerceIn(0f, im.width()) * k + area.left
+                    val y = (e.y - g[1] - im.top).coerceIn(0f, im.height()) * k + area.top
+                    host.centerOn(x, y)
                     return true
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { grab = null; return true }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    grab = null
+                    dragging = false
+                    // An endless page's thumbnail follows the view again now that the drag is over.
+                    redrawSoon()
+                    return true
+                }
             }
             return false
         }
     }
     private var box: ViewportBox? = null
 
-    /** The view moved or zoomed: redraw the viewport box. */
-    fun viewChanged() { box?.invalidate() }
+    /** What the open page's thumbnail shows (page units), and its image view. */
+    private var shownArea: RectF? = null
+    private var liveThumb: ImageView? = null
+    private var dragging = false
+    private val redraw = Runnable { drawLive() }
+
+    /** The view moved or zoomed: redraw the viewport box, and on an endless page the thumbnail once the view settles. */
+    fun viewChanged() {
+        box?.invalidate()
+        val area = shownArea
+        val v = host.viewRect()
+        if (host.isEndless() && area != null && v != null && !dragging && !area.contains(v)) redrawSoon()
+    }
+
+    /** The page's content changed: redraw its thumbnail soon (not on every stroke). */
+    fun contentChanged() = redrawSoon(900)
+
+    private fun redrawSoon(delay: Long = 500) {
+        liveThumb ?: return
+        if (dragging) return
+        list.removeCallbacks(redraw)
+        list.postDelayed(redraw, delay)
+    }
+
+    /** Draw the open page's thumbnail from the page as it is now. An endless page shows its content and where the view is. */
+    private fun drawLive() {
+        val img = liveThumb ?: return
+        val doc = host.openDoc() ?: return
+        var area = host.contentArea() ?: return
+        if (host.isEndless()) host.viewRect()?.let { area = RectF(area).apply { union(it); inset(-24f, -24f) } }
+        shownArea = area
+        Thumbnails.loadLive(img, doc, area, px(108))
+        box?.invalidate()
+    }
 
     private val dp = a.resources.displayMetrics.density
     private fun px(v: Int) = (v * dp).toInt()
@@ -303,6 +358,9 @@ class PagePanel(private val a: Activity, private val host: Host) {
         cards.clear()
         numbers.clear()
         box = null
+        liveThumb = null
+        shownArea = null
+        list.removeCallbacks(redraw)
         val thumbW = px(108)
         var currentView: View? = null
         for ((i, id) in ids.withIndex()) {
@@ -332,7 +390,12 @@ class PagePanel(private val a: Activity, private val host: Host) {
             val thumb = ImageView(a).apply { scaleType = ImageView.ScaleType.FIT_CENTER; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
             card.addView(thumb, FrameLayout.LayoutParams(thumbW, (thumbW * 1.414f).toInt()))
             Thumbnails.load(a, thumb, host.pagePath(id), thumbW, if (selected) host.openDoc() else null)
-            if (selected) card.addView(ViewportBox(a).also { box = it }, FrameLayout.LayoutParams(thumbW, (thumbW * 1.414f).toInt()))
+            if (selected) {
+                liveThumb = thumb
+                host.contentArea()?.let { shownArea = it }
+                card.addView(ViewportBox(a).also { box = it }, FrameLayout.LayoutParams(thumbW, (thumbW * 1.414f).toInt()))
+                redrawSoon(150)
+            }
             list.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(10) })
             val number = TextView(a).apply {
                 text = (i + 1).toString()
