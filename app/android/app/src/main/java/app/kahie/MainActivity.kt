@@ -110,6 +110,7 @@ class MainActivity : Activity() {
         const val REQ_NEW_FROM_PDF = 51
         const val REQ_EXPORT_MANY = 52
         const val REQ_EXPORT_JPG = 53
+        const val REQ_EXPORT_TYPESET = 54
         const val BACKUP_EVERY_MS = 24 * 3600 * 1000L
     }
 
@@ -536,6 +537,7 @@ class MainActivity : Activity() {
             MenuEntry(R.drawable.ic_m_share, getString(R.string.share_pdf)) { sharePdf() },
             MenuEntry(R.drawable.ic_m_export_pdf, getString(R.string.export_pdf)) { startPdfExport() },
             MenuEntry(R.drawable.ic_m_export_pdf, getString(R.string.export_pdf_clean)) { startPdfExport(plain = true) },
+            MenuEntry(R.drawable.ic_m_export_pdf, getString(R.string.export_pdf_typeset)) { startTypesetExport() },
             MenuEntry(R.drawable.ic_m_share, getString(R.string.share_png)) { sharePng() },
             MenuEntry(R.drawable.ic_m_png, getString(R.string.export_png)) { startPngExport() },
             MenuEntry(R.drawable.ic_m_png, getString(R.string.export_jpeg)) { startPngExport(jpeg = true) },
@@ -875,6 +877,47 @@ class MainActivity : Activity() {
 
     /** Pages (0-based indices) chosen for the PDF being exported; null for all (P1-33). */
     private var pdfPages: List<Int>? = null
+
+    /** The PDF made by Typst, ready in the cache until the writer picks where to save it. */
+    private val typesetFile get() = File(cacheDir, "typeset-export.pdf")
+
+    /** Exports the notebook as a document laid out by Typst (module "Typeset PDF"): offers the module when it is missing. */
+    private fun startTypesetExport() {
+        if (!TypesetPdf.available(this)) { Modules.offer(this, Modules.TYPESET); return }
+        saveNow()
+        toast(getString(R.string.typeset_working))
+        val nb = notebook
+        val currentId = pageIds.getOrNull(pageIndex)
+        val open = { id: String -> if (id == currentId && doc != null) doc!! else PageDoc.open(nb.pagePath(id)) }
+        val name = nb.title().ifBlank { getString(R.string.untitled) }.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+        io.execute {
+            val zip = File(cacheDir, "typeset-export.zip")
+            val dir = File(cacheDir, "typeset-export")
+            val error = runCatching {
+                zip.outputStream().use { DocExport.write(nb, uniffi.nb_ffi.DocFormat.MARKDOWN, open, it) }
+                dir.deleteRecursively()
+                TypesetPdf.unzip(zip, dir)
+                TypesetPdf.make(this, dir, typesetFile)
+            }.getOrElse { it.message ?: it.javaClass.simpleName }
+            zip.delete()
+            dir.deleteRecursively()
+            main.post {
+                if (error != null) { toast(getString(R.string.transfer_failed, error)); return@post }
+                val intent = android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT)
+                    .addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                    .setType("application/pdf")
+                    .putExtra(android.content.Intent.EXTRA_TITLE, "$name.pdf")
+                startActivityForResult(intent, REQ_EXPORT_TYPESET)
+            }
+        }
+    }
+
+    private fun saveTypeset(uri: android.net.Uri) {
+        val result = runCatching { contentResolver.openOutputStream(uri)!!.use { out -> typesetFile.inputStream().use { it.copyTo(out) } } }
+        typesetFile.delete()
+        result.onSuccess { toast(getString(R.string.exported)) }
+            .onFailure { toast(getString(R.string.transfer_failed, it.message ?: "")) }
+    }
 
     /** The PDF being exported has no paper pattern or colour: converted text and formulas on white, with the handwriting that stayed. */
     private var pdfPlain = false
@@ -1410,6 +1453,7 @@ class MainActivity : Activity() {
         val uri = data?.data ?: return
         if (resultCode != RESULT_OK) return
         if (requestCode == REQ_EXPORT_PDF) { exportPdf(uri); return }
+        if (requestCode == REQ_EXPORT_TYPESET) { saveTypeset(uri); return }
         if (requestCode == REQ_EXPORT_MD || requestCode == REQ_EXPORT_TEX) {
             exportDocument(uri, if (requestCode == REQ_EXPORT_TEX) uniffi.nb_ffi.DocFormat.LATEX else uniffi.nb_ffi.DocFormat.MARKDOWN)
             return

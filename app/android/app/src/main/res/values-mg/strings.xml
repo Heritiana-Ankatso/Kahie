@@ -483,6 +483,10 @@
     <string name="modules_restart">Mikatona kely i Kahie mandritra ny fampidiran’i Android na fanesorany module iray, dia misokatra indray. Tsy very ny naotinao.</string>
     <string name="modules_settings_explain">Ampahany azo atao na tsia amin’i Kahie, alaina raha tianao ihany.</string>
     <string name="modules_open">Hitantana ny modules</string>
+    <string name="module_typeset_title">PDF voalamina</string>
+    <string name="module_typeset_summary">Ny kahie ho antontan-taratasy tena izy amin\'ny Typst: lohateny, lahatsoratra voalamina, lisitra ary raikipohy voasoratra tsara. Manampy 50 Mo eo ho eo.</string>
+    <string name="export_pdf_typeset">Alefaso PDF voalamina (Typst)</string>
+    <string name="typeset_working">Mandamina ny antontan-taratasy…</string>
     <string name="module_cas_title">Fitaovana kajy</string>
     <string name="module_cas_summary">Kajy marina ao anaty sakan-tsoratra: manao kajy, mamaha, mamorona fakan-teny, manaparitaka, mitady derivée sy primitive (Giac).</string>
     <string name="module_cas_offer">Ampio ny Fitaovana kajy hanaovana kajy…</string>
