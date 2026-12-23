@@ -108,11 +108,17 @@ jobs:
       # The base APK and one split APK per optional module (docs/adr/0008-optional-modules.md).
       # Releases carry arm64-v8a code only (the tablets Kahie is for); an x86_64 build of the same
       # code is made for the emulator test and is not published.
+      # Test builds of the 0.2 series count 100 above the run number, so that they stay above a build
+      # made by hand (versionCode 600) and above every 0.1 release; phones only accept a higher code.
+      - name: Version code
+        run: |
+          off=0; [ "$GITHUB_REF_NAME" = series-0.2 ] && off=100
+          echo "KAHIE_VERSION_CODE=$(( ${{ github.run_number }} + off ))" >> "$GITHUB_ENV"
+
       - name: Build debug and release APKs
         working-directory: app/android
         env:
           ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
-          KAHIE_VERSION_CODE: ${{ github.run_number }}
           KAHIE_KEYSTORE_PASSWORD: ${{ secrets.KAHIE_KEYSTORE_PASSWORD }}
           KAHIE_KEY_ALIAS: ${{ secrets.KAHIE_KEY_ALIAS }}
         run: |
@@ -151,7 +157,7 @@ jobs:
             [ "$got" = "$want" ] || { echo "::error::$f is signed with $got, expected $want"; exit 1; }
             echo "$f: $(du -h "$f" | cut -f1), signed by the release key" | tee -a "$GITHUB_STEP_SUMMARY"
           done
-          echo "versionCode: ${{ github.run_number }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "versionCode: $KAHIE_VERSION_CODE" >> "$GITHUB_STEP_SUMMARY"
           rm -f "$RUNNER_TEMP/kahie-release.jks"
 
       # The release asset the app's new-version check reads (Updates.kt), with the modules
@@ -162,7 +168,7 @@ jobs:
           python3 app/android/ci/test_update_json.py
           python3 app/android/ci/test_delta.py
           for d in app/android/dist/*/; do
-            python3 app/android/ci/update-json.py "$d" --expect-version-code "${{ github.run_number }}" \
+            python3 app/android/ci/update-json.py "$d" --expect-version-code "$KAHIE_VERSION_CODE" \
               --aapt2 "$ANDROID_HOME"/build-tools/35.0.0/aapt2 \
               --module "cas=$d/cas" --module "recognition=$d/recognition" --module "graphs=$d/graphs" --module "localsync=$d/localsync" --module "typeset=$d/typeset" | tee -a "$GITHUB_STEP_SUMMARY"
           done
