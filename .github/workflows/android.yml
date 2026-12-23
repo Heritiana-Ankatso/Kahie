@@ -199,7 +199,7 @@ jobs:
   # never sees it. No patches: full files, replaced on every push.
   test-channel:
     needs: [apk, smoke]
-    if: github.ref == 'refs/heads/series-0.2' && github.event_name == 'push' && needs.apk.outputs.signed == 'true'
+    if: github.ref == 'refs/heads/series-0.2' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.apk.outputs.signed == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
