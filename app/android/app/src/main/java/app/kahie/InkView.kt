@@ -819,7 +819,7 @@ class InkView(context: Context) : View(context) {
         val v = floatArrayOf(s, ox, oy, width.toFloat(), height.toFloat())
         if (!v.contentEquals(lastView)) {
             lastView = v
-            dropHeld() // the page moved: the held stroke would be out of place
+            moveHeld() // the page moved: the held strokes move with it
             onViewChanged()
         }
     }
@@ -1222,6 +1222,19 @@ class InkView(context: Context) : View(context) {
         if (frontHeld.isEmpty() && hideAfterFrames == 0) return
         frontHeld.clear()
         hideAfterFrames = 0
+        pushFront()
+    }
+
+    /**
+     * The page moved or zoomed while strokes are held: draw them at the new place instead of
+     * taking them off the layer, which could show a frame without them. A stroke that has the
+     * page recorded under it (translucent ink) cannot move, so then they all go.
+     */
+    private fun moveHeld() {
+        if (frontHeld.isEmpty()) return
+        if (frontHeld.any { it.under != null }) { dropHeld(); return }
+        val m = viewMatrix()
+        for (i in frontHeld.indices) frontHeld[i].let { frontHeld[i] = FrontStroke(it.path, it.paint, m) }
         pushFront()
     }
 
