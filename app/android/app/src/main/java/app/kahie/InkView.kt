@@ -85,6 +85,7 @@ class InkView(context: Context) : View(context) {
         set(value) {
             field = value
             dropFront()
+            dropHeld() // another page: the held strokes belong to the old one
             val hadSelection = selection.isNotEmpty()
             selection = emptyList()
             selBounds = null
@@ -818,7 +819,7 @@ class InkView(context: Context) : View(context) {
         val v = floatArrayOf(s, ox, oy, width.toFloat(), height.toFloat())
         if (!v.contentEquals(lastView)) {
             lastView = v
-            if (hideAfterFrames > 0) { hideAfterFrames = 0; frontInk?.hide() } // the page moved: the held stroke would be out of place
+            dropHeld() // the page moved: the held stroke would be out of place
             onViewChanged()
         }
     }
@@ -1145,10 +1146,8 @@ class InkView(context: Context) : View(context) {
             } else DoubleArray(0)
             d.currentGeometry((s / density).toDouble(), ahead.toList())
         }
-        val was = frontCurrent
         frontCurrent = g?.let { frontStroke(it) }
-        val now = frontCurrent
-        if (now != null) { hideAfterFrames = 0; f.show(listOf(now)) } else if (was != null) { hideAfterFrames = 0; f.hide() }
+        pushFront()
         Diagnostics.time("fast ink", (System.nanoTime() - t0) / 1e6)
     }
 
@@ -1182,38 +1181,62 @@ class InkView(context: Context) : View(context) {
      * in step with this view's next frame, so the hand-over shows no gap and no double ink.
      */
     private fun dropFront(afterPage: Boolean = false) {
-        val had = frontCurrent != null
+        val done = frontCurrent
         frontCurrent = null
         frontUnder = null
-        if (!had) return
+        if (done == null) return
         if (afterPage && frontInk != null) {
             // The layer hides on its own thread, and the kept stroke is drawn by this view in
             // the frames after the lift. The layer draws the same pixels as the page (the page
-            // under a translucent stroke included), so it stays up until this view has drawn
-            // the page a few times: no gap, and no visible double ink. A tidied shape differs
-            // from the ink on the layer, so then it goes after one frame.
+            // under a translucent stroke included), so the stroke stays on it until this view
+            // has drawn the page a few times: no gap, and no visible double ink. It stays in
+            // [frontHeld] even when the next stroke starts, so that one does not take it off
+            // the layer too early. A tidied shape differs from the ink on the layer, so then
+            // the hold is one frame.
             val tidied = tidyMode != uniffi.nb_ffi.TidyMode.FREE && tidyMode != uniffi.nb_ffi.TidyMode.SUGGEST
-            hideAfterFrames = if (tidied) 1 else FRONT_HOLD_FRAMES
+            frontHeld.add(done)
+            if (frontHeld.size > 8) frontHeld.removeAt(0)
+            hideAfterFrames = if (tidied) maxOf(hideAfterFrames, 1) else FRONT_HOLD_FRAMES
             postInvalidateOnAnimation()
-        } else { hideAfterFrames = 0; frontInk?.hide() }
+        }
+        pushFront()
     }
 
-    /** Page frames still to be drawn before the finished stroke leaves the layer (0: none pending). */
+    /** Finished strokes still on the layer, until this view has drawn them (see [hideAfterFrames]). */
+    private val frontHeld = ArrayList<FrontStroke>()
+
+    /** Page frames still to be drawn before the finished strokes leave the layer (0: none pending). */
     private var hideAfterFrames = 0
 
-    /** This view just drew a frame: count down the hold of the finished stroke on the layer. */
+    /** Show the held strokes and the stroke in progress on the layer, or hide it when there are none. */
+    private fun pushFront() {
+        val f = frontInk ?: return
+        val list = ArrayList<FrontStroke>(frontHeld.size + 1)
+        list.addAll(frontHeld)
+        frontCurrent?.let { list.add(it) }
+        if (list.isEmpty()) f.hide() else f.show(list)
+    }
+
+    /** The finished strokes go now (the page moved under them, or the document changed). */
+    private fun dropHeld() {
+        if (frontHeld.isEmpty() && hideAfterFrames == 0) return
+        frontHeld.clear()
+        hideAfterFrames = 0
+        pushFront()
+    }
+
+    /** This view just drew a frame: count down the hold of the finished strokes on the layer. */
     private fun frontDrawn() {
         if (hideAfterFrames <= 0) return
-        if (--hideAfterFrames == 0) frontInk?.hide() else postInvalidateOnAnimation()
+        if (--hideAfterFrames == 0) dropHeld() else postInvalidateOnAnimation()
     }
 
     /** The pen lifted: the layer shows the stroke as it will be kept, without the predicted tip. */
     private fun finishFront() {
-        val f = frontInk ?: return
-        if (frontCurrent == null) return
+        if (frontInk == null || frontCurrent == null) return
         val g = doc?.currentGeometry((s / density).toDouble(), emptyList())
         val now = g?.let { frontStroke(it) }
-        if (now != null) { frontCurrent = now; hideAfterFrames = 0; f.show(listOf(now)) }
+        if (now != null) { frontCurrent = now; pushFront() }
     }
 
     /**
