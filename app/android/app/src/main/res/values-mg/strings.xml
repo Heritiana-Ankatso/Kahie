@@ -267,6 +267,8 @@
     <string name="no_app_for_file">Tsy misy rindrankajy mahasokatra ity rakitra ity</string>
     <string name="recognise_math">Fantaro ho matematika</string>
     <string name="recognise_math_no_model">Tsy misy modely ny sora-tanana amin\'ity dikan-teny ity</string>
+    <string name="type_latex">Soraty ny raikipohy (LaTeX)</string>
+    <string name="type_latex_hint">ohatra \\frac{a}{b} + x^2</string>
     <string name="recognise_math_none">Tsy azo vakiana ho matematika ity</string>
     <string name="group">Atambaro</string>
     <string name="ungroup">Saraho</string>
