@@ -516,4 +516,13 @@
     <string name="settings_pen">Stylet</string>
     <string name="settings_fast_ink">Encre rapide pour chaque outil (trace le trait dès que le stylet bouge)</string>
     <string name="settings_fast_ink_explain">Utilise la couche à faible latence d\'Android pour que l\'encre suive le stylet. Désactivez un outil si son encre clignote ou s\'affiche au mauvais endroit pendant l\'écriture.</string>
+    <string name="symbols_open">Écrire des symboles pour entraîner votre lecteur</string>
+    <string name="symbols_explain">Écrivez chaque symbole trois fois (environ dix minutes, en plusieurs fois si vous voulez). Kahie fabrique ensuite des milliers de formules d’entraînement avec votre écriture. Tout reste sur cet appareil.</string>
+    <string name="symbols_intro">Écrivez chaque symbole dans ses cases, sur la ligne bleue.</string>
+    <string name="symbols_title">Feuille %1$d sur %2$d · %3$d symboles faits</string>
+    <string name="symbols_back">Précédent</string>
+    <string name="symbols_next">Suivant</string>
+    <string name="symbols_generate">Créer et partager les formules d’entraînement</string>
+    <string name="symbols_none">Écrivez d’abord quelques symboles : au moins les chiffres, quelques lettres et le signe moins.</string>
+    <string name="practice_done">Terminé</string>
 </resources>

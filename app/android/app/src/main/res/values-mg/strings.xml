@@ -518,4 +518,13 @@
     <string name="settings_pen">Penina</string>
     <string name="settings_fast_ink">Ranomainty haingana isaky ny fitaovana (miseho avy hatrany rehefa mihetsika ny penina)</string>
     <string name="settings_fast_ink_explain">Mampiasa ny sosona haingana an\'i Android mba hanaraka ny penina ny ranomainty. Vonoy ny fitaovana iray raha mipi-pirapiratra na diso toerana ny ranomainty mandritra ny fanoratana.</string>
+    <string name="symbols_open">Manoratra marika hanazoana ny mpamaky</string>
+    <string name="symbols_explain">Soraty intelo ny marika tsirairay (10 minitra eo ho eo, azo zaraina indroa na intelo). Hanamboatra raikipohy an’arivony avy amin’ny sorat-tananao i Kahie. Mijanona amin’ity fitaovana ity ny zava-drehetra.</string>
+    <string name="symbols_intro">Soraty ny marika tsirairay ao anaty efitranony, eo amin’ny tsipika manga.</string>
+    <string name="symbols_title">Takelaka %1$d amin’ny %2$d · %3$d vita</string>
+    <string name="symbols_back">Teo aloha</string>
+    <string name="symbols_next">Manaraka</string>
+    <string name="symbols_generate">Amboary sy zarao ny raikipohy fanazoana</string>
+    <string name="symbols_none">Manoratra marika vitsivitsy aloha: ny isa, litera vitsivitsy ary ny marika «-».</string>
+    <string name="practice_done">Vita</string>
 </resources>

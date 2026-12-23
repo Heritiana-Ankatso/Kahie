@@ -518,4 +518,13 @@
     <string name="settings_pen">Pen</string>
     <string name="settings_fast_ink">Fast ink for each tool (draws the stroke as soon as the pen moves)</string>
     <string name="settings_fast_ink_explain">Uses Android\'s low-latency layer so the ink keeps up with the pen. Turn a tool off if its ink flickers or appears in the wrong place while you write.</string>
+    <string name="symbols_open">Write symbols to train your reader</string>
+    <string name="symbols_explain">Write each symbol three times (about ten minutes, in several sittings if you like). Kahie then builds thousands of practice formulas from your own handwriting. Everything stays on this device.</string>
+    <string name="symbols_intro">Write each symbol in its boxes, on the blue line.</string>
+    <string name="symbols_title">Sheet %1$d of %2$d · %3$d symbols done</string>
+    <string name="symbols_back">Previous</string>
+    <string name="symbols_next">Next</string>
+    <string name="symbols_generate">Make and share practice formulas</string>
+    <string name="symbols_none">Write some symbols first, at least the digits, a few letters and the minus sign.</string>
+    <string name="practice_done">Done</string>
 </resources>
