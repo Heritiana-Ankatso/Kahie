@@ -37,6 +37,9 @@ object Modules {
     /** Sync on this Wi-Fi: finds paired devices on the network, behind [LanSyncFeature]. */
     const val LOCAL_SYNC = "localsync"
 
+    /** Typeset PDF: Typst lays out a notebook as a document ([TypesetPdf]). */
+    const val TYPESET = "typeset"
+
     private const val PREF_SEEN = "modulesSeen"
 
     class Info(val name: String, val icon: Int, val title: Int, val summary: Int)
@@ -46,6 +49,7 @@ object Modules {
         Info(RECOGNITION, R.drawable.ic_m_handwriting, R.string.module_recognition_title, R.string.module_recognition_summary),
         Info(GRAPHS, R.drawable.ic_m_graph, R.string.module_graphs_title, R.string.module_graphs_summary),
         Info(LOCAL_SYNC, R.drawable.ic_m_wifi_sync, R.string.module_localsync_title, R.string.module_localsync_summary),
+        Info(TYPESET, R.drawable.ic_m_export_pdf, R.string.module_typeset_title, R.string.module_typeset_summary),
     )
 
     private fun info(name: String) = ALL.first { it.name == name }

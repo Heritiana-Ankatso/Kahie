@@ -1,0 +1,30 @@
+[package]
+name = "kahie-typeset"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+description = "Optional module 'Typeset PDF': Markdown export of a notebook to a Typst-laid-out PDF (maths through MiTeX)."
+
+# Its own workspace: Typst and its dependencies stay out of the core's build and licence checks.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+typst-as-lib = { version = "0.18", features = ["typst-kit-fonts"] }
+typst = "0.15"
+typst-layout = "0.15"
+typst-pdf = "0.15"
+typst-assets = { version = "0.15", features = ["fonts"] }
+mitex = "0.2"
+pulldown-cmark = { version = "0.13", default-features = false }
+
+[profile.release]
+debug = false
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

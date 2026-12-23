@@ -7,6 +7,8 @@ val generatedKotlin = layout.buildDirectory.dir("generated/uniffi/kotlin")
 val generatedJni = layout.buildDirectory.dir("generated/jniLibs")
 // The CAS library for the optional module "Maths tools" (../cas takes it from here).
 val generatedCasJni = layout.buildDirectory.dir("generated/casJniLibs")
+// The Typst library for the optional module "Typeset PDF" (../typeset takes it from here).
+val generatedTypesetJni = layout.buildDirectory.dir("generated/typesetJniLibs")
 val vendorAssets = layout.buildDirectory.dir("generated/vendorAssets")
 
 val buildRustCore by tasks.registering(Exec::class) {
@@ -14,13 +16,17 @@ val buildRustCore by tasks.registering(Exec::class) {
     inputs.dir(coreDir.resolve("crates"))
     inputs.file(coreDir.resolve("Cargo.toml"))
     inputs.file(coreDir.resolve("Cargo.lock"))
+    inputs.dir(rootDir.resolve("../../typeset/src"))
+    inputs.file(rootDir.resolve("../../typeset/Cargo.lock"))
     outputs.dir(generatedKotlin)
     outputs.dir(generatedJni)
     outputs.dir(generatedCasJni)
+    outputs.dir(generatedTypesetJni)
     commandLine(
         "bash", rootDir.resolve("build-core.sh").path,
         generatedJni.get().asFile.path, generatedKotlin.get().asFile.path, "release",
         generatedCasJni.get().asFile.path,
+        generatedTypesetJni.get().asFile.path,
     )
 }
 
@@ -64,7 +70,7 @@ android {
 
     // Optional modules (docs/adr/0008-optional-modules.md). Kahie installs them itself as split
     // APKs, so the base APK must work alone: no ABI, density or language splits.
-    dynamicFeatures += setOf(":cas", ":recognition", ":graphs", ":localsync")
+    dynamicFeatures += setOf(":cas", ":recognition", ":graphs", ":localsync", ":typeset")
     bundle {
         abi { enableSplit = false }
         density { enableSplit = false }

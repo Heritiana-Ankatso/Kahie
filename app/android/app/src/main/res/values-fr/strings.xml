@@ -482,6 +482,10 @@
     <string name="modules_restart">Kahie se ferme un instant pendant qu’Android ajoute ou retire un module, puis se rouvre. Vos notes restent.</string>
     <string name="modules_settings_explain">Parties facultatives de Kahie, téléchargées seulement si vous les voulez.</string>
     <string name="modules_open">Gérer les modules</string>
+    <string name="module_typeset_title">PDF mis en page</string>
+    <string name="module_typeset_summary">Un cahier en vrai document mis en page par Typst : titres, texte justifié sur plusieurs pages, listes et formules bien composées. Ajoute environ 50 Mo.</string>
+    <string name="export_pdf_typeset">Exporter un PDF mis en page (Typst)</string>
+    <string name="typeset_working">Mise en page du document…</string>
     <string name="module_cas_title">Outils de calcul</string>
     <string name="module_cas_summary">Calcul exact dans les blocs de texte : calculer, résoudre, factoriser, développer, dériver et primitiver (Giac).</string>
     <string name="module_cas_offer">Ajouter les Outils de calcul pour calculer…</string>

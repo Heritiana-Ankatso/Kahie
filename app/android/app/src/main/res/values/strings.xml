@@ -484,6 +484,10 @@
     <string name="modules_restart">Kahie closes for a moment while Android adds or removes a module, then opens again. Your notes stay.</string>
     <string name="modules_settings_explain">Optional parts of Kahie, downloaded only if you want them.</string>
     <string name="modules_open">Manage modules</string>
+    <string name="module_typeset_title">Typeset PDF</string>
+    <string name="module_typeset_summary">A notebook as a real document made by Typst: headings, justified text over pages, lists, and properly set formulas. Adds about 50 MB.</string>
+    <string name="export_pdf_typeset">Export typeset PDF (Typst)</string>
+    <string name="typeset_working">Typesetting the document…</string>
     <string name="module_cas_title">Maths tools</string>
     <string name="module_cas_summary">Exact computation in text blocks: compute, solve, factor, expand, derivatives and antiderivatives (Giac).</string>
     <string name="module_cas_offer">Add Maths tools to compute…</string>
