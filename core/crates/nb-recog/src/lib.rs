@@ -4,6 +4,7 @@
 pub mod align;
 pub mod curve;
 pub mod figure;
+pub mod formula;
 pub mod glyph;
 pub mod hwr;
 pub mod instruments;
