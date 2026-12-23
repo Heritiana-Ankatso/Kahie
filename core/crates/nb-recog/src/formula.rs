@@ -48,14 +48,28 @@ mod tests {
 
     #[test]
     fn formulas() {
-        for s in ["3x + 2 = 7", "f(x) = x^2 - 1", "∫ x dx = x²/2", "a² + b² = c²", "1..)^(09)pi^(ln)"] {
+        for s in [
+            "3x + 2 = 7",
+            "f(x) = x^2 - 1",
+            "∫ x dx = x²/2",
+            "a² + b² = c²",
+            "1..)^(09)pi^(ln)",
+        ] {
             assert!(looks_like_formula(s), "{s}");
         }
     }
 
     #[test]
     fn words_stay_text() {
-        for s in ["Exercice 2 :", "Soit f une fonction continue", "Théorème de Rolle", "Hello world", "x", "", "Donc x = 2 car f est croissante"] {
+        for s in [
+            "Exercice 2 :",
+            "Soit f une fonction continue",
+            "Théorème de Rolle",
+            "Hello world",
+            "x",
+            "",
+            "Donc x = 2 car f est croissante",
+        ] {
             assert!(!looks_like_formula(s), "{s}");
         }
     }
