@@ -216,14 +216,14 @@ object Settings {
         val langs = listOf("", "en", "fr", "mg")
         val lang = c.choice(listOf(c.a.getString(R.string.language_system), "English", "Français", "Malagasy"), langs.indexOf(p.getString(PREF_LANGUAGE, "")))
         c.heading(R.string.settings_text_font)
-        val fonts = listOf("handwriting", "system")
-        val font = c.choiceOf(listOf(R.string.font_handwriting, R.string.font_system), fonts.indexOf(p.getString(TypesetFont.PREF, "handwriting")))
+        val fonts = TypesetFont.CHOICES
+        val font = c.choiceOf(fonts.map { it.label }, fonts.indexOf(TypesetFont.choiceFor(p.getString(TypesetFont.PREF, TypesetFont.DEFAULT))))
         c.heading(R.string.page_scrolling)
         val scroll = c.choiceOf(listOf(R.string.page_scrolling_vertical, R.string.page_scrolling_horizontal), if (p.getBoolean(PREF_HORIZONTAL, false)) 1 else 0)
         c.save { e ->
             e.putString(PREF_THEME, themes[theme.index().coerceIn(0, 2)])
             e.putString(PREF_LANGUAGE, langs[lang.index().coerceIn(0, 3)])
-            e.putString(TypesetFont.PREF, fonts[font.index().coerceIn(0, 1)])
+            e.putString(TypesetFont.PREF, fonts[font.index().coerceIn(0, fonts.lastIndex)].key)
             e.putBoolean(PREF_HORIZONTAL, scroll.index() == 1)
         }
     }
