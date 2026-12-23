@@ -424,6 +424,9 @@
     <string name="font_shantell">Shantell Sans</string>
     <string name="font_serif">Serif (Lora)</string>
     <string name="settings_handwriting">Sora-tanana</string>
+    <string name="settings_review_words">Hamarino ny andalana tsy azo antoka rehefa manova</string>
+    <string name="settings_review_words_explain">Rehefa manova sora-tanana voafidy, dia lisitra ny andalana nisalasala ny mpamaky mba hisafidianao ny hevitra marina. Tsy ampiasaina amin\'ny fiovana ho azy.</string>
+    <string name="review_words_title">Iza no famakiana marina?</string>
     <string name="settings_auto_convert">Avadika ho lahatsoratra voasoratra ho azy ny sora-tanana</string>
     <string name="settings_auto_convert_explain">Rehefa mijanona kelikely ianao aorian\'ny nanoratra tamin\'ny pensilihazo, ny sora-tananao vaovao dia lasa lahatsoratra voasoratra, miaraka amin\'ny lohateny sy ny lisitra fantatra. Ny "Hanafoana" dia mamerina ny sora-tanana. Raha te hanao azy amin\'ny tanana, fidio ny sora-tanana dia safidio ny Avadika ho lahatsoratra voasoratra.</string>
     <string name="lang_fr">Français</string>

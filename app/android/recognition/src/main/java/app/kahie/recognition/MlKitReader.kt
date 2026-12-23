@@ -70,6 +70,13 @@ class MlKitReader(ctx: Context) : HandwritingReader {
         lines: List<List<List<HwrPoint>>>,
         widths: List<Pair<Float, Float>>,
         done: (List<String>?, String?) -> Unit,
+    ) = recogniseLinesNBest(tags, lines, widths) { alts, error -> done(alts?.map { it.firstOrNull().orEmpty() }, error) }
+
+    override fun recogniseLinesNBest(
+        tags: List<String>,
+        lines: List<List<List<HwrPoint>>>,
+        widths: List<Pair<Float, Float>>,
+        done: (List<List<String>>?, String?) -> Unit,
     ) {
         val m = model(tags) ?: return done(null, "unsupported")
         val rec: DigitalInkRecognizer = try {
@@ -77,7 +84,7 @@ class MlKitReader(ctx: Context) : HandwritingReader {
         } catch (e: Exception) {
             return done(null, e.message ?: e.javaClass.simpleName)
         }
-        val out = ArrayList<String>()
+        val out = ArrayList<List<String>>()
         fun next(i: Int) {
             if (i >= lines.size) { rec.close(); return done(out, null) }
             try {
@@ -88,7 +95,7 @@ class MlKitReader(ctx: Context) : HandwritingReader {
                     .build()
                 val task: Task<com.google.mlkit.vision.digitalink.RecognitionResult> = rec.recognize(ink(lines[i]), ctx)
                 task.addOnSuccessListener { r ->
-                    out.add(r.candidates.firstOrNull()?.text.orEmpty())
+                    out.add(r.candidates.take(3).map { it.text })
                     next(i + 1)
                 }.addOnFailureListener { e -> rec.close(); done(null, e.message ?: "recognition failed") }
             } catch (e: Exception) {

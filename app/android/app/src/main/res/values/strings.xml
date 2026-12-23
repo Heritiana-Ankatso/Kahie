@@ -425,6 +425,9 @@
     <string name="font_shantell">Shantell Sans</string>
     <string name="font_serif">Serif (Lora)</string>
     <string name="settings_handwriting">Handwriting</string>
+    <string name="settings_review_words">Check unsure lines when converting by hand</string>
+    <string name="settings_review_words_explain">When converting selected handwriting, lines the reader hesitated over are listed so you can pick the right reading. Not used by automatic conversion.</string>
+    <string name="review_words_title">Which reading is right?</string>
     <string name="settings_auto_convert">Convert handwriting to typeset text automatically</string>
     <string name="settings_auto_convert_explain">When you pause for a moment after writing with the pen, the new handwriting becomes typeset text, with titles, headings and lists recognised. Undo brings the handwriting back. Select handwriting and choose Convert to typeset text to do it by hand.</string>
     <string name="lang_fr">Français</string>

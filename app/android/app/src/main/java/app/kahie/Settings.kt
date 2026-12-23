@@ -232,6 +232,8 @@ object Settings {
         val p = c.prefs
         val auto = c.check(R.string.settings_auto_convert, p.getBoolean(EditingUi.PREF_AUTO_CONVERT, EditingUi.AUTO_CONVERT_DEFAULT))
         c.explain(R.string.settings_auto_convert_explain)
+        val review = c.check(R.string.settings_review_words, p.getBoolean(EditingUi.PREF_REVIEW_WORDS, false))
+        c.explain(R.string.settings_review_words_explain)
         c.heading(R.string.language)
         val hwrLangs = listOf("fr", "en", "mg")
         val hwrLang = c.choiceOf(listOf(R.string.lang_fr, R.string.lang_en, R.string.lang_mg), hwrLangs.indexOf(p.getString("hwrLang", null) ?: java.util.Locale.getDefault().language))
@@ -243,6 +245,7 @@ object Settings {
         val size = c.choiceOf(TextSizes.CONVERT_LABELS, TextSizes.CONVERT_CHOICES.indexOfFirst { kotlin.math.abs(it - sizeNow) < 0.01f })
         c.save { e ->
             e.putBoolean(EditingUi.PREF_AUTO_CONVERT, auto.isChecked)
+            e.putBoolean(EditingUi.PREF_REVIEW_WORDS, review.isChecked)
             e.putString("hwrLang", hwrLangs[hwrLang.index().coerceIn(0, 2)])
             e.putString("hwrNumbering", numberings[hwrNum.index().coerceIn(0, 2)])
             e.putFloat(TextSizes.PREF_CONVERT, TextSizes.CONVERT_CHOICES[size.index().coerceIn(0, TextSizes.CONVERT_CHOICES.lastIndex)])
