@@ -114,6 +114,7 @@ object Updates {
     /** In `onCreate`: "updated" notice after an update, and removal of old downloads. */
     fun onLaunch(a: Activity, prefs: SharedPreferences, firstRun: Boolean) {
         this.firstRun = firstRun
+        testChannel = runCatching { a.packageManager.getPackageInfo(a.packageName, 0).versionName }.getOrNull()?.startsWith("0.2") == true
         if (waiting == null && !downloading) busy = false // dialogs of an earlier activity are gone
         val installed = installedVersionCode(a)
         val ran = prefs.getLong(PREF_RAN, 0L)
@@ -556,6 +557,13 @@ object Updates {
         }
     }
 
+    /**
+     * Kahie 0.2 reads its own test channel, never the 0.1 releases: the pre-release tagged `test-0.2` with an
+     * `update-test.json` (published by the android workflow on series-0.2). Kahie 0.1 reads `android-v*` with
+     * `update.json` and never sees the test channel.
+     */
+    @Volatile private var testChannel = false
+
     /** The newest non-draft `android-v*` release that has an `update.json` asset, or null. */
     private fun newest(): Release? = releases().firstOrNull()
 
@@ -566,9 +574,9 @@ object Updates {
             val rel = releases.getJSONObject(i)
             if (rel.optBoolean("draft")) continue
             val tag = rel.optString("tag_name")
-            if (!tag.startsWith("android-v")) continue
+            if (testChannel) { if (tag != "test-0.2") continue } else if (!tag.startsWith("android-v")) continue
             val list = rel.optJSONArray("assets")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: continue
-            val manifest = list.firstOrNull { it.optString("name") == "update.json" } ?: continue
+            val manifest = list.firstOrNull { it.optString("name") == (if (testChannel) "update-test.json" else "update.json") } ?: continue
             val text = String(get(manifest.getString("browser_download_url"), json = false), Charsets.UTF_8)
             val assets = list.associate { it.optString("name") to (it.optString("browser_download_url") to it.optLong("size")) }
             yield(parse(text, tag, rel.optString("html_url"), rel.optString("body"), assets))
