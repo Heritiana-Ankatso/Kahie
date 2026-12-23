@@ -283,6 +283,7 @@
     <string name="paper_infinite">Takelaka tsy misy farany</string>
     <!-- P1-37…P1-46: toolbar, settings, tips, tutorials, PDF text, crash reports -->
     <string name="page_of">Pejy %1$d amin\'ny %2$d</string>
+    <string name="zoom_level">Zoom %1$d %%</string>
     <string name="page_canvas">Pejy. Manorata amin\'ny stylet na rantsantanana</string>
     <string name="color_black">Mainty</string>
     <string name="color_blue">Manga</string>

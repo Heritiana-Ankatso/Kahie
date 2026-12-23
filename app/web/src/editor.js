@@ -87,7 +87,8 @@ export class Editor {
     this.wet = h('canvas', { class: 'wet' });
     this.main = h('canvas', { class: 'main' });
     this.overlay = h('div', { class: 'overlay' });
-    this.stage = h('div', { class: 'stage', tabindex: '0', 'aria-label': t('page') }, this.main, this.wet, this.overlay);
+    this.scaleEl = h('span', { class: 'scale-ind', title: t('zoomLevel'), 'aria-hidden': 'true' });
+    this.stage = h('div', { class: 'stage', tabindex: '0', 'aria-label': t('page') }, this.main, this.wet, this.overlay, this.scaleEl);
     this.panel = this.pages ? new PagePanel(this, this.pages, (id) => this.goto(id)) : null;
     this.root.append(top, this.toolbar, h('div', { class: 'editor-body' }, ...(this.panel ? [this.panel.el] : []), this.stage));
     this.ctx = this.main.getContext('2d');
@@ -509,22 +510,17 @@ export class Editor {
     this.requestRender();
   }
 
-  // The part of the sheet in view as fractions of it [left, top, right, bottom], or null on an endless page.
-  viewFractions() {
-    const paper = pageSize(this.page);
-    if (!paper || !this.W) return null;
+  // The part of the page in view, in page units.
+  viewRect() {
+    if (!this.W) return null;
     const [x0, y0] = this.toWorld(0, 0), [x1, y1] = this.toWorld(this.W, this.H);
-    const c = (v) => Math.max(0, Math.min(1, v));
-    return [c(x0 / paper.w), c(y0 / paper.h), c(x1 / paper.w), c(y1 / paper.h)];
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   }
 
-  // Move the view so a point of the sheet (fractions of it) is at the centre, keeping the zoom.
-  centerOnFraction(fx, fy) {
-    const paper = pageSize(this.page);
-    if (!paper) return;
+  // Move the view so a point of the page is at the centre, keeping the zoom.
+  centerOn(wx, wy) {
     this.userMoved = true;
-    const c = (v) => Math.max(0, Math.min(1, v));
-    this.view = { s: this.view.s, ox: this.W / 2 - c(fx) * paper.w * this.view.s, oy: this.H / 2 - c(fy) * paper.h * this.view.s };
+    this.view = { s: this.view.s, ox: this.W / 2 - wx * this.view.s, oy: this.H / 2 - wy * this.view.s };
     this.requestRender();
   }
 
@@ -549,6 +545,7 @@ export class Editor {
     const { ctx, dpr, view } = this;
     if (!ctx || !this.W) return;
     this.panel?.update();
+    this.scaleEl.textContent = Math.round(this.view.s * 100) + ' %';
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = getComputedStyle(this.stage).getPropertyValue('--desk').trim() || '#e8ebf0';
     ctx.fillRect(0, 0, this.main.width, this.main.height);

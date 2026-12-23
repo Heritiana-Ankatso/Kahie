@@ -33,6 +33,8 @@ class InkView(context: Context) : View(context) {
         val PEN_NIBS = setOf(Tool.PEN, Tool.PENCIL, Tool.BRUSH)
         /** How far a finger that erases moves before it erases (else it was a tap). */
         const val FINGER_ERASE_SLOP_DP = 4f
+        /** Page frames a finished stroke stays on the low-latency layer after the lift. */
+        const val FRONT_HOLD_FRAMES = 4
     }
 
     /** Optional low-latency renderer for the stroke in progress (see [JetpackWetInk]). */
@@ -812,8 +814,13 @@ class InkView(context: Context) : View(context) {
         drawAll(canvas)
         if (remotePens.isNotEmpty()) drawRemotePens(canvas)
         Diagnostics.time("page draw", (System.nanoTime() - t0) / 1e6)
+        frontDrawn()
         val v = floatArrayOf(s, ox, oy, width.toFloat(), height.toFloat())
-        if (!v.contentEquals(lastView)) { lastView = v; onViewChanged() }
+        if (!v.contentEquals(lastView)) {
+            lastView = v
+            if (hideAfterFrames > 0) { hideAfterFrames = 0; frontInk?.hide() } // the page moved: the held stroke would be out of place
+            onViewChanged()
+        }
     }
 
     // ---------- other devices' pens (Sync on this Wi-Fi, LanSync.kt) ----------
@@ -882,25 +889,21 @@ class InkView(context: Context) : View(context) {
     var onViewChanged: () -> Unit = {}
     private var lastView = FloatArray(0)
 
-    /**
-     * The part of the page in view as fractions of the page (left, top, right, bottom, 0..1) and
-     * the page's width over its height, or null on an endless page (no fixed sheet to show it on).
-     */
-    fun viewportOnPage(): FloatArray? {
-        if (infinite || width == 0 || pageW <= 0f || pageH <= 0f) return null
-        val l = (toPageX(0f) / pageW).coerceIn(0f, 1f)
-        val t = (toPageY(0f) / pageH).coerceIn(0f, 1f)
-        val r = (toPageX(width.toFloat()) / pageW).coerceIn(0f, 1f)
-        val b = (toPageY(height.toFloat()) / pageH).coerceIn(0f, 1f)
-        return floatArrayOf(l, t, r, b, pageW / pageH)
-    }
+    /** The part of the page in view, in page units; null before the view has a size. */
+    fun viewRect(): RectF? = if (width == 0) null else RectF(toPageX(0f), toPageY(0f), toPageX(width.toFloat()), toPageY(height.toFloat()))
 
-    /** Move the view so the point ([fx], [fy]) (fractions of the page) is at its centre, keeping the zoom. */
-    fun centerOnPage(fx: Float, fy: Float) {
-        if (infinite || width == 0) return
+    /** The sheet, or on an endless page its content: what the page panel's thumbnail shows (see [PageRenderer.exportArea]). */
+    fun contentArea(): RectF? = doc?.let { PageRenderer.exportArea(it) }
+
+    /** Whether the open page is endless (no fixed sheet). */
+    fun isEndless() = infinite
+
+    /** Move the view so the point ([x], [y]) of the page (page units) is at its centre, keeping the zoom. */
+    fun centerOnPoint(x: Float, y: Float) {
+        if (width == 0) return
         slide?.cancel()
-        ox = width / 2f - fx * pageW * s
-        oy = height / 2f - fy * pageH * s
+        ox = width / 2f - x * s
+        oy = height / 2f - y * s
         invalidate()
     }
 
@@ -1145,7 +1148,7 @@ class InkView(context: Context) : View(context) {
         val was = frontCurrent
         frontCurrent = g?.let { frontStroke(it) }
         val now = frontCurrent
-        if (now != null) { pendingHide = null; f.show(listOf(now)) } else if (was != null) { pendingHide = null; f.hide() }
+        if (now != null) { hideAfterFrames = 0; f.show(listOf(now)) } else if (was != null) { hideAfterFrames = 0; f.hide() }
         Diagnostics.time("fast ink", (System.nanoTime() - t0) / 1e6)
     }
 
@@ -1183,19 +1186,35 @@ class InkView(context: Context) : View(context) {
         frontCurrent = null
         frontUnder = null
         if (!had) return
-        if (afterPage) {
-            // The layer hides on its own thread, so it can reach the screen a frame before this
-            // view has drawn the kept stroke: the stroke blinked off and on after the lift. The
-            // layer draws the same pixels as the page (the page under a translucent stroke
-            // included), so leaving it up for two frames costs nothing and leaves no gap.
-            val choreographer = android.view.Choreographer.getInstance()
-            val hide = Runnable { pendingHide = null; frontInk?.hide() }
-            pendingHide = hide
-            choreographer.postFrameCallback { choreographer.postFrameCallback { if (pendingHide === hide) hide.run() } }
-        } else { pendingHide = null; frontInk?.hide() }
+        if (afterPage && frontInk != null) {
+            // The layer hides on its own thread, and the kept stroke is drawn by this view in
+            // the frames after the lift. The layer draws the same pixels as the page (the page
+            // under a translucent stroke included), so it stays up until this view has drawn
+            // the page a few times: no gap, and no visible double ink. A tidied shape differs
+            // from the ink on the layer, so then it goes after one frame.
+            val tidied = tidyMode != uniffi.nb_ffi.TidyMode.FREE && tidyMode != uniffi.nb_ffi.TidyMode.SUGGEST
+            hideAfterFrames = if (tidied) 1 else FRONT_HOLD_FRAMES
+            postInvalidateOnAnimation()
+        } else { hideAfterFrames = 0; frontInk?.hide() }
     }
 
-    private var pendingHide: Runnable? = null
+    /** Page frames still to be drawn before the finished stroke leaves the layer (0: none pending). */
+    private var hideAfterFrames = 0
+
+    /** This view just drew a frame: count down the hold of the finished stroke on the layer. */
+    private fun frontDrawn() {
+        if (hideAfterFrames <= 0) return
+        if (--hideAfterFrames == 0) frontInk?.hide() else postInvalidateOnAnimation()
+    }
+
+    /** The pen lifted: the layer shows the stroke as it will be kept, without the predicted tip. */
+    private fun finishFront() {
+        val f = frontInk ?: return
+        if (frontCurrent == null) return
+        val g = doc?.currentGeometry((s / density).toDouble(), emptyList())
+        val now = g?.let { frontStroke(it) }
+        if (now != null) { frontCurrent = now; hideAfterFrames = 0; f.show(listOf(now)) }
+    }
 
     /**
      * The stroke in progress. The core draws it with exactly the smoothing, simplification and
@@ -2101,6 +2120,7 @@ class InkView(context: Context) : View(context) {
         if (idx >= 0) addInkPoints(e, idx, lifting = true)
         if (lineMode) { doc?.snapLineCurrent(); lineMode = false }
         if (idx >= 0) onPen(toPageX(e.getX(idx)), toPageY(e.getY(idx)), false)
+        finishFront()
         drawing = false
         dropUnder()
         if (android.os.Build.VERSION.SDK_INT >= 35) requestedFrameRate = View.REQUESTED_FRAME_RATE_CATEGORY_NO_PREFERENCE

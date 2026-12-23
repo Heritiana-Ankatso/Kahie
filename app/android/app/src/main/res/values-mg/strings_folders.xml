@@ -48,4 +48,6 @@
     <string name="icons_cat_travel">Dia</string>
     <string name="icons_cat_ui">Endrika</string>
     <string name="icons_cat_other">Hafa</string>
+    <string name="folder_more_icons">Sary famantarana hafa…</string>
+    <string name="folder_icons_unavailable">Tsy azo nalaina ny sary famantarana amin’ity fitaovana ity.</string>
 </resources>

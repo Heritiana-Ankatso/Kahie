@@ -86,21 +86,36 @@ class FolderDrawable(
 
     override fun draw(c: Canvas) {
         val b = bounds
-        val r = minOf(12 * dp, b.height() / 6f)
-        val top = b.top + b.height() * 0.08f
-        val tabW = b.width() * 0.42f
+        val l = b.left.toFloat(); val rt = b.right.toFloat(); val bt = b.bottom.toFloat()
+        val r = minOf(10 * dp, b.height() / 6f)
+        val top = b.top.toFloat()
+        val tabH = minOf(b.height() * 0.16f, 3 * r)
+        val tabW = b.width() * 0.40f
+        val bodyTop = top + tabH
+        // Back: the tab (with a sloped right edge) joined to the body behind the front.
         paint.color = back
         path.reset()
-        path.addRoundRect(b.left.toFloat(), b.top.toFloat(), b.left + tabW, top + 3 * r, r, r, Path.Direction.CW)
+        path.moveTo(l, bodyTop + r)
+        path.lineTo(l, top + r)
+        path.quadTo(l, top, l + r, top)
+        path.lineTo(l + tabW - tabH * 0.9f, top)
+        path.lineTo(l + tabW, bodyTop)
+        path.lineTo(rt - r, bodyTop)
+        path.quadTo(rt, bodyTop, rt, bodyTop + r)
+        path.lineTo(rt, bt - r)
+        path.lineTo(l, bt - r)
+        path.close()
         c.drawPath(path, paint)
-        c.drawRoundRect(b.left.toFloat(), top + r * 0.6f, b.right.toFloat(), b.bottom.toFloat(), r, r, paint)
+        // Front: a little lower, so the back shows as a rim above it.
+        val frontTop = bodyTop + tabH * 0.45f
         paint.color = front
-        val frontTop = top + r * 1.4f
-        c.drawRoundRect(b.left.toFloat(), frontTop, b.right.toFloat(), b.bottom.toFloat(), r, r, paint)
+        c.drawRoundRect(l, frontTop, rt, bt, r, r, paint)
+        paint.color = 0x22FFFFFF
+        c.drawRoundRect(l, frontTop, rt, frontTop + r * 0.5f, r, r, paint)
         if (hasIcon) {
-            val size = minOf(b.width(), (b.bottom - frontTop).toInt()) * 0.5f
+            val size = minOf(b.width() * 0.6f, (bt - frontTop) * 0.62f)
             iconPaint.textSize = size
-            val cy = (frontTop + b.bottom) / 2f
+            val cy = (frontTop + bt) / 2f
             // The glyphs sit on a 24-unit em box: centring on the em, not the text bounds.
             val fm = iconPaint.fontMetrics
             c.drawText(glyph!!, b.exactCenterX(), cy - (fm.ascent + fm.descent) / 2f, iconPaint)
