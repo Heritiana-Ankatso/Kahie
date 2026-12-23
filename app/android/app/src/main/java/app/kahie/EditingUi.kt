@@ -733,7 +733,8 @@ class EditingUi(
                     val b = d.boundsOf(runIds)
                     if (b.size < 4) continue
                     val width = maxOf(b[2], 240f)
-                    val h = ink.measureRich(typeset.text, typeset.spans, width, size)
+                    val measured = ink.measureRich(typeset.text, typeset.spans, width, size)
+                    val h = ruling?.wholeLines(measured) ?: measured
                     // On ruled paper the first line sits on a ruling line, near where it was written.
                     val top = ruling?.topFor(b[1] + lines[run[0]].h.toFloat() * 0.8f, ascent) ?: b[1]
                     d.deleteItems(runIds)
@@ -782,7 +783,11 @@ class EditingUi(
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val latex = input.text.toString().trim()
-                if (latex.isNotEmpty()) (activity as? MainActivity)?.replaceInkWithMath(ids, latex)
+                if (latex.isNotEmpty()) {
+                    // Kept on this device only, as a training pair for a reader of our own.
+                    doc()?.let { d -> FormulaCorrections.add(activity, d.selectionStrokes(ids).map { st -> st.map { it.x to it.y } }, latex) }
+                    (activity as? MainActivity)?.replaceInkWithMath(ids, latex)
+                }
             }
             .show()
     }

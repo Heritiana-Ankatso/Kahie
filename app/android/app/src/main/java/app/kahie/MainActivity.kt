@@ -1502,8 +1502,11 @@ class MainActivity : Activity() {
             if (r.error) { toast(getString(R.string.math_error)); return@request }
             val w = if (r.width > 0f) r.width else 60f
             val h = if (r.height > 0f) r.height else size * 1.4f
+            // On ruled paper a formula starts on a ruling line.
+            val ruling = Ruling.of(d.template())
+            val top = ruling?.nearest(b[1]) ?: b[1]
             d.deleteItems(ids)
-            d.addMath(b[0].toDouble(), b[1].toDouble(), w.toDouble(), h.toDouble(), latex, size.toDouble(), color)
+            d.addMath(b[0].toDouble(), top.toDouble(), w.toDouble(), h.toDouble(), latex, size.toDouble(), color)
             ink.clearSelection()
             ink.refresh()
             ink.onChanged()
