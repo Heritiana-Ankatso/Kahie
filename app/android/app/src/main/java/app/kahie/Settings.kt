@@ -240,6 +240,9 @@ object Settings {
         c.heading(R.string.settings_numbering)
         val numberings = listOf("decimal", "fr", "none")
         val hwrNum = c.choiceOf(listOf(R.string.numbering_decimal, R.string.numbering_french, R.string.numbering_none), numberings.indexOf(p.getString("hwrNumbering", "decimal")))
+        c.heading(R.string.symbols_open)
+        c.explain(R.string.symbols_explain)
+        c.leaveButton(R.string.symbols_open) { SymbolSheet.show(c.a) }
         c.heading(R.string.settings_converted_size)
         val sizeNow = p.getFloat(TextSizes.PREF_CONVERT, 0f)
         val size = c.choiceOf(TextSizes.CONVERT_LABELS, TextSizes.CONVERT_CHOICES.indexOfFirst { kotlin.math.abs(it - sizeNow) < 0.01f })
