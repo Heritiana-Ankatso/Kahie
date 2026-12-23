@@ -711,26 +711,39 @@ class EditingUi(
                 if (auto && texts.joinToString("").count { it.isLetterOrDigit() } < 2) return@recogniseLines
                 // The ink may have changed while recognition ran (undo, erase, a new stroke).
                 if (auto && d.selectionStrokes(ids).size != strokes.size) return@recogniseLines
-                val rec = lines.zip(texts).map { (l, t) -> uniffi.nb_ffi.RecognisedLine(t, l.x, l.y, l.w, l.h, l.underlined) }
-                val typeset = uniffi.nb_ffi.typesetLines(rec, numbering)
-                if (typeset.text.isBlank()) { toast(activity.getString(R.string.convert_none)); return@recogniseLines }
-                val b = d.boundsOf(ids)
-                if (b.size < 4) return@recogniseLines
-                // One body size from a short scale, matched to the handwriting or fixed in
-                // Settings, and the page's own size when it is close ([TextSizes.forHandwriting]).
+                // Formulas stay the writer's own ink: the reader returns nonsense for them. Each run of
+                // other lines becomes its own text block, placed where that run was written.
+                val formula = texts.map { uniffi.nb_ffi.looksLikeFormula(it) }
+                val runs = mutableListOf<List<Int>>()
+                for (i in lines.indices) {
+                    if (formula[i]) continue
+                    if (i > 0 && !formula[i - 1] && runs.isNotEmpty()) runs[runs.lastIndex] = runs.last() + i else runs.add(listOf(i))
+                }
+                // One body size for the whole selection ([TextSizes.forHandwriting]).
                 val size = TextSizes.forHandwriting(prefs, lines.map { it.h.toFloat() }, d.textBlocks().map { it.size })
-                val width = maxOf(b[2], 240f)
-                val h = ink.measureRich(typeset.text, typeset.spans, width, size)
-                // On ruled paper the first line of text sits on a ruling line, near where it was written.
-                val top = Ruling.of(d.template())?.let { r ->
-                    val ascent = android.graphics.Paint().apply { textSize = size }.fontMetrics.let { -it.ascent }
-                    r.topFor(b[1] + (lines.firstOrNull()?.h?.toFloat() ?: 0f) * 0.8f, ascent)
-                } ?: b[1]
-                d.deleteItems(ids)
-                val id = d.addRichText(b[0].toDouble(), top.toDouble(), width.toDouble(), h.toDouble(), typeset.text, typeset.spans, size.toDouble(), (ink.penColor and 0xFFFFFF).toUInt())
+                val ruling = Ruling.of(d.template())
+                val ascent = android.graphics.Paint().apply { textSize = size }.fontMetrics.let { -it.ascent }
+                var last: String? = null
+                var made = 0
+                for (run in runs) {
+                    val rec = run.map { k -> lines[k].let { l -> uniffi.nb_ffi.RecognisedLine(texts[k], l.x, l.y, l.w, l.h, l.underlined) } }
+                    val typeset = uniffi.nb_ffi.typesetLines(rec, numbering)
+                    if (typeset.text.isBlank()) continue
+                    val runIds = run.flatMap { k -> lines[k].strokes.map { ids[it.toInt()] } }
+                    val b = d.boundsOf(runIds)
+                    if (b.size < 4) continue
+                    val width = maxOf(b[2], 240f)
+                    val h = ink.measureRich(typeset.text, typeset.spans, width, size)
+                    // On ruled paper the first line sits on a ruling line, near where it was written.
+                    val top = ruling?.topFor(b[1] + lines[run[0]].h.toFloat() * 0.8f, ascent) ?: b[1]
+                    d.deleteItems(runIds)
+                    last = d.addRichText(b[0].toDouble(), top.toDouble(), width.toDouble(), h.toDouble(), typeset.text, typeset.spans, size.toDouble(), (ink.penColor and 0xFFFFFF).toUInt())
+                    made++
+                }
+                if (made == 0) { if (!auto) toast(activity.getString(R.string.convert_none)); return@recogniseLines }
                 ink.clearSelection()
                 changed()
-                if (auto) toast(activity.getString(R.string.convert_auto_done)) else ink.select(listOf(id))
+                if (auto) toast(activity.getString(R.string.convert_auto_done)) else last?.let { ink.select(listOf(it)) }
             }
         }
     }

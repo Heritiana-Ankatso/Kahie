@@ -243,6 +243,12 @@ pub fn split_text_lines(strokes: Vec<Vec<HwrPoint>>) -> Vec<InkTextLine> {
 /// Builds the typeset text of recognised lines: titles, headings (with automatic numbers
 /// when `numbering` is `"decimal"` or `"fr"`), bullets and numbered items.
 /// Title is heading 1; chapters then follow at heading 2, sections at heading 3.
+/// Whether recognised text reads like a formula, so the writer's ink should be kept instead of the text.
+#[uniffi::export]
+pub fn looks_like_formula(text: String) -> bool {
+    nb_recog::formula::looks_like_formula(&text)
+}
+
 #[uniffi::export]
 pub fn typeset_lines(lines: Vec<RecognisedLine>, numbering: String) -> TypesetText {
     use nb_recog::textdoc::{structure, Kind, Numbering, RecLine};
