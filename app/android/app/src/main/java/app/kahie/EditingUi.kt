@@ -721,8 +721,13 @@ class EditingUi(
                 val size = TextSizes.forHandwriting(prefs, lines.map { it.h.toFloat() }, d.textBlocks().map { it.size })
                 val width = maxOf(b[2], 240f)
                 val h = ink.measureRich(typeset.text, typeset.spans, width, size)
+                // On ruled paper the first line of text sits on a ruling line, near where it was written.
+                val top = Ruling.of(d.template())?.let { r ->
+                    val ascent = android.graphics.Paint().apply { textSize = size }.fontMetrics.let { -it.ascent }
+                    r.topFor(b[1] + (lines.firstOrNull()?.h?.toFloat() ?: 0f) * 0.8f, ascent)
+                } ?: b[1]
                 d.deleteItems(ids)
-                val id = d.addRichText(b[0].toDouble(), b[1].toDouble(), width.toDouble(), h.toDouble(), typeset.text, typeset.spans, size.toDouble(), (ink.penColor and 0xFFFFFF).toUInt())
+                val id = d.addRichText(b[0].toDouble(), top.toDouble(), width.toDouble(), h.toDouble(), typeset.text, typeset.spans, size.toDouble(), (ink.penColor and 0xFFFFFF).toUInt())
                 ink.clearSelection()
                 changed()
                 if (auto) toast(activity.getString(R.string.convert_auto_done)) else ink.select(listOf(id))
