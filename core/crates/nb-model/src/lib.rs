@@ -329,6 +329,10 @@ pub struct TextSpan {
     pub heading: u8,
     #[serde(default, skip_serializing_if = "is_zero_u8")]
     pub list: u8,
+    /// Paragraph line height in tenths of a page unit (0: the font's own). Text on ruled paper
+    /// takes the ruling's distance, so each line sits on a rule (0.2).
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub line: u32,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -336,6 +340,10 @@ fn is_false(b: &bool) -> bool {
 }
 
 fn is_zero_u8(v: &u8) -> bool {
+    *v == 0
+}
+
+fn is_zero_u32(v: &u32) -> bool {
     *v == 0
 }
 
@@ -349,7 +357,8 @@ impl TextSpan {
             self.color,
             self.heading,
             self.list,
-        ) == (o.bold, o.italic, o.underline, o.color, o.heading, o.list)
+            self.line,
+        ) == (o.bold, o.italic, o.underline, o.color, o.heading, o.list, o.line)
     }
 
     pub fn is_plain(&self) -> bool {

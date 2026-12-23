@@ -90,6 +90,7 @@ mod tests {
                 color: Some(0xff0000),
                 heading: 0,
                 list: 0,
+                line: 0,
             },
             RichSpan {
                 start: 3,
@@ -100,6 +101,7 @@ mod tests {
                 color: Some(0x00ff00),
                 heading: 0,
                 list: 0,
+                line: 0,
             },
         ];
         doc.add_rich_text(0.0, 80.0, 200.0, 30.0, "ab cd".into(), spans, 20.0, 0x1d1d1f);

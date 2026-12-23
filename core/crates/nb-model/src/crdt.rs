@@ -48,7 +48,7 @@ const GROUPS: &str = "groups";
 const LAYERS: &str = "layers";
 const LAYER_OF: &str = "layer_of";
 /// Rich text mark keys (P1-17).
-const MARKS: [&str; 6] = ["bold", "italic", "underline", "color", "h", "list"];
+const MARKS: [&str; 7] = ["bold", "italic", "underline", "color", "h", "list", "line"];
 
 /// Errors from loading or merging CRDT data.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1360,6 +1360,7 @@ fn read_rich(rt: &LoroText) -> (String, Vec<TextSpan>) {
                 color: int("color").map(|c| c as u32),
                 heading: int("h").unwrap_or(0).clamp(0, 3) as u8,
                 list: int("list").unwrap_or(0).clamp(0, 2) as u8,
+                line: int("line").unwrap_or(0).clamp(0, 10_000) as u32,
             });
         }
         at += n;
@@ -1401,7 +1402,10 @@ fn write_rich(rt: &LoroText, text: &str, spans: &[TextSpan]) {
             rt.mark(r.clone(), "h", i64::from(s.heading)).expect("mark");
         }
         if s.list > 0 {
-            rt.mark(r, "list", i64::from(s.list)).expect("mark");
+            rt.mark(r.clone(), "list", i64::from(s.list)).expect("mark");
+        }
+        if s.line > 0 {
+            rt.mark(r, "line", i64::from(s.line)).expect("mark");
         }
     }
 }
