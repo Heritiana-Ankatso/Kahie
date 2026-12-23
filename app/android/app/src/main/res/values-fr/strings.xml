@@ -66,6 +66,7 @@
     <string name="add_math">Maths (LaTeX)</string>
     <string name="edit_math">Modifier la formule (vide pour supprimer)</string>
     <string name="math_error">Le LaTeX contient une erreur ; vérifiez la formule</string>
+    <string name="export_pdf_clean">Exporter un PDF net (sans lignes du papier)</string>
     <string name="export_pdf">Exporter en PDF</string>
     <string name="preparing_export">Préparation de l’export…</string>
     <string name="export_png">Exporter cette page (PNG)</string>

@@ -67,6 +67,7 @@
     <string name="add_math">Matematika (LaTeX)</string>
     <string name="edit_math">Hanova ny matematika (avelao ho foana raha hamafa)</string>
     <string name="math_error">Misy diso ny LaTeX; jereo ny formula</string>
+    <string name="export_pdf_clean">Alefaso PDF madio (tsy misy tsipika)</string>
     <string name="export_pdf">Hamoaka PDF</string>
     <string name="preparing_export">Manomana ny famoahana…</string>
     <string name="export_png">Hamoaka ity pejy ity (PNG)</string>
