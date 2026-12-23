@@ -535,6 +535,7 @@ class MainActivity : Activity() {
         val actions = listOf(
             MenuEntry(R.drawable.ic_m_share, getString(R.string.share_pdf)) { sharePdf() },
             MenuEntry(R.drawable.ic_m_export_pdf, getString(R.string.export_pdf)) { startPdfExport() },
+            MenuEntry(R.drawable.ic_m_export_pdf, getString(R.string.export_pdf_clean)) { startPdfExport(plain = true) },
             MenuEntry(R.drawable.ic_m_share, getString(R.string.share_png)) { sharePng() },
             MenuEntry(R.drawable.ic_m_png, getString(R.string.export_png)) { startPngExport() },
             MenuEntry(R.drawable.ic_m_png, getString(R.string.export_jpeg)) { startPngExport(jpeg = true) },
@@ -875,8 +876,12 @@ class MainActivity : Activity() {
     /** Pages (0-based indices) chosen for the PDF being exported; null for all (P1-33). */
     private var pdfPages: List<Int>? = null
 
-    private fun startPdfExport() {
+    /** The PDF being exported has no paper pattern or colour: converted text and formulas on white, with the handwriting that stayed. */
+    private var pdfPlain = false
+
+    private fun startPdfExport(plain: Boolean = false) {
         saveNow()
+        pdfPlain = plain
         choosePdfPages { pages ->
             pdfPages = pages
             val name = notebook.title().ifBlank { getString(R.string.untitled) }.replace(Regex("[\\\\/:*?\"<>|]"), "_")
@@ -933,8 +938,11 @@ class MainActivity : Activity() {
             .onFailure { toast(getString(R.string.transfer_failed, it.message ?: "")) }
     }
 
-    private fun exportPdf(uri: android.net.Uri) =
-        exportPdf({ contentResolver.openOutputStream(uri)!! }, pdfPages) { toast(getString(R.string.exported)) }
+    private fun exportPdf(uri: android.net.Uri) {
+        val plain = pdfPlain
+        pdfPlain = false
+        exportPdf({ contentResolver.openOutputStream(uri)!! }, pdfPages, plain = plain) { toast(getString(R.string.exported)) }
+    }
 
     /**
      * Vector PDF of every page (or of the pages `only`), each at its size, after all formulas are
@@ -942,7 +950,7 @@ class MainActivity : Activity() {
      * (sharp text, small file, fast on big PDFs), put in by the core ([pdfAddUnderlays]); if that
      * fails, the export is made again with the PDF pages drawn as pictures (`raster`).
      */
-    private fun exportPdf(open: () -> java.io.OutputStream, only: List<Int>? = null, raster: Boolean = false, done: () -> Unit) {
+    private fun exportPdf(open: () -> java.io.OutputStream, only: List<Int>? = null, raster: Boolean = false, plain: Boolean = false, done: () -> Unit) {
         val renderer = mathRenderer
         val currentId = pageIds.getOrNull(pageIndex)
         val ids = only?.mapNotNull { pageIds.getOrNull(it) } ?: pageIds
@@ -966,7 +974,7 @@ class MainActivity : Activity() {
                 val page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(w, h, i + 1).create())
                 page.canvas.scale(w / area.width(), h / area.height())
                 page.canvas.translate(-area.left, -area.top)
-                PageRenderer.drawPage(page.canvas, p, renderer, pdfUnder = under != null)
+                PageRenderer.drawPage(page.canvas, p, renderer, paper = !plain, pdfUnder = under != null)
                 pdf.finishPage(page)
             }
             io.execute {
@@ -993,7 +1001,7 @@ class MainActivity : Activity() {
                 drawing.delete()
                 annotated.delete()
                 main.post {
-                    if (fallback) { exportPdf(open, only, raster = true, done = done); return@post }
+                    if (fallback) { exportPdf(open, only, raster = true, plain = plain, done = done); return@post }
                     result.onSuccess { done() }
                         .onFailure { toast(getString(R.string.transfer_failed, it.message ?: "")) }
                 }
