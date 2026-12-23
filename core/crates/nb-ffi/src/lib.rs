@@ -294,6 +294,21 @@ pub struct RenderItem {
     pub coords: Vec<f32>,
 }
 
+fn hold_preview(cur: &mut Current, shape: Shape) -> RenderItem {
+    cur.snapped = Some(shape.clone());
+    let preview = Stroke {
+        tool: cur.tool.model(),
+        color: cur.color,
+        width: cur.width,
+        dash: cur.dash,
+        dash_scale: cur.dash_scale,
+        points: vec![],
+        interp: Some(Interp { shape, show: true }),
+        frame: IDENTITY,
+    };
+    render_stroke("preview".into(), &preview)
+}
+
 struct Current {
     tool: InkTool,
     color: u32,
@@ -840,18 +855,25 @@ impl PageDoc {
             return None;
         }
         let shape = recognize(&cur.points)?;
-        cur.snapped = Some(shape.clone());
-        let preview = Stroke {
-            tool: cur.tool.model(),
-            color: cur.color,
-            width: cur.width,
-            dash: cur.dash,
-            dash_scale: cur.dash_scale,
-            points: vec![],
-            interp: Some(Interp { shape, show: true }),
-            frame: IDENTITY,
-        };
-        Some(render_stroke("preview".into(), &preview))
+        Some(hold_preview(cur, shape))
+    }
+
+    /// Straighten the current stroke: a line from where it started to where the pen is now,
+    /// whatever the pen drew in between (two fingers hold the page). Returns the preview
+    /// geometry, or nothing while the pen has hardly moved. Like a held shape, it is what
+    /// `end_stroke_tidy` keeps; `clear_snap` takes it back.
+    pub fn snap_line_current(&self) -> Option<RenderItem> {
+        let mut st = self.state.lock().unwrap();
+        let cur = st.current.as_mut()?;
+        if cur.guide.is_some() || cur.points.len() < 2 {
+            return None;
+        }
+        let (a, b) = (cur.points[0], *cur.points.last()?);
+        if (b.x - a.x).hypot(b.y - a.y) < 4.0 {
+            return None;
+        }
+        let shape = nb_recog::straight_line(a, b);
+        Some(hold_preview(cur, shape))
     }
 
     pub fn clear_snap(&self) {

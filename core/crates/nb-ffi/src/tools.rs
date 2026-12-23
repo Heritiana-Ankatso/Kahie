@@ -742,6 +742,29 @@ mod tests {
     }
 
     #[test]
+    fn a_wobbly_stroke_can_be_straightened_to_its_ends() {
+        let doc = PageDoc::new_in_memory();
+        // A scribble that goes up and back: only where it started and ends matters.
+        draw(&doc, &[(100.0, 100.0), (150.0, 160.0), (180.0, 90.0), (300.0, 130.0)]);
+        assert!(doc.snap_line_current().is_some());
+        doc.end_stroke_tidy(1.0, TidyMode::Free, false, 8.0);
+        let shown = shape_of(&doc, &last_id(&doc)).expect("a held shape is kept");
+        assert!(shown.show);
+        let Shape::Line { a, b } = shown.shape else {
+            panic!("a line")
+        };
+        assert!((a.x - 100.0).abs() < 1.0 && (b.x - 300.0).abs() < 1.0);
+        // A pen that has hardly moved makes no line, and a taken-back line leaves the ink as it is.
+        draw(&doc, &[(50.0, 50.0), (51.0, 51.0)]);
+        assert!(doc.snap_line_current().is_none());
+        draw(&doc, &line(10.0, 300.0, 200.0, 305.0));
+        doc.snap_line_current();
+        doc.clear_snap();
+        doc.end_stroke_tidy(1.0, TidyMode::Free, false, 8.0);
+        assert!(shape_of(&doc, &last_id(&doc)).is_none());
+    }
+
+    #[test]
     fn the_instrument_comes_back_into_view_on_a_smaller_page() {
         let spec = InstrumentSpec {
             kind: InstrumentKind::Ruler,

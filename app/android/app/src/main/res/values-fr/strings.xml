@@ -69,6 +69,7 @@
     <string name="export_pdf">Exporter en PDF</string>
     <string name="preparing_export">Préparation de l’export…</string>
     <string name="export_png">Exporter cette page (PNG)</string>
+    <string name="export_jpeg">Exporter cette page (JPEG)</string>
     <string name="sync_online">Synchronisé</string>
     <string name="sync_offline">Non synchronisé : %1$s</string>
     <string name="plot_tool">Courbe</string>
@@ -276,6 +277,7 @@
     <string name="lasso_tool">Lasso</string>
     <string name="lasso_hint">Lasso : entourez ce que vous voulez sélectionner</string>
     <string name="paste">Coller</string>
+    <string name="paper_whiteboard">Tableau %1$s</string>
     <string name="paper_infinite">Canevas infini</string>
     <!-- P1-37…P1-46: toolbar, settings, tips, tutorials, PDF text, crash reports -->
     <string name="page_of">Page %1$d sur %2$d</string>
@@ -438,6 +440,9 @@
     <string name="paper_graph_blue">Millimétré (bleu)</string>
     <string name="paper_graph_red">Millimétré (rouge)</string>
     <string name="paper_graph_grey">Papier quadrillé (gris)</string>
+    <string name="paper_chalk_black">Tableau noir</string>
+    <string name="paper_chalk_green">Tableau vert</string>
+    <string name="paper_chalk_grey">Tableau gris</string>
     <string name="paper_cornell">Cornell</string>
     <string name="paper_music">Portées musicales</string>
     <string name="more_add">Ajouter</string>

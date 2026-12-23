@@ -117,7 +117,7 @@ object SvgExport {
         val out = StringBuilder()
         out.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
         out.append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"${n(w / 96f * 25.4f)}mm\" height=\"${n(h / 96f * 25.4f)}mm\" viewBox=\"${n(x0)} ${n(y0)} ${n(w)} ${n(h)}\">\n")
-        out.append("<rect x=\"${n(x0)}\" y=\"${n(y0)}\" width=\"${n(w)}\" height=\"${n(h)}\" fill=\"#ffffff\"/>\n")
+        out.append("<rect x=\"${n(x0)}\" y=\"${n(y0)}\" width=\"${n(w)}\" height=\"${n(h)}\" fill=\"${hex(Paper.background(d.template()))}\"/>\n")
         val rec = Recorder(out)
         out.append("<g transform=\"translate(${n(x0)} ${n(y0)})\">\n")
         PageRenderer.drawPaper(rec, d.template(), 0.75f, w, h)

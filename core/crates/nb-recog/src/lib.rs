@@ -8,6 +8,7 @@ pub mod formula;
 pub mod glyph;
 pub mod hwr;
 pub mod instruments;
+pub mod layout;
 pub mod segment;
 pub mod snap;
 pub mod structure;
@@ -304,6 +305,11 @@ pub(crate) fn fits_polyline(pts: &[Point], poly: &[Point], l: f64) -> bool {
         })
         .sum();
     total / (pts.len() as f64) < (0.025 * l).max(3.0)
+}
+
+/// The straight line from `a` to `b`, turned to a multiple of 45° when within 5° of one.
+pub fn straight_line(a: Point, b: Point) -> Shape {
+    snap_line(a, b)
 }
 
 fn snap_line(a: Point, b: Point) -> Shape {

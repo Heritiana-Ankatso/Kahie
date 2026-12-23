@@ -1,7 +1,7 @@
 // Canvas rendering of pages: paper, templates, ink, shapes, text, maths, plots, images.
 
 import { outline, radiusAt } from './ink.js';
-import { PAGE_SIZES, interpPoints } from './model.js';
+import { PAGE_SIZES, interpPoints, paperColor } from './model.js';
 import { compile, sample, tickStep } from './expr.js';
 import { mathImage } from './mathtex.js';
 import { backdrop } from './pdfbg.js';
@@ -319,7 +319,7 @@ export function drawPage(ctx, page, { visible, scale = 1, hidden = null, paperSh
       ctx.shadowBlur = 18 * scale;
       ctx.shadowOffsetY = 3 * scale;
     }
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = paperColor(page.template);
     ctx.fillRect(0, 0, paper.w, paper.h);
     ctx.restore();
     const bg = page.background;
@@ -337,7 +337,7 @@ export function drawPage(ctx, page, { visible, scale = 1, hidden = null, paperSh
     drawTemplate(ctx, page.template, { x: 0, y: 0, w: paper.w, h: paper.h }, paper, scale);
     ctx.restore();
   } else if (visible) {
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = paperColor(page.template);
     ctx.fillRect(visible.x, visible.y, visible.w, visible.h);
     drawTemplate(ctx, page.template, visible, null, scale);
   }
