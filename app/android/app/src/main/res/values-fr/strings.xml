@@ -423,6 +423,9 @@
     <string name="font_shantell">Shantell Sans</string>
     <string name="font_serif">Serif (Lora)</string>
     <string name="settings_handwriting">Écriture manuscrite</string>
+    <string name="settings_review_words">Vérifier les lignes incertaines à la conversion</string>
+    <string name="settings_review_words_explain">Quand vous convertissez une écriture sélectionnée, les lignes sur lesquelles la lecture hésite sont listées pour que vous choisissiez la bonne. Pas utilisé par la conversion automatique.</string>
+    <string name="review_words_title">Quelle lecture est la bonne ?</string>
     <string name="settings_auto_convert">Convertir automatiquement l\'écriture en texte tapé</string>
     <string name="settings_auto_convert_explain">Quand vous faites une courte pause après avoir écrit au stylet, la nouvelle écriture devient du texte tapé, avec titres, intertitres et listes reconnus. Annuler rend l\'écriture. Pour le faire à la main, sélectionnez l\'écriture et choisissez Convertir en texte tapé.</string>
     <string name="lang_fr">Français</string>

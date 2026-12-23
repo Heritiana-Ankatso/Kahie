@@ -90,6 +90,7 @@ class EditingUi(
          * once; [OLD_PREF_AUTO_CONVERT] is removed.
          */
         const val PREF_AUTO_CONVERT = "autoConvertTextOn"
+        const val PREF_REVIEW_WORDS = "reviewUnsureWords"
         const val AUTO_CONVERT_DEFAULT = false
         private const val OLD_PREF_AUTO_CONVERT = "autoConvertText"
         /** Pause after the last stroke before automatic conversion. */
@@ -700,17 +701,65 @@ class EditingUi(
             prefs.edit().putBoolean("hwrModel_$lang", true).apply()
             val perLine = lines.map { l -> l.strokes.map { strokes[it.toInt()] } }
             val sizes = lines.map { it.w.toFloat() to it.h.toFloat() }
-            TextRecognition.recogniseLines(activity, lang, perLine, sizes) { texts, error ->
-                val d = doc() ?: return@recogniseLines
+            TextRecognition.recogniseLinesNBest(activity, lang, perLine, sizes) { alts, error ->
+                val firsts = alts?.map { it.firstOrNull().orEmpty() }
+                // Lines the reader hesitated over: the writer picks the right reading first (by hand only).
+                if (firsts != null && !auto && prefs.getBoolean(PREF_REVIEW_WORDS, false)) {
+                    val unsure = UnsureWords.unsure(alts, firsts.map { uniffi.nb_ffi.looksLikeFormula(it) })
+                    if (unsure.isNotEmpty()) {
+                        reviewWords(alts, unsure) { picked -> convertRead(ids, strokes, lines, firsts.mapIndexed { i, t -> picked[i] ?: t }, null, auto, numbering) }
+                        return@recogniseLinesNBest
+                    }
+                }
+                convertRead(ids, strokes, lines, firsts, error, auto, numbering)
+            }
+        }
+    }
+
+    /** One dialog: for each unsure line the writer picks a reading; `done` gets the choices by line index. */
+    private fun reviewWords(alts: List<List<String>>, unsure: List<Int>, done: (Map<Int, String>) -> Unit) {
+        val dp = activity.resources.displayMetrics.density
+        val picked = HashMap<Int, String>()
+        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding((20 * dp).toInt(), (8 * dp).toInt(), (20 * dp).toInt(), 0) }
+        for (i in unsure) {
+            val choices = UnsureWords.choices(alts[i])
+            val group = android.widget.RadioGroup(activity)
+            choices.forEachIndexed { k, t ->
+                group.addView(android.widget.RadioButton(activity).apply { text = t; id = View.generateViewId(); isChecked = k == 0 })
+            }
+            group.setOnCheckedChangeListener { g, checked -> picked[i] = g.findViewById<android.widget.RadioButton>(checked)?.text?.toString() ?: alts[i].first() }
+            col.addView(group)
+        }
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.review_words_title)
+            .setView(android.widget.ScrollView(activity).apply { addView(col) })
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ -> done(picked) }
+            .show()
+    }
+
+    /** Turns the read lines into text blocks (formulas stay ink). `error` is the reader's, when `texts` is null. */
+    private fun convertRead(
+        ids: List<String>,
+        strokes: List<List<uniffi.nb_ffi.HwrPoint>>,
+        lines: List<uniffi.nb_ffi.InkTextLine>,
+        texts: List<String>?,
+        error: String?,
+        auto: Boolean,
+        numbering: String,
+    ) {
+        val d = doc() ?: return
+        run {
+            run {
                 if (texts == null) {
                     if (!auto || !autoErrorShown) toast(activity.getString(R.string.convert_failed, error ?: ""))
                     if (auto) autoErrorShown = true
-                    return@recogniseLines
+                    return@run
                 }
                 // Automatic mode leaves drawings and doodles alone: it needs real words.
-                if (auto && texts.joinToString("").count { it.isLetterOrDigit() } < 2) return@recogniseLines
+                if (auto && texts.joinToString("").count { it.isLetterOrDigit() } < 2) return@run
                 // The ink may have changed while recognition ran (undo, erase, a new stroke).
-                if (auto && d.selectionStrokes(ids).size != strokes.size) return@recogniseLines
+                if (auto && d.selectionStrokes(ids).size != strokes.size) return@run
                 // Formulas stay the writer's own ink: the reader returns nonsense for them. Each run of
                 // other lines becomes its own text block, placed where that run was written.
                 val formula = texts.map { uniffi.nb_ffi.looksLikeFormula(it) }
@@ -741,7 +790,7 @@ class EditingUi(
                     last = d.addRichText(b[0].toDouble(), top.toDouble(), width.toDouble(), h.toDouble(), typeset.text, typeset.spans, size.toDouble(), (ink.penColor and 0xFFFFFF).toUInt())
                     made++
                 }
-                if (made == 0) { if (!auto) toast(activity.getString(R.string.convert_none)); return@recogniseLines }
+                if (made == 0) { if (!auto) toast(activity.getString(R.string.convert_none)); return@run }
                 ink.clearSelection()
                 changed()
                 if (auto) toast(activity.getString(R.string.convert_auto_done)) else last?.let { ink.select(listOf(it)) }

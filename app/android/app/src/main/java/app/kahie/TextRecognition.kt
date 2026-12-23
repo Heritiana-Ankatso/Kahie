@@ -21,6 +21,17 @@ interface HandwritingReader {
         widths: List<Pair<Float, Float>>,
         done: (List<String>?, String?) -> Unit,
     )
+
+    /**
+     * Like [recogniseLines], with the reader's best readings of each line, best first (one when it
+     * has no others). The default has no others.
+     */
+    fun recogniseLinesNBest(
+        tags: List<String>,
+        lines: List<List<List<HwrPoint>>>,
+        widths: List<Pair<Float, Float>>,
+        done: (List<List<String>>?, String?) -> Unit,
+    ) = recogniseLines(tags, lines, widths) { texts, error -> done(texts?.map { listOf(it) }, error) }
 }
 
 /**
@@ -72,5 +83,18 @@ object TextRecognition {
         val r = reader(ctx) ?: return done(null, NOT_INSTALLED)
         if (tags(lang).isEmpty()) return done(null, "unsupported")
         r.recogniseLines(tags(lang), lines, widths, done)
+    }
+
+    /** [recogniseLines] with the best readings of each line (see [HandwritingReader.recogniseLinesNBest]). */
+    fun recogniseLinesNBest(
+        ctx: Context,
+        lang: String,
+        lines: List<List<List<HwrPoint>>>,
+        widths: List<Pair<Float, Float>>,
+        done: (List<List<String>>?, String?) -> Unit,
+    ) {
+        val r = reader(ctx) ?: return done(null, NOT_INSTALLED)
+        if (tags(lang).isEmpty()) return done(null, "unsupported")
+        r.recogniseLinesNBest(tags(lang), lines, widths, done)
     }
 }
