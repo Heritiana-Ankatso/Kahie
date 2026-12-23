@@ -751,22 +751,39 @@ class EditingUi(
     /** Reads the selected ink as maths; the user picks a reading, which replaces the ink with a formula. */
     private fun recogniseMath(ids: List<String>) {
         val d = doc() ?: return
-        if (!HandwritingMaths.ensureLoaded(activity)) {
-            Toast.makeText(activity, R.string.recognise_math_no_model, Toast.LENGTH_SHORT).show()
-            return
-        }
+        // Without a reader, or when it cannot read the ink, the writer types the formula instead.
+        if (!HandwritingMaths.ensureLoaded(activity)) { typeLatex(ids); return }
         val readings = uniffi.nb_ffi.readMath(d.selectionStrokes(ids), 4u).filter { it.latex.isNotBlank() }
-        if (readings.isEmpty()) {
-            Toast.makeText(activity, R.string.recognise_math_none, Toast.LENGTH_SHORT).show()
-            return
-        }
+        if (readings.isEmpty()) { typeLatex(ids); return }
         // Valid readings (the maths engine can compute them) first, most confident first.
         val ordered = readings.sortedWith(compareByDescending<uniffi.nb_ffi.MathReading> { it.valid }.thenByDescending { it.score })
-        val entries = ordered.map { MenuEntry(R.drawable.ic_m_math, it.linear) }
+        val entries = ordered.map { MenuEntry(R.drawable.ic_m_math, it.linear) } +
+            MenuEntry(R.drawable.ic_m_math, activity.getString(R.string.type_latex))
         AlertDialog.Builder(activity)
             .setTitle(R.string.recognise_math)
-            .setAdapter(IconMenu.adapter(activity, entries)) { _, which -> (activity as? MainActivity)?.replaceInkWithMath(ids, ordered[which].latex) }
+            .setAdapter(IconMenu.adapter(activity, entries)) { _, which ->
+                if (which >= ordered.size) typeLatex(ids) else (activity as? MainActivity)?.replaceInkWithMath(ids, ordered[which].latex)
+            }
             .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /** Asks for the LaTeX of the selected ink; the typed formula replaces the ink. */
+    private fun typeLatex(ids: List<String>) {
+        val input = android.widget.EditText(activity).apply {
+            hint = activity.getString(R.string.type_latex_hint)
+            setSingleLine(false)
+            minLines = 2
+            typeface = android.graphics.Typeface.MONOSPACE
+        }
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.type_latex)
+            .setView(input)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val latex = input.text.toString().trim()
+                if (latex.isNotEmpty()) (activity as? MainActivity)?.replaceInkWithMath(ids, latex)
+            }
             .show()
     }
 

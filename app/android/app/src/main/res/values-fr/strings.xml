@@ -265,6 +265,8 @@
     <string name="no_app_for_file">Aucune application ne peut ouvrir ce fichier</string>
     <string name="recognise_math">Reconnaître en maths</string>
     <string name="recognise_math_no_model">Aucun modèle d\'écriture dans cette version</string>
+    <string name="type_latex">Saisir la formule (LaTeX)</string>
+    <string name="type_latex_hint">par exemple \\frac{a}{b} + x^2</string>
     <string name="recognise_math_none">Impossible de lire ceci comme des maths</string>
     <string name="group">Grouper</string>
     <string name="ungroup">Dissocier</string>
