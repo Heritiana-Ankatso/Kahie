@@ -282,6 +282,7 @@
     <string name="paper_infinite">Canevas infini</string>
     <!-- P1-37…P1-46: toolbar, settings, tips, tutorials, PDF text, crash reports -->
     <string name="page_of">Page %1$d sur %2$d</string>
+    <string name="zoom_level">Zoom %1$d %%</string>
     <string name="page_canvas">Page. Écrivez au stylet ou au doigt</string>
     <string name="color_black">Noir</string>
     <string name="color_blue">Bleu</string>

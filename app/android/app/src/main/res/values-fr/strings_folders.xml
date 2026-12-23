@@ -47,4 +47,6 @@
     <string name="icons_cat_travel">Voyage</string>
     <string name="icons_cat_ui">Interface</string>
     <string name="icons_cat_other">Autres</string>
+    <string name="folder_more_icons">Plus d’icônes…</string>
+    <string name="folder_icons_unavailable">Impossible de charger les icônes sur cet appareil.</string>
 </resources>
