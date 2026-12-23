@@ -64,6 +64,17 @@ jobs:
       - name: nb-cas (module library) with Giac
         run: cargo test --locked -p nb-cas --features giac -- --nocapture
 
+  # The Typst library of the "Typeset PDF" module (its own workspace: typeset/).
+  typeset:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: typeset
+    steps:
+      - uses: actions/checkout@v4
+      - name: Typeset tests
+        run: cargo test --locked --release
+
   # P1-43: performance budgets measurable on the desktop, and > 10 % regressions against
   # core/crates/nb-bench/baseline.json (compared only when that baseline was recorded on this
   # runner type: download the bench.json artifact and commit it as baseline.json to enable).
