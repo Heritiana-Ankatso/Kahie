@@ -182,7 +182,8 @@
         "bold": { "type": "boolean" }, "italic": { "type": "boolean" }, "underline": { "type": "boolean" },
         "color": { "$ref": "#/$defs/color" },
         "heading": { "type": "integer", "minimum": 0, "maximum": 3, "description": "Heading level of the paragraph (0: none)" },
-        "list": { "type": "integer", "minimum": 0, "maximum": 2, "description": "List paragraph: 1 bullet, 2 numbered (0: none)" }
+        "list": { "type": "integer", "minimum": 0, "maximum": 2, "description": "List paragraph: 1 bullet, 2 numbered (0: none)" },
+        "line": { "type": "integer", "minimum": 0, "maximum": 10000, "description": "Line height of the paragraph in tenths of a page unit (0: the font's own). Text on ruled paper takes the ruling's distance. Readers that ignore it still get the full text." }
       }
     },
     "math": {

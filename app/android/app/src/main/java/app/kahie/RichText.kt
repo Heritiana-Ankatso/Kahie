@@ -66,6 +66,14 @@ object RichText {
         return a until b
     }
 
+    /** A paragraph's line height in tenths of a page unit: lines are exactly that tall (extra room goes above), so text sits on a ruling. */
+    class RuledLine(val tenths: Int) : android.text.style.LineHeightSpan {
+        override fun chooseHeight(text: CharSequence, start: Int, end: Int, spanstartv: Int, lineHeight: Int, fm: Paint.FontMetricsInt) {
+            fm.ascent = fm.descent - Math.round(tenths / 10f)
+            fm.top = minOf(fm.top, fm.ascent)
+        }
+    }
+
     /** Put `spans` on `out` (whose text they describe); `size` sets the list indent. */
     fun apply(out: Spannable, spans: List<RichSpan>, size: Float) {
         val flags = Spanned.SPAN_EXCLUSIVE_INCLUSIVE
@@ -83,6 +91,7 @@ object RichText {
             if (sp.underline) out.setSpan(UnderlineSpan(), a, b, flags)
             sp.color?.let { out.setSpan(ForegroundColorSpan(opaque(it)), a, b, flags) }
             if (sp.heading.toInt() > 0) out.setSpan(HeadingSpan(sp.heading.toInt()), a, b, flags)
+            if (sp.line > 0u) out.setSpan(RuledLine(sp.line.toInt()), a, b, flags)
             if (sp.list.toInt() > 0) {
                 // One list span per paragraph, numbered within a run of numbered paragraphs.
                 var p = a
@@ -105,7 +114,7 @@ object RichText {
         val n = s.length
         val cuts = sortedSetOf(0, n)
         for (o in s.getSpans(0, n, Any::class.java)) {
-            if (o is StyleSpan || o is UnderlineSpan || o is ForegroundColorSpan || o is HeadingSpan || o is ListSpan) {
+            if (o is StyleSpan || o is UnderlineSpan || o is ForegroundColorSpan || o is HeadingSpan || o is ListSpan || o is RuledLine) {
                 cuts.add(s.getSpanStart(o).coerceIn(0, n)); cuts.add(s.getSpanEnd(o).coerceIn(0, n))
             }
         }
@@ -116,7 +125,7 @@ object RichText {
             val b = c[i + 1]
             if (a >= b) continue
             var bold = false; var italic = false; var underline = false
-            var color: UInt? = null; var heading = 0; var list = 0
+            var color: UInt? = null; var heading = 0; var list = 0; var line = 0
             for (o in s.getSpans(a, b, Any::class.java)) {
                 if (s.getSpanStart(o) > a || s.getSpanEnd(o) < b) continue
                 when (o) {
@@ -125,10 +134,11 @@ object RichText {
                     is ForegroundColorSpan -> color = (o.foregroundColor and 0xFFFFFF).toUInt()
                     is HeadingSpan -> heading = o.level
                     is ListSpan -> list = o.kind
+                    is RuledLine -> line = o.tenths
                 }
             }
-            val span = RichSpan(a.toUInt(), b.toUInt(), bold, italic, underline, color, heading.toUByte(), list.toUByte())
-            if (!bold && !italic && !underline && color == null && heading == 0 && list == 0) continue
+            val span = RichSpan(a.toUInt(), b.toUInt(), bold, italic, underline, color, heading.toUByte(), list.toUByte(), line.toUInt())
+            if (!bold && !italic && !underline && color == null && heading == 0 && list == 0 && line == 0) continue
             val last = out.lastOrNull()
             if (last != null && last.end == span.start && last.copy(start = span.start, end = span.end) == span) {
                 out[out.size - 1] = last.copy(end = span.end)
@@ -177,12 +187,12 @@ object RichText {
             val y = c[i + 1]
             if (x >= y) continue
             val base = spans.lastOrNull { it.start.toInt() <= x && it.end.toInt() >= y }
-                ?: RichSpan(0u, 0u, false, false, false, null, 0u, 0u)
+                ?: RichSpan(0u, 0u, false, false, false, null, 0u, 0u, 0u)
             var s = base.copy(start = x.toUInt(), end = y.toUInt())
             if (x >= a && y <= b) s = f(s).copy(start = x.toUInt(), end = y.toUInt())
             out.add(s)
         }
-        return out.filter { it.bold || it.italic || it.underline || it.color != null || it.heading.toInt() != 0 || it.list.toInt() != 0 }
+        return out.filter { it.bold || it.italic || it.underline || it.color != null || it.heading.toInt() != 0 || it.list.toInt() != 0 || it.line != 0u }
     }
 
     /** Whether every character of [a, b) satisfies `test`. */
@@ -293,7 +303,7 @@ object RichText {
         }
         button("⌫", R.string.format_clear) {
             val (a, b) = range()
-            setSpans(input.text, restyle(current(), input.text.length, a, b) { RichSpan(0u, 0u, false, false, false, null, 0u, 0u) }, input.textSize / dp)
+            setSpans(input.text, restyle(current(), input.text.length, a, b) { RichSpan(0u, 0u, false, false, false, null, 0u, 0u, 0u) }, input.textSize / dp)
             input.setSelection(a, b)
         }
         // Text size: one step of [TextSizes.STEPS] per tap, shown in points.

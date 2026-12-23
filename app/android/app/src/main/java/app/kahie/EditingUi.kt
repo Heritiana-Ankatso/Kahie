@@ -771,12 +771,14 @@ class EditingUi(
                 // One body size for the whole selection ([TextSizes.forHandwriting]).
                 val size = TextSizes.forHandwriting(prefs, lines.map { it.h.toFloat() }, d.textBlocks().map { it.size })
                 val ruling = Ruling.of(d.template())
-                val ascent = android.graphics.Paint().apply { textSize = size }.fontMetrics.let { -it.ascent }
+                val metrics = android.graphics.Paint().apply { textSize = size; TypesetFont.current?.let { typeface = it } }.fontMetrics
+                val ascent = -metrics.ascent
+                val descent = metrics.descent
                 var last: String? = null
                 var made = 0
                 for (run in runs) {
                     val rec = run.map { k -> lines[k].let { l -> uniffi.nb_ffi.RecognisedLine(texts[k], l.x, l.y, l.w, l.h, l.underlined) } }
-                    val typeset = uniffi.nb_ffi.typesetLines(rec, numbering)
+                    val typeset = uniffi.nb_ffi.typesetLines(rec, numbering, ruling?.pitch?.toDouble() ?: 0.0)
                     if (typeset.text.isBlank()) continue
                     val runIds = run.flatMap { k -> lines[k].strokes.map { ids[it.toInt()] } }
                     val b = d.boundsOf(runIds)
@@ -785,7 +787,9 @@ class EditingUi(
                     val measured = ink.measureRich(typeset.text, typeset.spans, width, size)
                     val h = ruling?.wholeLines(measured) ?: measured
                     // On ruled paper the first line sits on a ruling line, near where it was written.
-                    val top = ruling?.topFor(b[1] + lines[run[0]].h.toFloat() * 0.8f, ascent) ?: b[1]
+                    // With the ruling's line height the first baseline is one line below the top, less the descent.
+                    val exact = typeset.spans.any { it.start == 0u && it.line > 0u }
+                    val top = ruling?.topFor(b[1] + lines[run[0]].h.toFloat() * 0.8f, if (exact) ruling.pitch - descent else ascent) ?: b[1]
                     d.deleteItems(runIds)
                     last = d.addRichText(b[0].toDouble(), top.toDouble(), width.toDouble(), h.toDouble(), typeset.text, typeset.spans, size.toDouble(), (ink.penColor and 0xFFFFFF).toUInt())
                     made++

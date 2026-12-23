@@ -21,6 +21,8 @@ pub struct RichSpan {
     pub heading: u8,
     /// Paragraph list: 1 bullet, 2 numbered (0: none).
     pub list: u8,
+    /// Paragraph line height in tenths of a page unit (0: the font's own).
+    pub line: u32,
 }
 
 /// An attached file (P1-19); its bytes come from `PageDoc.image_bytes(hash)`.
@@ -73,6 +75,7 @@ pub(crate) fn spans_to_utf16(text: &str, spans: &[TextSpan]) -> Vec<RichSpan> {
             color: s.color,
             heading: s.heading,
             list: s.list,
+            line: s.line,
         })
         .collect()
 }
@@ -92,6 +95,7 @@ fn spans_from_utf16(text: &str, spans: &[RichSpan]) -> Vec<TextSpan> {
             color: s.color,
             heading: s.heading.min(3),
             list: s.list.min(2),
+            line: s.line.min(10_000),
         })
         .collect();
     normalize_spans(&model, (offs.len() - 1) as u32)
@@ -855,6 +859,7 @@ mod tests {
             color: Some(0xff0000),
             heading: 0,
             list: 0,
+            line: 0,
         };
         let id = doc.add_rich_text(0.0, 0.0, 100.0, 20.0, text.clone(), vec![span.clone()], 14.0, 0);
         let b = &doc.text_blocks()[0];
@@ -955,5 +960,32 @@ mod tests {
         let e = doc.page_extent();
         assert!(e[0] < -2000.0 && e[0] + e[2] > 5000.0, "{e:?}");
         assert_eq!(doc.content_bounds().len(), 4);
+    }
+
+    #[test]
+    fn a_paragraph_line_height_is_kept_and_survives_a_save() {
+        let dir = std::env::temp_dir().join(format!("kahie-line-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let nb = crate::NotebookDoc::open(dir.to_string_lossy().into(), "Ligne".into()).unwrap();
+        let path = nb.page_path(nb.page_ids()[0].clone());
+        let doc = PageDoc::open(path.clone()).unwrap();
+        let ruled = RichSpan {
+            start: 0,
+            end: 5,
+            bold: false,
+            italic: false,
+            underline: false,
+            color: None,
+            heading: 0,
+            list: 0,
+            line: 302,
+        };
+        doc.add_rich_text(0.0, 0.0, 100.0, 20.0, "Texte".into(), vec![ruled.clone()], 14.0, 0);
+        assert_eq!(doc.text_blocks()[0].spans, vec![ruled.clone()]);
+        doc.save().unwrap();
+        let again = PageDoc::open(path).unwrap();
+        assert_eq!(again.text_blocks()[0].spans, vec![ruled]);
+        std::fs::remove_dir_all(dir).ok();
     }
 }

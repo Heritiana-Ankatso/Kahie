@@ -250,7 +250,7 @@ pub fn looks_like_formula(text: String) -> bool {
 }
 
 #[uniffi::export]
-pub fn typeset_lines(lines: Vec<RecognisedLine>, numbering: String) -> TypesetText {
+pub fn typeset_lines(lines: Vec<RecognisedLine>, numbering: String, line: f64) -> TypesetText {
     use nb_recog::textdoc::{structure, Kind, Numbering, RecLine};
     let rec: Vec<RecLine> = lines
         .into_iter()
@@ -270,6 +270,8 @@ pub fn typeset_lines(lines: Vec<RecognisedLine>, numbering: String) -> TypesetTe
     let mut text = String::new();
     let mut spans = Vec::new();
     let mut at = 0u32; // UTF-16 offset
+                       // Line height of body paragraphs, in tenths (0: the font's own): the ruling's distance on ruled paper.
+    let tenths = if line > 0.0 { (line * 10.0).round() as u32 } else { 0 };
     for (i, p) in paras.iter().enumerate() {
         if i > 0 {
             text.push('\n');
@@ -284,7 +286,8 @@ pub fn typeset_lines(lines: Vec<RecognisedLine>, numbering: String) -> TypesetTe
             Kind::Numbered => (0, 2),
             Kind::Paragraph | Kind::Block => (0, 0),
         };
-        if heading > 0 || list > 0 {
+        let line_here = if heading == 0 { tenths } else { 0 };
+        if heading > 0 || list > 0 || line_here > 0 {
             spans.push(crate::editing::RichSpan {
                 start: at,
                 end: at + len,
@@ -294,6 +297,7 @@ pub fn typeset_lines(lines: Vec<RecognisedLine>, numbering: String) -> TypesetTe
                 color: None,
                 heading,
                 list,
+                line: line_here,
             });
         }
         // The label of a block (`Example 1:`) in bold.
@@ -309,6 +313,7 @@ pub fn typeset_lines(lines: Vec<RecognisedLine>, numbering: String) -> TypesetTe
                     color: None,
                     heading: 0,
                     list: 0,
+                    line: line_here,
                 });
             }
         }
@@ -338,6 +343,7 @@ mod text_tests {
                 l("- point", 80.0, false),
             ],
             "decimal".into(),
+            0.0,
         );
         assert_eq!(t.text, "1. Étude\nun texte\npoint");
         assert_eq!(t.spans.len(), 2);
@@ -358,9 +364,41 @@ mod text_tests {
         let t = typeset_lines(
             vec![l("Définition : un truc", 0.0), l("Exemple 2: ça", 60.0)],
             "none".into(),
+            0.0,
         );
         assert_eq!(t.text, "Définition : un truc\nExemple 2: ça");
         let b: Vec<(u32, u32)> = t.spans.iter().filter(|s| s.bold).map(|s| (s.start, s.end)).collect();
         assert_eq!(b, vec![(0, 12), (21, 31)]);
+    }
+
+    #[test]
+    fn ruled_paper_gives_body_paragraphs_the_rulings_line_height() {
+        let l = |t: &str, y: f64| RecognisedLine {
+            text: t.into(),
+            x: 0.0,
+            y,
+            w: 300.0,
+            h: 20.0,
+            underlined: false,
+        };
+        let t = typeset_lines(
+            vec![l("# Titre", 0.0), l("Exemple 2: ça", 60.0), l("un texte", 120.0)],
+            "none".into(),
+            30.24,
+        );
+        // The heading keeps the font's own height; the labelled block (label in bold) and the paragraph take 302.4 → 302 tenths.
+        assert_eq!(
+            t.spans
+                .iter()
+                .filter(|s| s.heading > 0)
+                .map(|s| s.line)
+                .collect::<Vec<_>>(),
+            vec![0]
+        );
+        assert!(t.spans.iter().filter(|s| s.heading == 0).all(|s| s.line == 302));
+        assert!(
+            t.spans.iter().any(|s| s.bold && s.line == 302),
+            "the bold label keeps the line height"
+        );
     }
 }

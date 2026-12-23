@@ -858,3 +858,36 @@ fn concurrent_layer_edits_converge() {
     );
     assert_eq!(a.page().layers.len(), 4);
 }
+
+/// A mark key an older build does not know (a rich-text `line` mark written by a newer one) must
+/// load and read without error in that older build, and leave the text alone.
+#[test]
+fn unknown_text_mark_loads_in_an_older_build() {
+    use loro::{ExpandType, LoroDoc, StyleConfig, StyleConfigMap};
+    let newer = LoroDoc::new();
+    let mut styles = StyleConfigMap::new();
+    for k in ["bold", "line"] {
+        styles.insert(k.into(), StyleConfig::new().expand(ExpandType::After));
+    }
+    newer.config_text_style(styles);
+    let t = newer.get_text("t");
+    t.insert(0, "Bonjour le monde").unwrap();
+    t.mark(0..7, "bold", true).unwrap();
+    t.mark(0..16, "line", 320i64).unwrap();
+    newer.commit();
+    let bytes = newer.export(loro::ExportMode::Snapshot).unwrap();
+
+    let older = LoroDoc::new();
+    let mut styles = StyleConfigMap::new();
+    styles.insert("bold".into(), StyleConfig::new().expand(ExpandType::After));
+    older.config_text_style(styles);
+    older.import(&bytes).unwrap();
+    let t = older.get_text("t");
+    assert_eq!(t.to_string(), "Bonjour le monde");
+    let _ = t.to_delta();
+    // The older build edits and marks on: nothing breaks.
+    t.insert(7, "!").unwrap();
+    t.mark(0..7, "bold", true).unwrap();
+    older.commit();
+    assert_eq!(t.to_string(), "Bonjour! le monde");
+}
