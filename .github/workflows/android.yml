@@ -194,6 +194,42 @@ jobs:
             app/android/dist/release-x86_64/*.apk
             app/android/dist/release-x86_64/*.module
 
+  # The 0.2 test channel (series-0.2 only): the signed build as a rolling pre-release that the 0.2 app's own
+  # updater reads (Updates.kt). Its tag is not android-v*, and its manifest is update-test.json, so Kahie 0.1
+  # never sees it. No patches: full files, replaced on every push.
+  test-channel:
+    needs: [apk, smoke]
+    if: github.ref == 'refs/heads/series-0.2' && github.event_name == 'push' && needs.apk.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: test-channel
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: kahie-release-apk
+          path: out
+      - name: Publish the test build
+        run: |
+          set -euo pipefail
+          cd out
+          name=$(jq -r .versionName update.json)
+          code=$(jq -r .versionCode update.json)
+          mv app-release.apk "$(jq -r .apk update.json)"
+          for mod in $(jq -r '.modules // [] | .[].name' update.json); do
+            mv "$mod.module" "$(jq -r --arg m "$mod" '.modules[] | select(.name == $m) | .file' update.json)"
+          done
+          mv update.json update-test.json
+          sha256sum *.apk *.module > SHA256SUMS.txt
+          printf 'Test build of Kahie %s (versionCode %s), made from `series-0.2` at %s.\n\nNot a release: Kahie 0.1 does not see it. Install the .apk over your Kahie (same signing key); the app then offers the modules and later test builds itself.\n' \
+            "$name" "$code" "$GITHUB_SHA" > notes.md
+          gh release delete test-0.2 -R "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
+          gh release create test-0.2 -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Kahie $name (test build)" --notes-file notes.md ./*.apk ./*.module update-test.json SHA256SUMS.txt
+
   # Installs the APK on an emulator, draws two strokes and checks they appear (app/android/ci/smoke.sh).
   smoke:
     needs: apk
