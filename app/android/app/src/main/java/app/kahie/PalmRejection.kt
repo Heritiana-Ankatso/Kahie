@@ -16,11 +16,11 @@ enum class PointerKind { STYLUS, FINGER, PALM, HOLD, LINE_HOLD }
  *
  * A finger is a palm when:
  * - Android says so (a palm tool type, or `FLAG_CANCELED` on its up event, API 33+: [markPalm]);
- * - the stylus is on the page, or touched or hovered less than [GRACE_MS] ago and it lands within [GRACE_RADIUS_MM] of the tip (the writing hand
- *   rests while the pen is down or just above the page, as in Samsung Notes and similar apps);
+ * - the stylus is on the page, or touched less than [GRACE_MS] ago and it lands within [GRACE_RADIUS_MM] of the tip (the writing hand
+ *   rests while the pen is down (a pen only hovering keeps out fingers in the hand zone, see below));
  * - another palm is already down (one hand gives several contacts);
  * - its contact is wider than [PALM_MAJOR_MM] (a fingertip is about 7–12 mm, a palm 20 mm or more);
- * - less than [NEAR_MS] after the stylus, it lands in the writing hand's zone: below the pen tip and
+ * - less than [NEAR_MS] after the stylus touched or hovered, it lands in the writing hand's zone: below the pen tip and
  *   on the hand's side (right, or left for left-handed writers), so rubbing out the word just
  *   written, which is level with or above the tip, still works.
  *
@@ -66,6 +66,8 @@ class PalmRejection(private val pxPerMm: Float) {
     class Contact(val x: Float, val y: Float, val major: Float)
 
     var leftHanded = false
+    /** Diagnostics: every finger's classification and why (set by InkView). */
+    var log: ((String) -> Unit)? = null
     /** A still finger can turn the pen into a lasso (preference `holdLasso`, on by default). */
     var holdEnabled = true
     /** Two still fingers can turn the pen into a straight-line tool (on by default). */
@@ -75,12 +77,19 @@ class PalmRejection(private val pxPerMm: Float) {
     /** Where and when each finger went down, how far it has moved since, and its last contact size. */
     private class Track(val x: Float, val y: Float, val t: Long, var moved: Float, var major: Float)
     private val tracks = HashMap<Int, Track>()
+    /** When the stylus last touched the page, and when it last touched or hovered. */
+    private var lastTouchAt: Long? = null
     private var lastStylusAt: Long? = null
     private var tipX = 0f
     private var tipY = 0f
 
-    /** The stylus touched or hovered at (x, y) at time t. */
-    fun stylus(x: Float, y: Float, t: Long) {
+    /**
+     * The stylus touched (or, with [hover], hovered over) the page at (x, y) at time t. A pen held
+     * just above the page by a hand that has moved on must not keep fingers out: a hover only
+     * counts for the writing hand's zone ([inHandZone]), a touch also for the grace time.
+     */
+    fun stylus(x: Float, y: Float, t: Long, hover: Boolean = false) {
+        if (!hover) lastTouchAt = t
         lastStylusAt = t
         tipX = x
         tipY = y
@@ -138,10 +147,20 @@ class PalmRejection(private val pxPerMm: Float) {
             return PointerKind.STYLUS
         }
         val since = lastStylusAt?.let { t - it }
-        val sure = palmTool || stylusDown || palmDown || palmSized(major)
-        val palm = sure ||
-            (since != null && since in 0 until GRACE_MS && nearTip(x, y)) ||
-            (since != null && since in 0 until NEAR_MS && inHandZone(x, y))
+        val sinceTouch = lastTouchAt?.let { t - it }
+        val reason = when {
+            palmTool -> "palm-tool"
+            stylusDown -> "stylus-down"
+            palmDown -> "other-palm-down"
+            palmSized(major) -> "wide-contact"
+            sinceTouch != null && sinceTouch in 0 until GRACE_MS && nearTip(x, y) -> "grace-after-touch"
+            since != null && since in 0 until NEAR_MS && inHandZone(x, y) -> "hand-zone"
+            else -> null
+        }
+        val sure = reason == "palm-tool" || reason == "stylus-down" || reason == "other-palm-down" || reason == "wide-contact"
+        val palm = reason != null
+        log?.invoke("finger down id=$id ${if (palm) "PALM($reason)" else "FINGER"} t=$t sinceTouch=$sinceTouch sinceStylus=$since " +
+            "major=${"%.1f".format(major / pxPerMm)}mm tipDist=${"%.0f".format(kotlin.math.hypot(x - tipX, y - tipY) / pxPerMm)}mm zone=${inHandZone(x, y)}")
         val k = if (palm) PointerKind.PALM else PointerKind.FINGER
         kinds[id] = k
         // A finger, or one taken for a palm only because the pen is near (it hovers while the other

@@ -523,7 +523,7 @@ class InkView(context: Context) : View(context) {
     val palm by lazy {
         val dm = resources.displayMetrics
         val xdpi = if (dm.xdpi in 100f..1000f) dm.xdpi else dm.density * 160f
-        PalmRejection(xdpi / 25.4f)
+        PalmRejection(xdpi / 25.4f).also { it.log = { m -> android.util.Log.i("KahieInput", m) } }
     }
     /** The stroke or erase in progress was started by the stylus (a palm must not cut it). */
     private var inkByStylus = false
@@ -1324,6 +1324,11 @@ class InkView(context: Context) : View(context) {
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val masked = e.actionMasked
+        if (masked == MotionEvent.ACTION_DOWN || masked == MotionEvent.ACTION_POINTER_DOWN) {
+            // Diagnostics: how long the event waited before the view saw it (a busy main thread shows here).
+            val lag = android.os.SystemClock.uptimeMillis() - e.eventTime
+            android.util.Log.i("KahieInput", "down ${MotionEvent.actionToString(masked)} tool=${e.getToolType(e.actionIndex)} t=${e.eventTime} lagMs=$lag pointers=${e.pointerCount}")
+        }
         if (masked == MotionEvent.ACTION_DOWN) {
             palm.reset(); ignoreRest = false; fingerTap.cancel(); fingerMovesSelection = false
             if (holdStylus >= 0) { holdStylus = -1; selectAction(MotionEvent.ACTION_CANCEL, 0f, 0f) }
@@ -1418,6 +1423,8 @@ class InkView(context: Context) : View(context) {
             return true
         }
         if (ignoreRest) {
+            if (masked == MotionEvent.ACTION_DOWN || masked == MotionEvent.ACTION_POINTER_DOWN)
+                android.util.Log.i("KahieInput", "ignored: ignoreRest set t=${e.eventTime}")
             if (masked == MotionEvent.ACTION_CANCEL) cancelInk(e)
             return true
         }
@@ -1980,6 +1987,7 @@ class InkView(context: Context) : View(context) {
                 panning = true; lastPanX = cx; lastPanY = cy
             }
             MotionEvent.ACTION_MOVE -> {
+                if (tapMoved == 0f) android.util.Log.i("KahieInput", "pan starts moving t=${e.eventTime} fingers=$n")
                 tapMoved += hypot(cx - lastPanX, cy - lastPanY)
                 ox += cx - lastPanX; oy += cy - lastPanY
                 lastPanX = cx; lastPanY = cy
@@ -2149,6 +2157,13 @@ class InkView(context: Context) : View(context) {
     }
 
     private fun endInk(e: MotionEvent) {
+        val started = android.os.SystemClock.uptimeMillis()
+        try { endInkInner(e) } finally {
+            android.util.Log.i("KahieInput", "endInk took ${android.os.SystemClock.uptimeMillis() - started} ms, t=${e.eventTime}")
+        }
+    }
+
+    private fun endInkInner(e: MotionEvent) {
         handler.removeCallbacks(holdRunnable)
         // The lift event carries the last samples of the stroke (they used to be dropped, so a
         // fast stroke ended short of where the pen left the screen).
@@ -2284,8 +2299,10 @@ class InkView(context: Context) : View(context) {
 
     /** Remember where and when the stylus last was (palm rejection) and that a stylus is used. */
     private fun noteStylus(e: MotionEvent) {
+        val hover = e.actionMasked == MotionEvent.ACTION_HOVER_MOVE || e.actionMasked == MotionEvent.ACTION_HOVER_ENTER ||
+            e.actionMasked == MotionEvent.ACTION_HOVER_EXIT
         for (k in 0 until e.pointerCount) {
-            if (isStylusTool(e.getToolType(k))) palm.stylus(e.getX(k), e.getY(k), e.eventTime)
+            if (isStylusTool(e.getToolType(k))) palm.stylus(e.getX(k), e.getY(k), e.eventTime, hover)
         }
         if (!stylusSeen) { stylusSeen = true; onStylusSeen() }
     }
