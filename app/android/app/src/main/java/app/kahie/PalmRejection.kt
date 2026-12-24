@@ -66,6 +66,8 @@ class PalmRejection(private val pxPerMm: Float) {
     class Contact(val x: Float, val y: Float, val major: Float)
 
     var leftHanded = false
+    /** Diagnostics: every finger's classification and why (set by InkView). */
+    var log: ((String) -> Unit)? = null
     /** A still finger can turn the pen into a lasso (preference `holdLasso`, on by default). */
     var holdEnabled = true
     /** Two still fingers can turn the pen into a straight-line tool (on by default). */
@@ -146,10 +148,19 @@ class PalmRejection(private val pxPerMm: Float) {
         }
         val since = lastStylusAt?.let { t - it }
         val sinceTouch = lastTouchAt?.let { t - it }
-        val sure = palmTool || stylusDown || palmDown || palmSized(major)
-        val palm = sure ||
-            (sinceTouch != null && sinceTouch in 0 until GRACE_MS && nearTip(x, y)) ||
-            (since != null && since in 0 until NEAR_MS && inHandZone(x, y))
+        val reason = when {
+            palmTool -> "palm-tool"
+            stylusDown -> "stylus-down"
+            palmDown -> "other-palm-down"
+            palmSized(major) -> "wide-contact"
+            sinceTouch != null && sinceTouch in 0 until GRACE_MS && nearTip(x, y) -> "grace-after-touch"
+            since != null && since in 0 until NEAR_MS && inHandZone(x, y) -> "hand-zone"
+            else -> null
+        }
+        val sure = reason == "palm-tool" || reason == "stylus-down" || reason == "other-palm-down" || reason == "wide-contact"
+        val palm = reason != null
+        log?.invoke("finger down id=$id ${if (palm) "PALM($reason)" else "FINGER"} t=$t sinceTouch=$sinceTouch sinceStylus=$since " +
+            "major=${"%.1f".format(major / pxPerMm)}mm tipDist=${"%.0f".format(kotlin.math.hypot(x - tipX, y - tipY) / pxPerMm)}mm zone=${inHandZone(x, y)}")
         val k = if (palm) PointerKind.PALM else PointerKind.FINGER
         kinds[id] = k
         // A finger, or one taken for a palm only because the pen is near (it hovers while the other
