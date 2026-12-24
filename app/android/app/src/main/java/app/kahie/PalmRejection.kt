@@ -16,7 +16,7 @@ enum class PointerKind { STYLUS, FINGER, PALM, HOLD, LINE_HOLD }
  *
  * A finger is a palm when:
  * - Android says so (a palm tool type, or `FLAG_CANCELED` on its up event, API 33+: [markPalm]);
- * - the stylus is on the page, or touched or hovered less than [GRACE_MS] ago (the writing hand
+ * - the stylus is on the page, or touched or hovered less than [GRACE_MS] ago and it lands within [GRACE_RADIUS_MM] of the tip (the writing hand
  *   rests while the pen is down or just above the page, as in Samsung Notes and similar apps);
  * - another palm is already down (one hand gives several contacts);
  * - its contact is wider than [PALM_MAJOR_MM] (a fingertip is about 7–12 mm, a palm 20 mm or more);
@@ -41,7 +41,9 @@ enum class PointerKind { STYLUS, FINGER, PALM, HOLD, LINE_HOLD }
  */
 class PalmRejection(private val pxPerMm: Float) {
     companion object {
-        const val GRACE_MS = 500L
+        const val GRACE_MS = 300L
+        /** A finger farther than this from the pen tip is not the writing hand: no grace time applies to it. */
+        const val GRACE_RADIUS_MM = 150f
         const val NEAR_MS = 1000L
         const val PALM_MAJOR_MM = 16f
         /** Above this, a reported contact size is nonsense and is not used. */
@@ -101,6 +103,8 @@ class PalmRejection(private val pxPerMm: Float) {
     private fun mm(v: Float) = v * pxPerMm
     private fun palmSized(major: Float) = major >= mm(PALM_MAJOR_MM) && major < mm(MAX_SANE_MM)
 
+    private fun nearTip(x: Float, y: Float) = kotlin.math.hypot(x - tipX, y - tipY) <= mm(GRACE_RADIUS_MM)
+
     private fun inHandZone(x: Float, y: Float): Boolean {
         val dy = y - tipY
         if (dy < mm(5f) || dy > mm(120f)) return false
@@ -136,7 +140,7 @@ class PalmRejection(private val pxPerMm: Float) {
         val since = lastStylusAt?.let { t - it }
         val sure = palmTool || stylusDown || palmDown || palmSized(major)
         val palm = sure ||
-            (since != null && since in 0 until GRACE_MS) ||
+            (since != null && since in 0 until GRACE_MS && nearTip(x, y)) ||
             (since != null && since in 0 until NEAR_MS && inHandZone(x, y))
         val k = if (palm) PointerKind.PALM else PointerKind.FINGER
         kinds[id] = k

@@ -41,6 +41,12 @@ class PalmRejectionTest {
         assertEquals(PointerKind.PALM, finger(p, 0, t = 10_000 + PalmRejection.GRACE_MS - 1))
     }
 
+    @Test fun fingerFarFromTheStylusCanScrollAtOnce() {
+        val p = pr()
+        p.stylus(tip, tip, t = 10_000)
+        assertEquals(PointerKind.FINGER, finger(p, 0, t = 10_050, x = tip - 1800f, y = tip))
+    }
+
     @Test fun fingersAlreadyDownBecomePalmsWhenTheStylusLands() {
         val p = pr()
         assertEquals(PointerKind.FINGER, finger(p, 0, t = 0))
