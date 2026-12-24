@@ -45,3 +45,13 @@ cargo check -p nb-ffi --target aarch64-linux-android --release
 CI signs release builds with the Kahie release key, kept in three repository secrets: `KAHIE_KEYSTORE_B64` (the PKCS12 keystore, base64), `KAHIE_KEYSTORE_PASSWORD` (store and key password) and `KAHIE_KEY_ALIAS`. The `android` workflow uploads that APK as the `kahie-release-apk` artifact, with `versionCode` set to the workflow run number, so every build installs as an update over the previous one. Hand testers this APK, not the debug one (CI debug keys change on every run).
 
 Locally, set `KAHIE_KEYSTORE` (path to the keystore), `KAHIE_KEYSTORE_PASSWORD` and `KAHIE_KEY_ALIAS` before `./gradlew assembleRelease`; without them, release builds fall back to the debug key. Keep a backup of the keystore and password outside the repository: losing them means every tester has to uninstall once more.
+
+## Publishing a release
+
+The app's version check (*Settings → Updates*, `Updates.kt`) only sees GitHub releases that follow these rules:
+
+1. Take both files from the `kahie-release-apk` artifact of one `android` run: the APK and `update.json`.
+2. Create a release (a pre-release is fine, a draft is ignored) with a tag starting with `android-v`.
+3. Attach both files. Keep the name `update.json`; the APK may be renamed. `update.json` holds the `versionCode`, `versionName` and SHA-256 of that exact APK, so never mix files from two runs.
+
+A release without `update.json` is skipped. The app takes the first matching release among the 15 most recent ones in GitHub's list, and offers it when its `versionCode` is higher than the installed one. `versionCode` is the `android` workflow's run number, so publish builds in increasing order.

@@ -21,6 +21,7 @@ Kahie opens on a blank page with the pen selected: just write. Nothing to sign u
 | Left-handed | The side toolbar goes to the right, and the top toolbar's order is mirrored, so the tools sit under your free hand |
 | Theme | Like the system, light, or dark. In dark mode the toolbars and the desk turn dark; the paper stays white so ink keeps its colours |
 | Crash reports | Off unless you turn it on. When on, Kahie keeps a log of crashes **on the tablet** with technical data only (app and Android versions, device model, where in the code it failed: never your notes). *Copy log* / *Share log* to send it to whoever helps you; *Delete* (or turning the option off) removes it |
+| Updates | Off unless you turn it on. *Check for a new version once a day* looks when Kahie starts; *Check now* looks at once. When a newer version exists, *Download* opens its page in your browser, where you download the file and open it: Android installs it over the old one and keeps your notes. You can also skip that version or decide later |
 
 Kahie follows the system font size and works with TalkBack: every button is announced by name, colours by their name, and the page number when it changes.
 
@@ -86,4 +87,4 @@ Kahie follows the system font size and works with TalkBack: every button is anno
 
 ## Privacy
 
-No account, no analytics. The network is used only for sync, and only with the server you configure.
+No account, no analytics. The network is used for sync, only with the server you configure, and for the version check if you turn it on or press *Check now*. The check contacts GitHub, where Kahie is published; it sends no account, device or note data, but like any web request it shows GitHub your network address.
