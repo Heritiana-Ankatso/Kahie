@@ -2284,8 +2284,10 @@ class InkView(context: Context) : View(context) {
 
     /** Remember where and when the stylus last was (palm rejection) and that a stylus is used. */
     private fun noteStylus(e: MotionEvent) {
+        val hover = e.actionMasked == MotionEvent.ACTION_HOVER_MOVE || e.actionMasked == MotionEvent.ACTION_HOVER_ENTER ||
+            e.actionMasked == MotionEvent.ACTION_HOVER_EXIT
         for (k in 0 until e.pointerCount) {
-            if (isStylusTool(e.getToolType(k))) palm.stylus(e.getX(k), e.getY(k), e.eventTime)
+            if (isStylusTool(e.getToolType(k))) palm.stylus(e.getX(k), e.getY(k), e.eventTime, hover)
         }
         if (!stylusSeen) { stylusSeen = true; onStylusSeen() }
     }

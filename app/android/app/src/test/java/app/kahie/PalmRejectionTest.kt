@@ -47,6 +47,16 @@ class PalmRejectionTest {
         assertEquals(PointerKind.FINGER, finger(p, 0, t = 10_050, x = tip - 1800f, y = tip))
     }
 
+    @Test fun aHoveringPenDoesNotKeepFingersOutOutsideTheHandZone() {
+        val p = pr()
+        p.stylus(tip, tip, t = 10_000)
+        p.stylus(tip, tip, t = 12_000, hover = true)
+        // Above the tip (not the hand zone), long after the touch: a finger.
+        assertEquals(PointerKind.FINGER, finger(p, 0, t = 12_050, x = tip, y = tip - 300f))
+        // In the hand zone while the pen hovers: still the writing hand.
+        assertEquals(PointerKind.PALM, finger(pr().apply { stylus(tip, tip, 10_000); stylus(tip, tip, 12_000, hover = true) }, 0, t = 12_050, x = tip + 300f, y = tip + 400f))
+    }
+
     @Test fun fingersAlreadyDownBecomePalmsWhenTheStylusLands() {
         val p = pr()
         assertEquals(PointerKind.FINGER, finger(p, 0, t = 0))
